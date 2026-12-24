@@ -4,6 +4,7 @@ import { pool } from "./db.ts";
 import { type Feed, type Item, parseFeed } from "./feed.ts";
 import { fetchUrl, LoadError } from "./fetchUrl.ts";
 import { htmlToText, MAX_LENGTH } from "./sanitize.ts";
+import { searchText } from "./searchText.ts";
 
 const WORKERS = 8; // fewer than the connections in the pool
 const HOUR = 60 * 60 * 1000;
@@ -146,7 +147,8 @@ export const storeFeed = async (
      ORDER BY position DESC
      ON CONFLICT (feed_id, md5(guid)) DO UPDATE SET
        title = excluded.title, link = excluded.link, excerpt = excluded.excerpt,
-       content = excluded.content, published_at = excluded.published_at, left_at = NULL
+       content = excluded.content, published_at = excluded.published_at, left_at = NULL,
+       search_text = NULL
      WHERE (items.title, items.link, items.excerpt, items.content, items.published_at, items.left_at)
        IS DISTINCT FROM
        (excluded.title, excluded.link, excluded.excerpt, excluded.content, excluded.published_at, NULL)`,
@@ -194,6 +196,26 @@ export const transaction = async <T>(run: (client: PoolClient) => Promise<T>) =>
     // Closes the connection, which also rolls back.
     client.release(true);
     throw error;
+  }
+};
+
+// Prepares new and changed articles for the search, one at a time so that it
+// never blocks the server for long.
+export const indexItems = async () => {
+  for (let found = true; found; ) {
+    found = await transaction(async (client) => {
+      const res = await client.query<{ id: number; html: string }>(
+        `SELECT id, concat_ws('<p>', content, full_html) AS html FROM items
+         WHERE search_text IS NULL ORDER BY id DESC LIMIT 1 FOR UPDATE SKIP LOCKED`
+      );
+      const [item] = res.rows;
+      if (!item) return false;
+      await client.query("UPDATE items SET search_text = $2 WHERE id = $1", [
+        item.id,
+        searchText(item.html),
+      ]);
+      return true;
+    });
   }
 };
 
@@ -398,6 +420,7 @@ export const refreshDue = async () => {
     workers.add(worker);
   }
   await Promise.all(workers);
+  await indexItems();
 };
 
 // Keeps addresses and old sign-ins no longer than needed, as /privacy promises.
@@ -432,7 +455,7 @@ const tick = async () => {
   } catch (error) {
     console.error("Refresh loop failed", error);
   }
-  void refreshDue();
+  refreshDue().catch((error) => console.error("Indexing failed", error));
 };
 
 export const startRefreshLoop = () => {

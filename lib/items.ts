@@ -4,7 +4,7 @@ import { LoadError } from "./fetchUrl";
 import { loadFullText } from "./fullText";
 import { claim, HOUR } from "./limits";
 import type { List } from "./list";
-import { transaction } from "./refresh";
+import { indexItems, transaction } from "./refresh";
 
 export type ListItem = {
   id: number;
@@ -237,9 +237,11 @@ export const getFullText = async (itemId: number): Promise<FullText | undefined>
   }
   const { html, url } = await loadFullText(item.link, item.content ?? "");
   await pool.query(
-    `UPDATE items SET full_html = $2, full_base_url = $3, full_fetched_at = now()
+    `UPDATE items SET full_html = $2, full_base_url = $3, full_fetched_at = now(),
+       search_text = NULL
      WHERE id = $1`,
     [itemId, html, url]
   );
+  await indexItems();
   return { html, url, fetchedAt: new Date() };
 };
