@@ -1,0 +1,29 @@
+# Local development services. The app itself runs with `npm run dev`.
+name: zenread-dev
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: zenread
+      POSTGRES_PASSWORD: zenread
+      POSTGRES_DB: zenread
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      # -h makes this wait for TCP, not the temporary server used during first init
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "zenread", "-d", "zenread"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  mail:
+    image: axllent/mailpit
+    ports:
+      - "127.0.0.1:1025:1025" # SMTP
+      - "127.0.0.1:8025:8025" # web UI and HTTP API
+
+volumes:
+  db-data:
