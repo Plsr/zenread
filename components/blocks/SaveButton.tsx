@@ -16,23 +16,21 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 
-type Props = {
-  itemId: number;
-  saved: boolean;
-  followed: boolean; // whether the user still follows the feed
-};
+type Props = { itemId: number; saved: boolean };
 
-export const SaveButton = ({ itemId, saved, followed }: Props) => {
+export const SaveButton = ({ itemId, saved }: Props) => {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
   const [asking, setAsking] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const Icon = saved ? SavedIcon : BookmarkIcon;
 
-  const save = (leave = false) =>
+  const save = (confirmed = false) =>
     startTransition(async () => {
       try {
-        setError(await saveArticle(itemId, !saved, leave));
+        const result = await saveArticle(itemId, !saved, confirmed);
+        setError(result.error);
+        if (result.confirm) setAsking(true);
       } catch (error) {
         unstable_rethrow(error); // the redirect
         setError("That did not work. Try again");
@@ -58,9 +56,7 @@ export const SaveButton = ({ itemId, saved, followed }: Props) => {
         onClick={() => {
           if (pending) return;
           setError("");
-          // Without the feed, nothing else gives access to the article.
-          if (saved && !followed) setAsking(true);
-          else save();
+          save();
         }}
       >
         <Icon className="size-4" />

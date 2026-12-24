@@ -84,11 +84,25 @@ export const setRead = async (itemId: number, read: boolean) => {
   );
 };
 
-// Returns whether the article was still there.
-export const setSaved = async (itemId: number, saved: boolean) => {
+// Unsaving an article of a feed the user no longer follows makes it unavailable,
+// so without confirmed, this changes nothing and returns "unconfirmed".
+export const setSaved = async (
+  itemId: number,
+  saved: boolean,
+  confirmed: boolean
+): Promise<"done" | "gone" | "unconfirmed"> => {
   const userId = await getUserId();
 
   return transaction(async (client) => {
+    if (!saved && !confirmed) {
+      // Locked, so that the subscription cannot end in between.
+      const followed = await client.query(
+        `SELECT 1 FROM items JOIN channels USING (feed_id)
+         WHERE items.id = $1 AND user_id = $2 FOR KEY SHARE OF channels`,
+        [itemId, userId]
+      );
+      if (!followed.rowCount) return "unconfirmed";
+    }
     // Waits for a clean-up that may be deleting this article, and makes the
     // next one wait: a DELETE would not notice that it was saved meanwhile.
     await client.query(
@@ -104,7 +118,7 @@ export const setSaved = async (itemId: number, saved: boolean) => {
          SET saved_at = CASE WHEN $3 THEN coalesce(state.saved_at, now()) END`,
       [userId, itemId, saved]
     );
-    return !!res.rowCount;
+    return res.rowCount ? "done" : "gone";
   });
 };
 

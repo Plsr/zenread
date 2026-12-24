@@ -50,11 +50,7 @@ export const Article = ({ item, list }: Props) => {
           )}
         </header>
         <div className="mb-8 flex flex-wrap items-start gap-2">
-          <SaveButton
-            itemId={item.id}
-            saved={item.saved}
-            followed={item.channel_id !== null}
-          />
+          <SaveButton itemId={item.id} saved={item.saved} />
           <ReadState
             itemId={item.id}
             read={item.read}

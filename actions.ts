@@ -141,27 +141,31 @@ export const markUnread = async (channelId: number, itemId: number) => {
   redirect(`/channel/${Number(channelId)}`, RedirectType.replace);
 };
 
-// Returns an error message, if any. Leave the article if unsaving it makes it
-// unavailable, which is when the user no longer follows its feed.
+// Returns an error message, if any. With confirm, nothing changed yet: ask the
+// user and call again with confirmed, which leaves the article.
 export const saveArticle = async (
   itemId: number,
   saved: boolean,
-  leave = false
-) => {
+  confirmed = false
+): Promise<{ error: string; confirm?: boolean }> => {
   try {
-    if (!(await setSaved(itemId, saved))) {
-      return "This article is no longer available";
+    const result = await setSaved(itemId, saved, confirmed);
+    if (result === "unconfirmed") return { error: "", confirm: true };
+    if (result === "gone") {
+      return { error: "This article is no longer available" };
     }
   } catch (error) {
     console.error("Failed to save article", error);
-    return saved ? "Could not save the article" : "Could not remove the article";
+    return {
+      error: saved ? "Could not save the article" : "Could not remove the article",
+    };
   }
 
   revalidatePath("/", "layout");
-  if (leave) {
+  if (confirmed) {
     redirect("/channel/saved", RedirectType.replace);
   }
-  return "";
+  return { error: "" };
 };
 
 export const markAllRead = async (channelId: number, lastId: number) => {
