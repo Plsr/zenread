@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { getUserId } from "@/lib/auth";
 import { getChannels } from "@/lib/database";
+import { LoadError } from "@/lib/fetchUrl";
 import { MAX_RESULTS, searchItems } from "@/lib/search";
 
 export const metadata: Metadata = { title: "Search" };
@@ -36,10 +37,15 @@ const SearchPage = async ({
 
   const { q } = await searchParams;
   const query = (Array.isArray(q) ? q[0] : (q ?? "")).trim();
-  const [items, channels] = await Promise.all([
-    searchItems(query),
-    getChannels(),
-  ]);
+  const channels = await getChannels();
+  let items: Awaited<ReturnType<typeof searchItems>> = [];
+  let error = "";
+  try {
+    items = await searchItems(query);
+  } catch (cause) {
+    if (!(cause instanceof LoadError)) throw cause;
+    error = cause.message;
+  }
 
   return (
     <main className="mx-auto w-full max-w-2xl space-y-6 p-6 lg:py-12">
@@ -63,7 +69,12 @@ const SearchPage = async ({
         />
         <Button type="submit">Search</Button>
       </form>
-      {query && (
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      {query && !error && (
         <p className="text-sm text-muted-foreground">
           {items.length === 0
             ? "No articles found."
