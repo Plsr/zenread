@@ -2,6 +2,7 @@
 
 import { BookmarkIcon as SavedIcon } from "@heroicons/react/16/solid";
 import { BookmarkIcon } from "@heroicons/react/24/outline";
+import { unstable_rethrow } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { saveArticle } from "@/actions";
 import { Button } from "../ui/button";
@@ -30,7 +31,12 @@ export const SaveButton = ({ itemId, saved, followed }: Props) => {
 
   const save = (leave = false) =>
     startTransition(async () => {
-      setError(await saveArticle(itemId, !saved, leave));
+      try {
+        setError(await saveArticle(itemId, !saved, leave));
+      } catch (error) {
+        unstable_rethrow(error); // the redirect
+        setError("That did not work. Try again");
+      }
     });
 
   const alert = error && (
