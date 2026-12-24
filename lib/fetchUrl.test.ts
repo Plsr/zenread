@@ -107,6 +107,21 @@ test("follows a few redirects, only to http(s)", async () => {
   await assert.rejects(fetchUrl(base), /Only plain http/);
 });
 
+test("tells permanent moves from other redirects", async () => {
+  const codes: Record<string, number> = { "/a": 301, "/b": 308, "/c": 302, "/d": 301 };
+  const next: Record<string, string> = { "/a": "/b", "/b": "/c", "/c": "/d", "/d": "/end" };
+  handler = (req, res) => {
+    const to = next[req.url!];
+    if (to) res.writeHead(codes[req.url!], { location: to });
+    res.end();
+  };
+  const response = await fetchUrl(`${base}/a`);
+  assert.equal(response.url, `${base}/end`);
+  assert.equal(response.movedTo, `${base}/c`);
+  assert.equal((await fetchUrl(`${base}/c`)).movedTo, null);
+  assert.equal((await fetchUrl(`${base}/end`)).movedTo, null);
+});
+
 test("refuses other schemes and credentials", async () => {
   for (const url of ["file:///etc/passwd", "ftp://a.test/", "nonsense", "http://a:b@a.test/"]) {
     await assert.rejects(fetchUrl(url), /Only plain http/, url);

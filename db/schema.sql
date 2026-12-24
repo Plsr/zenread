@@ -66,6 +66,10 @@ create table if not exists feeds (
 create unique index if not exists feeds_url_key on feeds (md5(url));
 create index if not exists feeds_next_fetch_at_idx on feeds (next_fetch_at);
 
+-- Where permanent redirects lead, and since when without interruption
+alter table feeds add column if not exists moved_to text;
+alter table feeds add column if not exists moved_since timestamptz;
+
 -- Fills in the feed of a new subscription. A trigger, so it also covers the old
 -- version of the app, which knows no feeds and still runs during a deploy.
 alter table channels add column if not exists feed_id integer references feeds (id);

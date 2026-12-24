@@ -159,11 +159,19 @@ const newest = (items: Element[]) => {
   return items.filter((_item, i) => kept.has(i));
 };
 
+const statusReason = (status: number) => {
+  if (status === 401 || status === 403) return "The server does not let zenread read this feed";
+  if (status === 404 || status === 410) return "There is no feed at this address";
+  if (status === 429) return "The server asks to be contacted less often";
+  if (status >= 500) return "The server has a problem";
+  return "The server responded with an error";
+};
+
 // RSS 0.9x and 2.0, RSS 1.0 (RDF) and Atom, whatever the content type says:
 // many feeds are served as text/html or text/plain.
 export const parseFeed = (response: Response): Feed => {
   if (response.status < 200 || response.status >= 300) {
-    throw new LoadError(`The server responded with an error (${response.status})`);
+    throw new LoadError(`${statusReason(response.status)} (${response.status})`);
   }
 
   const root = parseXml(decodeBody(response)).find(({ name }) =>

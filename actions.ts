@@ -4,6 +4,7 @@ import {
   addChannel as addChannelDb,
   getChannels,
   getFeedTitle,
+  markFeedDue,
   markFeedsDue,
   removeChannel as removeChannelDb,
   renameChannel as renameChannelDb,
@@ -68,16 +69,31 @@ export const addChannel = async (_prevState: unknown, formData: FormData) => {
   return { status: "success", message: "", feedUrl: "", channelId };
 };
 
-// Waits for new articles, but not for the slowest servers.
-export const refreshFeeds = async () => {
-  if (!(await getUserId())) return;
-
-  await markFeedsDue();
+// Waits for due feeds, but not for the slowest servers.
+const fetchDueFeeds = async () => {
   await Promise.race([
     refreshDue(),
     new Promise((resolve) => setTimeout(resolve, 10_000)),
   ]);
   revalidatePath("/", "layout");
+};
+
+export const refreshFeeds = async () => {
+  if (!(await getUserId())) return;
+
+  await markFeedsDue();
+  await fetchDueFeeds();
+};
+
+// Returns what to tell the user, empty if the feed works again.
+export const retryFeed = async (channelId: number) => {
+  if (!(await markFeedDue(channelId))) {
+    return "Tried less than a minute ago. Please wait a moment.";
+  }
+  await fetchDueFeeds();
+
+  const channel = (await getChannels()).find(({ id }) => id === channelId);
+  return channel?.broken ? "Tried just now, still not working." : "";
 };
 
 export const renameChannel = async (

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { PoolClient } from "pg";
+import type { Pool, PoolClient } from "pg";
 import { pool } from "./db.ts";
 import { type Feed, type Item, parseFeed } from "./feed.ts";
 import { fetchUrl, LoadError } from "./fetchUrl.ts";
@@ -15,6 +15,8 @@ type ClaimedFeed = {
   etag: string | null;
   last_modified: string | null;
   error_count: number;
+  moved_to: string | null;
+  move_due: boolean;
 };
 
 const titleAndDate = (item: Item) => JSON.stringify([item.title, item.date]);
@@ -205,17 +207,124 @@ const claimFeed = async () => {
          AND EXISTS (SELECT 1 FROM channels WHERE feed_id = feeds.id)
        ORDER BY next_fetch_at LIMIT 1 FOR UPDATE SKIP LOCKED
      )
-     RETURNING id, url, etag, last_modified, error_count`
+     RETURNING id, url, etag, last_modified, error_count, moved_to,
+       coalesce(moved_since < now() - interval '24 hours', false) AS move_due`
   );
   return res.rows[0];
+};
+
+const noteMove = (db: Pool | PoolClient, feedId: number, movedTo: string | null) =>
+  db.query(
+    `UPDATE feeds SET moved_to = $2::text, moved_since = CASE
+       WHEN $2::text IS NULL THEN NULL
+       WHEN moved_to = $2::text THEN moved_since
+       ELSE now() END
+     WHERE id = $1`,
+    [feedId, movedTo]
+  );
+
+const siteOf = (url: string) => new URL(url).host.replace(/^www\./, "");
+
+// Follows a permanent redirect that has worked for a day: `feed` was loaded
+// from `url` and has just been stored.
+const moveFeed = async (
+  client: PoolClient,
+  { id, url: oldUrl }: ClaimedFeed,
+  url: string,
+  feed: Feed
+) => {
+  const existing = await client.query(
+    "SELECT 1 FROM feeds WHERE md5(url) = md5($1)",
+    [url]
+  );
+  if (!existing.rowCount && siteOf(url) === siteOf(oldUrl)) {
+    await client.query("UPDATE channels SET url = $2 WHERE feed_id = $1", [id, url]);
+    await client.query(
+      "UPDATE feeds SET url = $2, moved_to = NULL, moved_since = NULL WHERE id = $1",
+      [id, url]
+    );
+    return;
+  }
+
+  // Another site, or a feed we know: only subscriptions and states go over. The
+  // old articles must not, or any feed could plant articles in another one by
+  // redirecting to it. Saved ones stay behind on the old feed, which is kept.
+  const res = await client.query<{ id: number }>(
+    `INSERT INTO feeds (url) VALUES ($1)
+     ON CONFLICT (md5(url)) DO UPDATE SET url = excluded.url RETURNING id`,
+    [url]
+  );
+  const newId = res.rows[0].id;
+  await storeFeed(client, newId, feed);
+
+  // Who follows both keeps the subscription to the new address, under the name
+  // they chose for the old one unless they renamed the new one too.
+  await client.query(
+    `UPDATE channels AS kept SET name = old.name
+     FROM channels AS old, feeds AS old_feed, feeds AS new_feed
+     WHERE kept.feed_id = $2 AND old.feed_id = $1 AND kept.user_id = old.user_id
+       AND old_feed.id = $1 AND new_feed.id = $2
+       AND old.name <> left(old_feed.title, 200) AND kept.name = left(new_feed.title, 200)`,
+    [id, newId]
+  );
+  await client.query(
+    `DELETE FROM channels AS old USING channels AS kept
+     WHERE old.feed_id = $1 AND kept.feed_id = $2 AND kept.user_id = old.user_id`,
+    [id, newId]
+  );
+  // The same articles by id, else by a link that only one article has
+  const pairs = await client.query<{ old_id: number; new_id: number }>(
+    `WITH linked AS (
+       SELECT feed_id, link, min(id) AS id FROM items
+       WHERE feed_id IN ($1, $2) AND link <> ''
+       GROUP BY feed_id, link HAVING count(*) = 1
+     )
+     SELECT old.id AS old_id, coalesce(same_guid.id, new_link.id) AS new_id
+     FROM items AS old
+     LEFT JOIN items AS same_guid
+       ON same_guid.feed_id = $2 AND md5(same_guid.guid) = md5(old.guid)
+     LEFT JOIN linked AS old_link ON old_link.id = old.id
+     LEFT JOIN linked AS new_link
+       ON new_link.feed_id = $2 AND new_link.link = old_link.link
+     WHERE old.feed_id = $1 AND coalesce(same_guid.id, new_link.id) IS NOT NULL`,
+    [id, newId]
+  );
+  const oldIds = pairs.rows.map((pair) => pair.old_id);
+  // Unread articles get a row too, so that start_channels leaves them unread.
+  await client.query(
+    `WITH pairs AS (SELECT * FROM unnest($2::int[], $3::int[]) AS t (old_id, new_id))
+     INSERT INTO item_states (user_id, item_id, read_at, saved_at)
+     SELECT user_id, new_id, max(read_at), max(saved_at)
+     FROM (
+       SELECT user_id, new_id, read_at, saved_at
+       FROM item_states JOIN pairs ON item_id = old_id
+       UNION ALL
+       SELECT user_id, new_id, NULL, NULL FROM channels, pairs WHERE feed_id = $1
+     ) AS states
+     GROUP BY user_id, new_id
+     ON CONFLICT (user_id, item_id) DO UPDATE SET
+       read_at = coalesce(item_states.read_at, excluded.read_at),
+       saved_at = coalesce(item_states.saved_at, excluded.saved_at)`,
+    [id, oldIds, pairs.rows.map((pair) => pair.new_id)]
+  );
+  await client.query("DELETE FROM items WHERE id = ANY ($1::int[])", [oldIds]);
+
+  // As for a new subscription, all but the newest of the others count as read.
+  await client.query(
+    "UPDATE channels SET feed_id = $2, url = $3, started = false WHERE feed_id = $1",
+    [id, newId, url]
+  );
+  await client.query("SELECT start_channels($1)", [newId]);
 };
 
 const refreshFeed = async (feed: ClaimedFeed) => {
   let retryAfter;
   try {
+    // A move needs the articles, not a 304.
     const response = await fetchUrl(feed.url, {
-      ...(feed.etag && { "if-none-match": feed.etag }),
-      ...(feed.last_modified && { "if-modified-since": feed.last_modified }),
+      ...(!feed.move_due && feed.etag && { "if-none-match": feed.etag }),
+      ...(!feed.move_due &&
+        feed.last_modified && { "if-modified-since": feed.last_modified }),
     });
     if (response.status === 304) {
       await pool.query(
@@ -225,18 +334,25 @@ const refreshFeed = async (feed: ClaimedFeed) => {
       );
       // For subscriptions made while the feed was failing.
       await pool.query("SELECT start_channels($1)", [feed.id]);
+      await noteMove(pool, feed.id, response.movedTo);
       return;
     }
     retryAfter = response.headers["retry-after"];
     const parsed = parseFeed(response);
-    await transaction((client) => storeFeed(client, feed.id, parsed));
+    await transaction(async (client) => {
+      await storeFeed(client, feed.id, parsed);
+      await noteMove(client, feed.id, response.movedTo);
+      if (feed.move_due && feed.moved_to && feed.moved_to === response.movedTo) {
+        await moveFeed(client, feed, feed.moved_to, parsed);
+      }
+    });
   } catch (error) {
     if (!(error instanceof LoadError)) {
       console.error("Failed to refresh feed", feed.id, error);
     }
     // Unless someone added the feed in the meantime, which loaded it.
     await pool.query(
-      `UPDATE feeds SET error = $2, error_count = $3,
+      `UPDATE feeds SET error = $2, error_count = $3, moved_to = NULL, moved_since = NULL,
          next_fetch_at = now() + $4 * interval '1 ms'
        WHERE id = $1 AND (succeeded_at IS NULL OR succeeded_at < fetched_at)`,
       [
