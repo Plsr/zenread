@@ -1,38 +1,55 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { navigate, sendOtp } from "@/actions";
 
 export const LoginForm = () => {
-  const [emailInput, setEmailInput] = useState("");
+  const [email, setEmail] = useState("");
   const [error, setError] = useState("");
+  const [pending, startTransition] = useTransition();
 
-  const isValidEmail = emailInput.match(/.+\@.+\..+/);
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    startTransition(async () => {
+      const res = await sendOtp(email);
 
-  const handleSubmit = async () => {
-    const res = await sendOtp(emailInput);
+      if (res.status === "error") {
+        setError(res.message!);
+        return;
+      }
 
-    if (res.status === "error") {
-      setError(res.message!);
-      return;
-    }
-
-    navigate("/verify-otp");
+      await navigate("/verify-otp");
+    });
   };
 
   return (
-    <div>
-      {error && <div>{error}</div>}
-      <Input
-        placeholder="Email"
-        value={emailInput}
-        onChange={(e) => setEmailInput(e.target.value)}
-      />
-      <Button onClick={handleSubmit} disabled={!isValidEmail}>
-        Get OTP
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <div className="grid gap-2">
+        <label htmlFor="email" className="text-sm font-medium">
+          Email
+        </label>
+        <Input
+          id="email"
+          type="email"
+          autoComplete="email"
+          required
+          autoFocus
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          aria-describedby={error ? "email-error" : undefined}
+        />
+        {error && (
+          <p id="email-error" role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+      </div>
+      <Button type="submit" className="w-full" disabled={pending}>
+        {pending ? "Sending code…" : "Send code"}
       </Button>
-    </div>
+    </form>
   );
 };

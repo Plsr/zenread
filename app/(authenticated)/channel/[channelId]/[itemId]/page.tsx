@@ -1,27 +1,15 @@
+import { ChevronLeftIcon } from "@heroicons/react/16/solid";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import {
+  feedName,
+  feedText,
+  getFeedItems,
+  ItemDate,
+  itemTitle,
+} from "@/components/blocks/feed";
 import { ItemContent } from "@/components/blocks/ItemContent";
 import { getChannels } from "@/lib/database";
-import { normalizedRssFeed } from "@/lib/util/normalizeRssFeed";
-import { format } from "date-fns";
-import { XMLParser } from "fast-xml-parser";
-import { decode } from "he";
-import { notFound } from "next/navigation";
-
-const getFeedItems = async (feedLink: string) => {
-  const res = await fetch(feedLink);
-  console.log("Fetching again");
-
-  if (res.status !== 200) {
-    return null;
-  }
-
-  const data = await res.text();
-  const parser = new XMLParser({});
-  const jsonData = parser.parse(data);
-
-  const normalizedFeed = normalizedRssFeed(jsonData);
-
-  return normalizedFeed ? normalizedFeed.items : [];
-};
 
 export default async function Page({
   params,
@@ -34,34 +22,63 @@ export default async function Page({
     (channel) => channel.id === parseInt(channelId)
   );
 
+  // The list pane already says "Feed not found".
   if (!channel) {
-    console.error("Channel not found");
-    return notFound();
-  }
-
-  const items = await getFeedItems(channel?.url);
-
-  if (!items) {
     return null;
   }
 
-  const item = items[parseInt(itemId)];
+  const items = await getFeedItems(channel.url);
+  const item = items?.[Number(itemId)];
+
+  if (items && !item) {
+    notFound();
+  }
+
+  const link = feedText(item?.link);
 
   return (
-    <div className="flex flex-col h-full overflow-auto">
-      <div className="flex-1 overflow-auto p-4">
-        <div className="mb-4">
-          <h2 className="text-lg font-semibold mb-1">
-            {decode(item.title)}
-          </h2>
-          {!!item.pubDate && (
-            <time className="block text-sm text-gray-500 dark:text-gray-400">
-              {format(new Date(item.pubDate!), "dd.MM.yyyy")}
-            </time>
-          )}
-        </div>
-        <ItemContent content={item.content} />
-      </div>
+    <div key={itemId} data-article className="h-full overflow-y-auto overscroll-contain">
+      <article className="mx-auto max-w-[calc(65ch+2rem)] px-4 py-6 wrap-anywhere lg:max-w-[calc(65ch+4rem)] lg:px-8 lg:py-10">
+        <Link
+          href={`/channel/${channel.id}`}
+          className="mb-4 flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground lg:hidden"
+        >
+          <ChevronLeftIcon className="size-4 shrink-0" />
+          {feedName(channel)}
+        </Link>
+        {item ? (
+          <>
+            <header className="mb-8">
+              <h1 className="mb-2 text-2xl font-bold leading-tight lg:text-3xl">
+                {itemTitle(item)}
+              </h1>
+              <ItemDate item={item} />
+              {/^https?:\/\//i.test(link) && (
+                <a
+                  href={link}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-2 inline-block text-sm underline underline-offset-4"
+                >
+                  Open original
+                </a>
+              )}
+            </header>
+            <ItemContent
+              content={feedText(
+                item["content:encoded"],
+                item.content,
+                item.description,
+                item.summary
+              )}
+            />
+          </>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Could not load this feed. Try refreshing.
+          </p>
+        )}
+      </article>
     </div>
   );
 }

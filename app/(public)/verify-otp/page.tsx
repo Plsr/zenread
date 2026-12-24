@@ -1,25 +1,45 @@
+import type { Metadata } from "next";
 import { cookies } from "next/headers";
-import { OtpForm } from "@/components/blocks/OtpForm";
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { OtpForm } from "@/components/blocks/OtpForm";
+import { auth } from "@/lib/auth";
+import { COOKIE_NAME } from "@/lib/util/constants";
+
+export const metadata: Metadata = { title: "Enter code" };
 
 const VerifyOtpPage = async () => {
-  const emailCookie = (await cookies()).get("zenread.otp.email");
+  const cookieStore = await cookies();
+  const email = cookieStore.get(COOKIE_NAME)?.value;
 
-  // TODO: Better handling of this edge case
-  if (!emailCookie || !emailCookie.value) {
-    return (
-      <div>
-        <h1>Invalid request</h1>
-        <Link href="/login">Go back to login</Link>
-      </div>
-    );
+  if (!email) {
+    // Also reached when verifyOtp deletes the cookie and this page re-renders.
+    // cookies() has the new session cookie then, headers() does not.
+    const session = await auth.api.getSession({
+      headers: new Headers({ cookie: cookieStore.toString() }),
+    });
+    redirect(session ? "/channel" : "/login");
   }
 
   return (
-    <div>
-      <h1>Verify OTP Page</h1>
-      <OtpForm email={emailCookie.value} />
-    </div>
+    <>
+      <div className="space-y-2">
+        <h1 className="text-2xl font-semibold tracking-tight">
+          Check your email
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          Enter the code we sent to{" "}
+          <span className="break-all font-medium text-foreground">{email}</span>.
+        </p>
+      </div>
+      <OtpForm email={email} />
+      <Link
+        href="/login"
+        className="self-center text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
+      >
+        Use a different email
+      </Link>
+    </>
   );
 };
 

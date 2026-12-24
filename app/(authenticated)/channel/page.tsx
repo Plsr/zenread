@@ -1,29 +1,37 @@
+import { redirect } from "next/navigation";
 import { AddChannel } from "@/components/blocks/AddChannel";
 import { ChannelsList } from "@/components/blocks/ChannelsList";
-import { RssItemsList } from "@/components/blocks/RssItemsList";
+import { ReaderShell } from "@/components/blocks/ReaderShell";
+import { getUserId } from "@/lib/auth";
 import { getChannels } from "@/lib/database";
-import clsx from "clsx";
+import SelectArticle from "./[channelId]/page";
 
 const ChannelPage = async () => {
+  if (!(await getUserId())) {
+    redirect("/login");
+  }
+
   const channels = await getChannels();
-  return (
-    <div
-      className={clsx(
-        "grid grid-cols-1  gap-4 lg:gap-6 h-screen",
-        channels.length === 0
-          ? "lg:grid-cols-[300px_1fr]"
-          : "lg:grid-cols-[300px_1fr_2fr]"
-      )}
-    >
-      <ChannelsList />
-      {channels.length === 0 && (
-        <div className="flex flex-col items-center justify-center gap-4">
-          <div>You have not subscribed to any site yet</div>
+
+  if (channels.length === 0) {
+    return (
+      <div className="flex h-dvh flex-col lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
+        <ChannelsList />
+        <main className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+          <h1 className="text-lg font-semibold">No subscriptions yet</h1>
+          <p className="max-w-xs text-sm text-muted-foreground">
+            Add the URL of an RSS feed to start reading.
+          </p>
           <AddChannel />
-        </div>
-      )}
-      {channels.length > 0 && <RssItemsList channelId={channels[0].id} />}
-    </div>
+        </main>
+      </div>
+    );
+  }
+
+  return (
+    <ReaderShell channelId={channels[0].id}>
+      <SelectArticle />
+    </ReaderShell>
   );
 };
 

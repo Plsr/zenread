@@ -1,65 +1,75 @@
 "use server";
 
 import { XMLParser } from "fast-xml-parser";
+import { decode } from "he";
 import { addChannel as addChannelDb } from "./lib/database";
 import { auth, getUserId, sendOtpEmail } from "./lib/auth";
 import { pool } from "./lib/db";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { COOKIE_NAME } from "./lib/util/constants";
 
-// TODO: Add status to response so the component can handle
-// success/error cases
-export const addChannel = async (_prevState: any, formData: any) => {
+export const addChannel = async (_prevState: unknown, formData: FormData) => {
+  const feedUrl = String(formData.get("feedUrl") ?? "").trim();
+  // The URL goes back with every error so the form can keep it.
+  const fail = (message: string) => ({ status: "error", message, feedUrl });
+
   if (!(await getUserId())) {
-    return {
-      status: "error",
-      message: "Please sign in first",
-    };
+    return fail("Please sign in first");
   }
 
-  const feedUrl = formData.get("feedUrl");
-
-  if (!feedUrl) {
-    return {
-      message: "Feed URL is required!",
-    };
+  const url = URL.parse(feedUrl);
+  if (!url || !["http:", "https:"].includes(url.protocol)) {
+    return fail("Enter a full URL starting with http:// or https://");
   }
 
-  const res = await fetch(feedUrl);
-  const contentType = res.headers.get("content-type")?.split(";")[0];
+  let feed;
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+    if (!res.ok) {
+      return fail(`The server responded with an error (${res.status})`);
+    }
 
-  // TODO: This might be too restrictive, adapt once more feeds are tried
-  // This might even be documented somewhere, so check that
-  if (
-    !contentType ||
-    !["application/rss+xml", "text/xml", "application/xml"].includes(
-      contentType
-    )
-  ) {
-    return {
-      status: "error",
-      message: "Invalid feed URL!",
-    };
+    // TODO: This might be too restrictive, adapt once more feeds are tried
+    // This might even be documented somewhere, so check that
+    const contentType = res.headers.get("content-type")?.split(";")[0];
+    if (
+      !contentType ||
+      !["application/rss+xml", "text/xml", "application/xml"].includes(
+        contentType
+      )
+    ) {
+      return fail("This URL is not an RSS feed");
+    }
+
+    const jsonData = new XMLParser({}).parse(await res.text());
+    feed = jsonData.rss?.channel ?? jsonData.feed;
+  } catch (error) {
+    console.error("Failed to load feed", error);
+    return fail("Could not load a feed from this URL");
   }
 
-  const data = await res.text();
-  const parser = new XMLParser({});
-  const jsonData = parser.parse(data);
-
-  if (!jsonData.feed && !jsonData.rss) {
-    return {
-      message: "No feed found :(",
-    };
+  if (!feed) {
+    return fail("No feed found at this URL");
   }
 
-  const host = new URL(feedUrl).host;
-  await addChannelDb(feedUrl, host);
+  const title = ["string", "number"].includes(typeof feed.title)
+    ? decode(String(feed.title)).trim()
+    : "";
 
-  return {
-    status: "success",
-    message: "",
-  };
+  try {
+    await addChannelDb(url.href, title || url.host);
+  } catch (error) {
+    console.error("Failed to save feed", error);
+    return fail("Could not save the feed");
+  }
+
+  return { status: "success", message: "", feedUrl: "" };
+};
+
+export const signOut = async () => {
+  await auth.api.signOut({ headers: await headers() });
+  redirect("/login");
 };
 
 // auth.api calls skip better-auth's rate limiter, hence the cooldown here.

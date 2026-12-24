@@ -1,5 +1,3 @@
-"use client";
-
 import styles from "./ItemContent.module.css";
 
 type Props = {
