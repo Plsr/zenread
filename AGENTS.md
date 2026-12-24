@@ -5,7 +5,7 @@ A personal RSS reader: sign in with an emailed one-time code, subscribe to feed 
 ## Commands
 
 ```bash
-npm install
+./scripts/dev-setup.sh  # .env.local, Postgres + Mailpit in Docker, npm ci
 npm run dev        # http://localhost:3000
 npm run typecheck  # generates route types, then tsc
 npm run lint
@@ -14,12 +14,15 @@ npm run build
 
 There are no tests. Verify changes with `typecheck`, `lint`, `build` and by using the app.
 
-Needs Node 22+ and `.env.local` with the two variables in `.env.example` (from the Supabase project's API settings).
+Needs Node 22+ and Docker. `.env.example` holds working values for the local services.
+
+To sign in during development, request a code at `/login` and read it with `curl -s http://localhost:8025/view/latest.txt` (Mailpit; web UI on port 8025). Postgres is on `localhost:5433`: `docker compose -f compose.dev.yml exec db psql -U zenread`.
 
 ## Stack
 
 - Next.js 16 (App Router, Server Components, Server Actions, Turbopack), React 19
-- Supabase: email OTP auth and Postgres, via `@supabase/ssr`
+- Postgres via `pg` (no ORM), better-auth with the email OTP plugin, nodemailer over SMTP
+- Deployed on Coolify from `docker-compose.yml` (standalone Next.js image from `Dockerfile`)
 - Tailwind CSS 4 (configured in `app/globals.css`, there is no `tailwind.config`), shadcn/ui components on Radix
 - `fast-xml-parser` (feeds), `he` (HTML entities), `date-fns`
 - TypeScript 6, ESLint 9 (flat config)
@@ -31,8 +34,9 @@ Needs Node 22+ and `.env.local` with the two variables in `.env.example` (from t
 | `app/(public)/` | `/login`, `/verify-otp` |
 | `app/(authenticated)/channel/` | Reader: `/channel`, `/channel/[channelId]`, `/channel/[channelId]/[itemId]` |
 | `actions.ts` | Server Actions: `addChannel`, `sendOtp`, `verifyOtp`, `navigate` |
-| `proxy.ts`, `lib/supabase-middleware.ts` | Refreshes the Supabase session on each request |
-| `lib/supabase.ts` | Server-side Supabase client |
+| `lib/auth.ts` | better-auth setup, `getUserId`, the OTP email |
+| `lib/db.ts` | Postgres pool |
+| `db/schema.sql`, `instrumentation.ts` | Database schema, applied on server start |
 | `lib/database.ts` | Reads and writes of the `channels` table |
 | `lib/util/normalizeRssFeed.ts` | Maps parsed RSS/Atom to one shape (only the article page uses it) |
 | `components/blocks/` | App components |
@@ -40,18 +44,18 @@ Needs Node 22+ and `.env.local` with the two variables in `.env.example` (from t
 
 ## How it works
 
-- **Auth:** `sendOtp` emails a code and stores the address in the `zenread.otp.email` cookie; `verifyOtp` exchanges the code for a session. Only the `[channelId]` layout redirects signed-out users to `/login`. `/channel` itself shows an empty list.
-- **Data:** one table, `channels(id, url, name, user_id, created_at)`. Articles are not stored; feeds are fetched and parsed on every render.
+- **Auth:** `sendOtp` emails a code (at most one a minute per address) and stores the address in the `zenread.otp.email` cookie; `verifyOtp` exchanges the code for a session, creating the user if new. Sessions are rows in Postgres. There is no auth API route: everything goes through Server Actions, which skip better-auth's rate limiter. Only the `[channelId]` layout redirects signed-out users to `/login`. `/channel` itself shows an empty list.
+- **Data:** `channels(id, url, name, user_id, created_at)` plus `otp_cooldown` and better-auth's tables. Articles are not stored; feeds are fetched and parsed on every render.
 - **Caching:** `getChannels` is cached per user with `unstable_cache` (tag `channels`); `addChannel` calls `updateTag`. The cache is kept in `.next/cache` and survives rebuilds, so changes made directly in the database do not show until it is deleted. `fetch` is uncached by default.
-- **Database schema:** not in this repo (no migrations). `database.types.ts` is generated; after a schema change run `npx supabase gen types typescript --project-id <id> > database.types.ts`.
-- **Row Level Security:** the code does not filter by user and does not set `user_id` on insert. It depends on RLS policies and a column default in the Supabase project, neither of which can be checked from this repo.
+- **Database schema:** `db/schema.sql` runs on every server start, so every statement must be safe to re-run (`IF NOT EXISTS`). Changing an existing table needs an `ALTER TABLE ... IF NOT EXISTS` style statement. Upgrading better-auth may require schema changes.
+- **Authorization:** there is no Row Level Security. Every query on user data must filter by the signed-in user's id.
 
 ## Conventions
 
 - Server Components by default; add `"use client"` only for interactivity.
 - `cookies()` and `params` are async; await them.
 - Import with the `@/` alias.
-- Create a new Supabase client per request with `await supabaseServerClient()`.
+- Get the signed-in user with `await getUserId()` from `lib/auth`.
 - Dark styles are keyed on a `.dark` class, which nothing sets yet.
 
 ## Known problems
@@ -59,7 +63,7 @@ Needs Node 22+ and `.env.local` with the two variables in `.env.example` (from t
 Security:
 
 - Feed HTML is rendered unsanitized (`components/blocks/ItemContent.tsx`), so a malicious feed can run script in the reader's session.
-- `addChannel` fetches any URL from the server (SSRF).
+- `addChannel` fetches any URL from the server (SSRF), including hosts on the deployment's internal network. Sign-up is limited only by `ALLOWED_EMAILS`; without it, it is open.
 
 Bugs and gaps:
 

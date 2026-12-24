@@ -1,10 +1,12 @@
 import { unstable_cache, updateTag } from "next/cache";
-import { supabaseServerClient } from "./supabase";
+import { getUserId } from "./auth";
+import { pool } from "./db";
 
+type Channel = { id: number; url: string; name: string | null };
+
+// There is no Row Level Security: every query here must be scoped to user_id.
 export const getChannels = async () => {
-  const supabase = await supabaseServerClient();
-  const userQuery = await supabase.auth.getUser();
-  const userId = userQuery.data.user?.id;
+  const userId = await getUserId();
 
   if (!userId) {
     return [];
@@ -12,13 +14,11 @@ export const getChannels = async () => {
 
   return await unstable_cache(
     async () => {
-      const res = await supabase.from("channels").select("*");
-
-      if (res.error) {
-        throw res.error;
-      }
-
-      return res.data;
+      const res = await pool.query<Channel>(
+        "SELECT id, url, name FROM channels WHERE user_id = $1 ORDER BY id",
+        [userId]
+      );
+      return res.rows;
     },
     ["channels", userId],
     { tags: ["channels"] }
@@ -26,7 +26,15 @@ export const getChannels = async () => {
 };
 
 export const addChannel = async (url: string, name: string) => {
-  const supabase = await supabaseServerClient();
-  await supabase.from("channels").insert({ url, name });
+  const userId = await getUserId();
+
+  if (!userId) {
+    throw new Error("Not signed in");
+  }
+
+  await pool.query(
+    "INSERT INTO channels (url, name, user_id) VALUES ($1, $2, $3)",
+    [url, name, userId]
+  );
   updateTag("channels");
 };

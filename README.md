@@ -1,14 +1,50 @@
 # zenread
 
-A small RSS reader built with Next.js and Supabase. Sign in with an emailed code, subscribe to feeds, and read them in three columns.
+A small RSS reader built with Next.js and Postgres. Sign in with an emailed code, subscribe to feeds, and read them in three columns.
 
-## Setup
+## Local development
 
-1. Install Node 22 or newer.
-2. `npm install`
-3. Copy `.env.example` to `.env.local` and fill in your Supabase project URL and anon key.
-4. `npm run dev`, then open http://localhost:3000/login
+Needs Node 22+ and Docker with Compose.
 
-The Supabase project needs a `channels` table (see `database.types.ts`) with Row Level Security limiting rows to their owner, and email OTP sign-in enabled.
+```bash
+./scripts/dev-setup.sh   # creates .env.local, starts Postgres and Mailpit, installs dependencies
+npm run dev              # http://localhost:3000/login
+```
+
+Nothing is really emailed in development. [Mailpit](https://mailpit.axllent.org) catches every message; read it at http://localhost:8025, or from a script (this is how an agent signs in):
+
+```bash
+curl -s http://localhost:8025/view/latest.txt   # text of the newest message, containing the code
+```
+
+Stop the services with `docker compose -f compose.dev.yml down`; add `-v` to also wipe the database. The script also works in cloud sandboxes, where it starts the Docker daemon if needed.
+
+The database schema (`db/schema.sql`) is applied when the app starts.
+
+## Deploying on Coolify
+
+1. Create a resource from this repository and pick the **Docker Compose** build pack, with Compose location `/docker-compose.yml`.
+2. Set the domain of the `app` service.
+3. Set the three variables Coolify cannot generate:
+   - `SMTP_URL`, e.g. `smtps://user:password@smtp.example.com:465` (URL-encode special characters)
+   - `EMAIL_FROM`, e.g. `zenread <login@example.com>`
+   - `ALLOWED_EMAILS`, the addresses that may sign in, comma-separated
+4. Deploy. Coolify generates the database password, auth secret and public URL. The database lives in the `db-data` volume; set up backups for it.
+
+Only the addresses in `ALLOWED_EMAILS` can sign in. If you remove that limit, anyone who can reach the site and receive email can sign up, and adding a feed makes the server fetch any URL, including ones on its internal network. Unless you trust everyone who can sign in, block the app from reaching internal networks first.
+
+## Moving channels from Supabase
+
+Sign in to the new instance once with the same email address. Then run this in the Supabase SQL editor:
+
+```sql
+select format(
+  'insert into channels (url, name, user_id, created_at) select %L, %L, id, %L from "user" where email = %L;',
+  c.url, c.name, c.created_at, lower(u.email))
+from channels c
+join auth.users u on u.id::text = c.user_id::text;
+```
+
+Run the resulting statements on the new database: in Coolify, open a terminal on the `db` container and start `psql -U zenread zenread`. Channels of users who have not signed in yet are skipped. Redeploy the app afterwards: the channel list is cached, and direct database inserts do not show until the cache is gone.
 
 See [AGENTS.md](AGENTS.md) for architecture, commands and known problems.

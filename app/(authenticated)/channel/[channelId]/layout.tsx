@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { ChannelsList } from "@/components/blocks/ChannelsList";
 import { RssItemsList } from "@/components/blocks/RssItemsList";
-import { supabaseServerClient } from "@/lib/supabase";
+import { getUserId } from "@/lib/auth";
 import { redirect } from "next/navigation";
 
 export const metadata: Metadata = {
@@ -17,10 +17,7 @@ export default async function RSSReaderLayout({
   params: Promise<{ channelId: string }>;
 }) {
   const { channelId } = await params;
-  const supabase = await supabaseServerClient();
-  const userData = (await supabase.auth.getUser()).data;
-
-  if (!userData.user) {
+  if (!(await getUserId())) {
     redirect("/login");
   }
 
