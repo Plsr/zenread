@@ -3,6 +3,7 @@ import { getChannels } from "@/lib/database";
 import {
   type FeedItem,
   feedName,
+  feedText,
   getFeedItems,
   ItemDate,
   itemTitle,
@@ -45,7 +46,7 @@ export const RssItemsList = async ({ channelId }: Props) => {
       {items?.length === 0 && <Message>This feed has no articles yet.</Message>}
       <ul className="min-h-0 flex-1 divide-y overflow-y-auto overscroll-contain">
         {items?.map((item, index) => {
-          const text = excerpt(String(item.description ?? item.summary ?? ""));
+          const text = excerpt(feedText(item.description, item.summary));
 
           return (
             <li key={index}>

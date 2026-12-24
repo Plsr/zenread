@@ -1,7 +1,13 @@
 import { ChevronLeftIcon } from "@heroicons/react/16/solid";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { feedName, getFeedItems, ItemDate, itemTitle } from "@/components/blocks/feed";
+import {
+  feedName,
+  feedText,
+  getFeedItems,
+  ItemDate,
+  itemTitle,
+} from "@/components/blocks/feed";
 import { ItemContent } from "@/components/blocks/ItemContent";
 import { getChannels } from "@/lib/database";
 
@@ -16,8 +22,9 @@ export default async function Page({
     (channel) => channel.id === parseInt(channelId)
   );
 
+  // The list pane already says "Feed not found".
   if (!channel) {
-    notFound();
+    return null;
   }
 
   const items = await getFeedItems(channel.url);
@@ -27,7 +34,7 @@ export default async function Page({
     notFound();
   }
 
-  const link = String(item?.link ?? "");
+  const link = feedText(item?.link);
 
   return (
     <div key={itemId} data-article className="h-full overflow-y-auto overscroll-contain">
@@ -58,8 +65,11 @@ export default async function Page({
               )}
             </header>
             <ItemContent
-              content={String(
-                item["content:encoded"] ?? item.content ?? item.description ?? item.summary ?? ""
+              content={feedText(
+                item["content:encoded"],
+                item.content,
+                item.description,
+                item.summary
               )}
             />
           </>

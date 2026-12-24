@@ -1,20 +1,21 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
 import { Button } from "../ui/button";
 import { DialogFooter } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { addChannel } from "@/actions";
 
 export const AddChannelForm = ({ onSuccess }: { onSuccess: () => void }) => {
-  const [state, formAction, isPending] = useActionState(
-    async (prevState: unknown, formData: FormData) => {
-      const result = await addChannel(prevState, formData);
-      if (result.status === "success") onSuccess();
-      return result;
-    },
-    { status: "", message: "", feedUrl: "" }
-  );
+  const [state, formAction, isPending] = useActionState(addChannel, {
+    status: "",
+    message: "",
+    feedUrl: "",
+  });
+  // An effect, so a request from a dismissed dialog can't close a reopened one.
+  useEffect(() => {
+    if (state.status === "success") onSuccess();
+  }, [state, onSuccess]);
   const failed = state.status === "error";
 
   return (

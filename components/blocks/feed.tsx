@@ -39,8 +39,14 @@ export const getFeedItems = cache(
 export const feedName = (channel: { name: string | null; url: string }) =>
   channel.name || new URL(channel.url).hostname;
 
+// The parser returns an object for a field with child markup; skip those.
+export const feedText = (...values: unknown[]) =>
+  String(
+    values.find((v) => typeof v === "string" || typeof v === "number") ?? ""
+  );
+
 export const itemTitle = (item: FeedItem) =>
-  decode(String(item.title || "Untitled"));
+  decode(feedText(item.title) || "Untitled");
 
 export const ItemDate = ({ item }: { item: FeedItem }) => {
   const date = new Date(item.pubDate ?? item.published ?? item.updated ?? "");
