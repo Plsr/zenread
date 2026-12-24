@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { ChannelsList } from "@/components/blocks/ChannelsList";
 import { RssItemsList } from "@/components/blocks/RssItemsList";
-import { getAllChannels } from "@/lib/network";
 import { supabaseServerClient } from "@/lib/supabase";
 import { redirect } from "next/navigation";
 
@@ -15,9 +14,10 @@ export default async function RSSReaderLayout({
   params,
 }: {
   children: React.ReactNode;
-  params: { channelId: string; itemId: string };
+  params: Promise<{ channelId: string }>;
 }) {
-  const supabase = supabaseServerClient();
+  const { channelId } = await params;
+  const supabase = await supabaseServerClient();
   const userData = (await supabase.auth.getUser()).data;
 
   if (!userData.user) {
@@ -27,7 +27,7 @@ export default async function RSSReaderLayout({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[300px_1fr_2fr] gap-4 lg:gap-6 h-screen">
       <ChannelsList />
-      <RssItemsList channelId={parseInt(params.channelId)} />
+      <RssItemsList channelId={parseInt(channelId)} />
       {children}
     </div>
   );

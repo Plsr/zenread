@@ -2,7 +2,7 @@
 
 import { XMLParser } from "fast-xml-parser";
 import { addChannel as addChannelDb } from "./lib/database";
-import { supabaseServerActionClient } from "./lib/supabase";
+import { supabaseServerClient } from "./lib/supabase";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { COOKIE_NAME } from "./lib/util/constants";
@@ -55,7 +55,7 @@ export const addChannel = async (_prevState: any, formData: any) => {
 };
 
 export const sendOtp = async (email: string) => {
-  const supabase = supabaseServerActionClient();
+  const supabase = await supabaseServerClient();
 
   const { error } = await supabase.auth.signInWithOtp({
     email,
@@ -68,7 +68,7 @@ export const sendOtp = async (email: string) => {
     };
   }
 
-  cookies().set(COOKIE_NAME, email, {
+  (await cookies()).set(COOKIE_NAME, email, {
     httpOnly: true,
   });
 
@@ -78,7 +78,7 @@ export const sendOtp = async (email: string) => {
 };
 
 export const verifyOtp = async (email: string, otp: string) => {
-  const supabase = supabaseServerActionClient();
+  const supabase = await supabaseServerClient();
 
   const { error } = await supabase.auth.verifyOtp({
     email,
@@ -93,7 +93,7 @@ export const verifyOtp = async (email: string, otp: string) => {
     };
   }
 
-  cookies().delete(COOKIE_NAME);
+  (await cookies()).delete(COOKIE_NAME);
 
   return {
     status: "success",
@@ -102,6 +102,6 @@ export const verifyOtp = async (email: string, otp: string) => {
 
 // This feels a little weird to do, but is what the next.js docs suggest
 // https://nextjs.org/docs/app/api-reference/functions/redirect#client-component
-export const navigate = (path: string) => {
+export const navigate = async (path: string) => {
   redirect(path);
 };

@@ -1,8 +1,8 @@
-import { revalidateTag, unstable_cache } from "next/cache";
+import { unstable_cache, updateTag } from "next/cache";
 import { supabaseServerClient } from "./supabase";
 
 export const getChannels = async () => {
-  const supabase = supabaseServerClient();
+  const supabase = await supabaseServerClient();
   const userQuery = await supabase.auth.getUser();
   const userId = userQuery.data.user?.id;
 
@@ -26,7 +26,7 @@ export const getChannels = async () => {
 };
 
 export const addChannel = async (url: string, name: string) => {
-  const supabase = supabaseServerClient();
+  const supabase = await supabaseServerClient();
   await supabase.from("channels").insert({ url, name });
-  revalidateTag("channels");
+  updateTag("channels");
 };

@@ -1,12 +1,12 @@
 "use client";
 
-import { useFormState } from "react-dom";
+import { useActionState } from "react";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { addChannel } from "@/actions";
 
 export const AddChannelForm = () => {
-  const [state, formAction] = useFormState(addChannel, {
+  const [state, formAction] = useActionState(addChannel, {
     status: "",
     message: "",
   });

@@ -1,6 +1,6 @@
 import { XMLParser } from "fast-xml-parser";
 import Link from "next/link";
-import he from "he";
+import { decode } from "he";
 import { format } from "date-fns";
 import { cache } from "react";
 import { getChannels } from "@/lib/database";
@@ -65,7 +65,7 @@ export const RssItemsList = async ({ channelId }: Props) => {
             href={`/channel/${channelId}/${index}`}
             className="block p-4 hover:bg-gray-100 dark:hover:bg-gray-800"
           >
-            <h2 className="text-lg font-semibold">{he.decode(item.title)}</h2>
+            <h2 className="text-lg font-semibold">{decode(item.title)}</h2>
             {item.pubDate && (
               <time className="block text-sm text-gray-500 dark:text-gray-400">
                 {format(new Date(item.pubDate), "dd.MM.yyyy")}
@@ -73,7 +73,7 @@ export const RssItemsList = async ({ channelId }: Props) => {
             )}
             {item.description && (
               <p className="mt-2 text-sm">
-                {he.decode(item.description.slice(0, 150))}...
+                {decode(item.description.slice(0, 150))}...
               </p>
             )}
           </Link>

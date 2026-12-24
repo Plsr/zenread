@@ -2,8 +2,8 @@ import { cookies } from "next/headers";
 import { OtpForm } from "@/components/blocks/OtpForm";
 import Link from "next/link";
 
-const VerifyOtpPage = () => {
-  const emailCookie = cookies().get("zenread.otp.email");
+const VerifyOtpPage = async () => {
+  const emailCookie = (await cookies()).get("zenread.otp.email");
 
   // TODO: Better handling of this edge case
   if (!emailCookie || !emailCookie.value) {
