@@ -20,7 +20,8 @@ export const getChannels = async () => {
       );
       return res.rows;
     },
-    ["channels", userId],
+    // "unique": lists cached before duplicates were removed must not be used.
+    ["unique-channels", userId],
     { tags: ["channels"] }
   )();
 };

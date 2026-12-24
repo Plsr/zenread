@@ -39,7 +39,7 @@ export const AddChannel = () => {
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        wasOpened.current = true;
+        wasOpened.current = next;
         setOpen(next);
       }}
     >
