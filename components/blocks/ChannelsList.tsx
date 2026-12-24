@@ -25,10 +25,11 @@ export const ChannelsList = async ({ currentId }: { currentId?: number }) => {
             <li key={channel.id} className="shrink-0">
               <Link
                 href={`/channel/${channel.id}`}
+                title={feedName(channel)}
                 aria-current={channel.id === currentId ? "true" : undefined}
                 className="block truncate rounded-md px-3 py-2 text-sm -outline-offset-2 hover:bg-accent/60 aria-[current]:bg-accent aria-[current]:font-medium"
               >
-                {feedName(channel)}
+                <bdi>{feedName(channel)}</bdi>
               </Link>
             </li>
           ))}

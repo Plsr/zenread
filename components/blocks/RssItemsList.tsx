@@ -39,8 +39,11 @@ export const RssItemsList = async ({ channelId }: Props) => {
 
   return (
     <>
-      <h2 className="truncate border-b px-4 py-3 text-sm font-semibold">
-        {feedName(channel)}
+      <h2
+        title={feedName(channel)}
+        className="truncate border-b px-4 py-3 text-sm font-semibold"
+      >
+        <bdi>{feedName(channel)}</bdi>
       </h2>
       {!items && <Message>Could not load this feed. Try refreshing.</Message>}
       {items?.length === 0 && <Message>This feed has no articles yet.</Message>}
@@ -51,12 +54,12 @@ export const RssItemsList = async ({ channelId }: Props) => {
           return (
             <li key={index}>
               <ItemLink channelId={channelId} index={index}>
-                <h3 className="mb-1 text-sm font-semibold leading-snug">
+                <h3 dir="auto" className="mb-1 text-sm font-medium leading-snug">
                   {itemTitle(item)}
                 </h3>
                 <ItemDate item={item} />
                 {text && (
-                  <p className="mt-1.5 line-clamp-2 text-sm text-muted-foreground">
+                  <p dir="auto" className="mt-1.5 line-clamp-2 text-sm text-muted-foreground">
                     {text}
                   </p>
                 )}

@@ -38,18 +38,18 @@ export default async function Page({
 
   return (
     <div key={itemId} data-article className="h-full overflow-y-auto overscroll-contain">
-      <article className="mx-auto max-w-[calc(65ch+2rem)] px-4 py-6 wrap-anywhere lg:max-w-[calc(65ch+4rem)] lg:px-8 lg:py-10">
+      <article className="mx-auto max-w-[calc(52ch+2rem)] px-4 py-6 wrap-anywhere lg:max-w-[calc(52ch+4rem)] lg:px-8 lg:py-10">
         <Link
           href={`/channel/${channel.id}`}
           className="mb-4 flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground lg:hidden"
         >
           <ChevronLeftIcon className="size-4 shrink-0" />
-          {feedName(channel)}
+          <bdi>{feedName(channel)}</bdi>
         </Link>
         {item ? (
           <>
             <header className="mb-8">
-              <h1 className="mb-2 text-2xl font-bold leading-tight lg:text-3xl">
+              <h1 dir="auto" className="mb-2 text-2xl font-bold leading-tight tracking-tight lg:text-3xl">
                 {itemTitle(item)}
               </h1>
               <ItemDate item={item} />

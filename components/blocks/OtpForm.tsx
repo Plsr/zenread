@@ -21,7 +21,7 @@ export const OtpForm = ({ email }: OtpFormProps) => {
       const res = await verifyOtp(email, otp.trim());
 
       if (res.status === "error") {
-        setError("That code didn't work. Check it or request a new one.");
+        setError("That code didn’t work. Check it or request a new one.");
         return;
       }
 

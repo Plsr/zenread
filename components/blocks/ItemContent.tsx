@@ -11,6 +11,7 @@ export const ItemContent = ({ content }: Props) => {
 
   return (
     <div
+      dir="auto"
       className={styles.itemContent}
       dangerouslySetInnerHTML={{ __html: content }}
     />
