@@ -14,7 +14,6 @@
 
 .itemContent h1 {
   font-size: 1.5em;
-  letter-spacing: -0.01em;
 }
 
 .itemContent h2 {
@@ -115,9 +114,4 @@
 .itemContent :is(pre, code) {
   direction: ltr;
   unicode-bidi: isolate;
-}
-
-/* Negative tracking pulls apart joined scripts such as Arabic. */
-.itemContent h1:dir(rtl) {
-  letter-spacing: normal;
 }

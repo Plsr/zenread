@@ -49,7 +49,13 @@ export default async function Page({
         {item ? (
           <>
             <header className="mb-8">
-              <h1 dir="auto" className="mb-2 text-2xl font-bold leading-tight tracking-tight [&:dir(rtl)]:tracking-normal lg:text-3xl">
+              {/* Negative tracking pulls apart the joined letters of Arabic script. */}
+              <h1
+                dir="auto"
+                className={`mb-2 text-2xl font-bold leading-tight lg:text-3xl ${
+                  /\p{Script=Arabic}/u.test(itemTitle(item)) ? "" : "tracking-tight"
+                }`}
+              >
                 {itemTitle(item)}
               </h1>
               <ItemDate item={item} />
