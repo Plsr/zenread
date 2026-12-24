@@ -5,6 +5,7 @@ import { feedName, ItemDate, itemTitle } from "@/components/blocks/feed";
 import { ItemContent } from "@/components/blocks/ItemContent";
 import { getChannels } from "@/lib/database";
 import { getItem } from "@/lib/items";
+import { ReadState } from "@/components/blocks/ReadState";
 
 export default async function Page({
   params,
@@ -60,6 +61,7 @@ export default async function Page({
             </a>
           )}
         </header>
+        <ReadState channelId={channel.id} itemId={item.id} read={item.read} />
         <ItemContent
           content={item.content}
           baseUrl={item.link || item.base_url}

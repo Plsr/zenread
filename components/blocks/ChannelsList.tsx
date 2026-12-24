@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { signOut } from "@/actions";
 import { getChannels } from "@/lib/database";
 import { Button } from "../ui/button";
 import { AddChannel } from "./AddChannel";
@@ -31,9 +30,15 @@ export const ChannelsList = async ({ currentId }: { currentId?: number }) => {
                 href={`/channel/${channel.id}`}
                 title={feedName(channel)}
                 aria-current={channel.id === currentId ? "true" : undefined}
-                className="block min-w-0 flex-1 truncate rounded-md px-3 py-2 text-sm -outline-offset-2 hover:bg-accent/60 aria-[current]:bg-accent aria-[current]:font-medium"
+                className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-2 text-sm -outline-offset-2 hover:bg-accent/60 aria-[current]:bg-accent aria-[current]:font-medium"
               >
-                <bdi>{feedName(channel)}</bdi>
+                <bdi className="min-w-0 flex-1 truncate">{feedName(channel)}</bdi>
+                {channel.unread && (
+                  <span className="text-xs font-normal tabular-nums text-foreground/70">
+                    {channel.unread}
+                    <span className="sr-only"> unread</span>
+                  </span>
+                )}
               </Link>
               <FeedMenu
                 id={channel.id}
@@ -47,11 +52,11 @@ export const ChannelsList = async ({ currentId }: { currentId?: number }) => {
       <div className="flex flex-col">
         <AddChannel />
       </div>
-      <form action={signOut} className="flex flex-col lg:border-t lg:pt-2">
-        <Button variant="ghost" size="sm" type="submit">
-          Sign out
+      <div className="flex flex-col lg:border-t lg:pt-2">
+        <Button asChild variant="ghost" size="sm">
+          <Link href="/account">Account</Link>
         </Button>
-      </form>
+      </div>
     </aside>
   );
 };

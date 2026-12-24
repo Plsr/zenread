@@ -10,6 +10,7 @@ type Channel = {
   name: string | null;
   fetched: boolean; // whether it ever loaded
   error: string | null;
+  unread: number | null; // null if none, or if the user turned counts off
 };
 
 // There is no Row Level Security: every query here must be scoped to user_id.
@@ -21,8 +22,16 @@ export const getChannels = cache(async () => {
   }
 
   const res = await pool.query<Channel>(
-    `SELECT channels.id, channels.url, name, succeeded_at IS NOT NULL AS fetched, error
+    `SELECT channels.id, channels.url, name, succeeded_at IS NOT NULL AS fetched, error, unread
      FROM channels JOIN feeds ON feeds.id = feed_id
+       LEFT JOIN (
+         SELECT items.feed_id, count(*)::int AS unread
+         FROM channels JOIN items USING (feed_id)
+           LEFT JOIN item_states ON item_id = items.id AND item_states.user_id = $1
+         WHERE channels.user_id = $1 AND read_at IS NULL
+           AND NOT EXISTS (SELECT 1 FROM user_settings WHERE user_id = $1 AND NOT show_counts)
+         GROUP BY items.feed_id
+       ) AS counts USING (feed_id)
      WHERE user_id = $1 ORDER BY channels.id`,
     [userId]
   );
@@ -97,4 +106,20 @@ export const removeChannel = async (id: number) => {
     id,
     userId,
   ]);
+};
+
+export const getShowCounts = async () => {
+  const res = await pool.query<{ show_counts: boolean }>(
+    "SELECT show_counts FROM user_settings WHERE user_id = $1",
+    [await getUserId()]
+  );
+  return res.rows[0]?.show_counts ?? true;
+};
+
+export const setShowCounts = async (show: boolean) => {
+  await pool.query(
+    `INSERT INTO user_settings (user_id, show_counts) VALUES ($1, $2)
+     ON CONFLICT (user_id) DO UPDATE SET show_counts = excluded.show_counts`,
+    [await getUserId(), show]
+  );
 };
