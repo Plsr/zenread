@@ -1,11 +1,9 @@
 import { ItemContent } from "@/components/blocks/ItemContent";
-import { channels } from "@/lib/channels";
 import { getChannels } from "@/lib/database";
-import { getAllChannels } from "@/lib/network";
 import { normalizedRssFeed } from "@/lib/util/normalizeRssFeed";
 import { format } from "date-fns";
 import { XMLParser } from "fast-xml-parser";
-import he from "he";
+import { decode } from "he";
 import { notFound } from "next/navigation";
 
 const getFeedItems = async (feedLink: string) => {
@@ -28,11 +26,12 @@ const getFeedItems = async (feedLink: string) => {
 export default async function Page({
   params,
 }: {
-  params: { channelId: string; itemId: string };
+  params: Promise<{ channelId: string; itemId: string }>;
 }) {
+  const { channelId, itemId } = await params;
   const channels = await getChannels();
   const channel = channels.find(
-    (channel) => channel.id === parseInt(params.channelId)
+    (channel) => channel.id === parseInt(channelId)
   );
 
   if (!channel) {
@@ -46,14 +45,14 @@ export default async function Page({
     return null;
   }
 
-  const item = items[parseInt(params.itemId)];
+  const item = items[parseInt(itemId)];
 
   return (
     <div className="flex flex-col h-full overflow-auto">
       <div className="flex-1 overflow-auto p-4">
         <div className="mb-4">
           <h2 className="text-lg font-semibold mb-1">
-            {he.decode(item.title)}
+            {decode(item.title)}
           </h2>
           {!!item.pubDate && (
             <time className="block text-sm text-gray-500 dark:text-gray-400">
