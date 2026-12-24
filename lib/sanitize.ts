@@ -31,6 +31,8 @@ export const sanitizeArticle = (html: string, baseUrl: string) => {
     // Without controls a video cannot be started.
     if (tagName === "video" || tagName === "audio") attribs.controls = "";
     if (tagName === "iframe") {
+      // Old embeds use http, which the player sites redirect anyway.
+      attribs.src = attribs.src?.replace(/^http:/, "https:") ?? "";
       attribs.sandbox =
         "allow-scripts allow-same-origin allow-popups allow-presentation";
       attribs.allowfullscreen = "";

@@ -56,6 +56,10 @@ test("keeps articles readable", () => {
     clean("<iframe src='//www.youtube.com/embed/x'></iframe>"),
     /src="https:\/\/www\.youtube\.com\/embed\/x".*sandbox=/
   );
+  assert.match(
+    clean("<iframe src='http://www.youtube.com/embed/x'></iframe>"),
+    /src="https:\/\/www\.youtube\.com\/embed\/x"/
+  );
   assert.match(clean("<video src=a.mp4></video>"), /controls/);
   assert.equal(clean("<form><p>text</p></form>"), "<p>text</p>");
 });
