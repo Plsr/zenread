@@ -11,7 +11,7 @@ import {
 } from "./lib/database";
 import { loadFeed } from "./lib/feed";
 import { LoadError } from "./lib/fetchUrl";
-import { markAllRead as markAllReadDb, setRead } from "./lib/items";
+import { markAllRead as markAllReadDb, setRead, setSaved } from "./lib/items";
 import { auth, getUserId, sendOtpEmail } from "./lib/auth";
 import { pool } from "./lib/db";
 import { refreshDue } from "./lib/refresh";
@@ -125,10 +125,10 @@ export const removeChannel = async (id: number, isOpen: boolean) => {
 
 // Called by the opened article, not by its page: a GET must not change
 // anything, since links are prefetched and feed images can point at our URLs.
-export const markRead = async (channelId: number, itemId: number) => {
+export const markRead = async (itemId: number) => {
   if (!(await getUserId())) return;
 
-  await setRead(channelId, itemId, true);
+  await setRead(itemId, true);
   revalidatePath("/", "layout");
 };
 
@@ -136,9 +136,32 @@ export const markRead = async (channelId: number, itemId: number) => {
 export const markUnread = async (channelId: number, itemId: number) => {
   if (!(await getUserId())) return;
 
-  await setRead(channelId, itemId, false);
+  await setRead(itemId, false);
   revalidatePath("/", "layout");
   redirect(`/channel/${Number(channelId)}`, RedirectType.replace);
+};
+
+// Returns an error message, if any. Leave the article if unsaving it makes it
+// unavailable, which is when the user no longer follows its feed.
+export const saveArticle = async (
+  itemId: number,
+  saved: boolean,
+  leave = false
+) => {
+  try {
+    if (!(await setSaved(itemId, saved))) {
+      return "This article is no longer available";
+    }
+  } catch (error) {
+    console.error("Failed to save article", error);
+    return saved ? "Could not save the article" : "Could not remove the article";
+  }
+
+  revalidatePath("/", "layout");
+  if (leave) {
+    redirect("/channel/saved", RedirectType.replace);
+  }
+  return "";
 };
 
 export const markAllRead = async (channelId: number, lastId: number) => {

@@ -8,7 +8,7 @@ type Props = {
   channelId: number;
 };
 
-const Message = ({ children }: { children: React.ReactNode }) => (
+export const Message = ({ children }: { children: React.ReactNode }) => (
   <p className="p-4 text-sm text-muted-foreground">{children}</p>
 );
 
@@ -51,7 +51,7 @@ export const RssItemsList = async ({ channelId }: Props) => {
       <ul className="min-h-0 flex-1 divide-y overflow-y-auto overscroll-contain">
         {items.map((item) => (
           <li key={item.id}>
-            <ItemLink channelId={channelId} itemId={item.id}>
+            <ItemLink list={channelId} itemId={item.id}>
               {!item.read && (
                 <>
                   <span

@@ -179,7 +179,8 @@ export const FeedMenu = ({ id, name, isOpen }: Props) => {
               Remove “<bdi>{name}</bdi>”?
             </DialogTitle>
             <DialogDescription>
-              It disappears from your list. You can add it again at any time.
+              It disappears from your list. Articles you saved stay saved. You can
+              add the feed again at any time.
             </DialogDescription>
           </DialogHeader>
           <RemoveForm id={id} isOpen={isOpen} />

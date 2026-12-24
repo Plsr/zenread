@@ -275,14 +275,20 @@ const tick = async () => {
       `INSERT INTO heartbeat DEFAULT VALUES
        ON CONFLICT (id) DO UPDATE SET beat_at = now()`
     );
-    await pool.query(
-      `DELETE FROM feeds
-       WHERE NOT EXISTS (SELECT 1 FROM channels WHERE feed_id = feeds.id)
-         AND NOT EXISTS (
-           SELECT 1 FROM items JOIN item_states ON item_id = items.id
-           WHERE items.feed_id = feeds.id AND saved_at IS NOT NULL
-         )`
-    );
+    // Checked again once locked: someone may have just saved an article.
+    const unused = `NOT EXISTS (SELECT 1 FROM channels WHERE feed_id = feeds.id)
+       AND NOT EXISTS (
+         SELECT 1 FROM items JOIN item_states ON item_id = items.id
+         WHERE items.feed_id = feeds.id AND saved_at IS NOT NULL
+       )`;
+    await transaction(async (client) => {
+      const res = await client.query<{ id: number }>(
+        `SELECT id FROM feeds WHERE ${unused} FOR UPDATE SKIP LOCKED`
+      );
+      await client.query(`DELETE FROM feeds WHERE id = ANY ($1) AND ${unused}`, [
+        res.rows.map((feed) => feed.id),
+      ]);
+    });
   } catch (error) {
     console.error("Refresh loop failed", error);
   }

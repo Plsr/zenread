@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { AddChannel } from "@/components/blocks/AddChannel";
 import { ChannelsList } from "@/components/blocks/ChannelsList";
 import { ReaderShell } from "@/components/blocks/ReaderShell";
+import { RssItemsList } from "@/components/blocks/RssItemsList";
 import { getUserId } from "@/lib/auth";
 import { getChannels } from "@/lib/database";
 import SelectArticle from "./[channelId]/page";
@@ -29,7 +30,10 @@ const ChannelPage = async () => {
   }
 
   return (
-    <ReaderShell channelId={channels[0].id}>
+    <ReaderShell
+      current={channels[0].id}
+      list={<RssItemsList channelId={channels[0].id} />}
+    >
       <SelectArticle />
     </ReaderShell>
   );

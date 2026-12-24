@@ -4,9 +4,13 @@ import { useEffect, useRef, useTransition } from "react";
 import { markRead, markUnread } from "@/actions";
 import { Button } from "../ui/button";
 
-type Props = { channelId: number; itemId: number; read: boolean };
+type Props = {
+  itemId: number;
+  read: boolean;
+  channelId?: number; // without it, there is no list to go back to
+};
 
-// Marks the article read when it is opened, and offers to undo that.
+// Marks the article read when it is opened, and offers to undo that in a feed.
 export const ReadState = ({ channelId, itemId, read }: Props) => {
   const [pending, startTransition] = useTransition();
   const opened = useRef(false);
@@ -18,8 +22,8 @@ export const ReadState = ({ channelId, itemId, read }: Props) => {
     opened.current = true;
     if (read) return;
     // If it fails the article stays unread, and stays on screen.
-    startTransition(() => markRead(channelId, itemId).catch(() => {}));
-  }, [channelId, itemId, read]);
+    startTransition(() => markRead(itemId).catch(() => {}));
+  }, [itemId, read]);
 
   // "Mark as unread" closes the article, so focus moves to its place in the list.
   useEffect(
@@ -29,11 +33,13 @@ export const ReadState = ({ channelId, itemId, read }: Props) => {
     [itemId]
   );
 
+  if (channelId === undefined) return null;
+
   return (
     <Button
       variant="outline"
       size="sm"
-      className="mb-8 aria-disabled:opacity-50"
+      className="aria-disabled:opacity-50"
       aria-disabled={pending}
       onClick={() => {
         if (pending) return;
