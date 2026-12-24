@@ -104,12 +104,6 @@
   overflow-wrap: normal;
 }
 
-/* Each block takes its own direction, so a leading Latin byline can't set it
-   for a whole right-to-left article. */
-.itemContent :is(p, li, h1, h2, h3, h4, h5, h6, blockquote, figcaption, th, td) {
-  unicode-bidi: plaintext;
-}
-
 /* Code is always left-to-right. */
 .itemContent :is(pre, code) {
   direction: ltr;
