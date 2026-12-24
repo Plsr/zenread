@@ -55,6 +55,12 @@ const AccountPage = async () => {
           {shortcuts ? "Turn off shortcuts" : "Turn on shortcuts"}
         </Button>
       </form>
+      <Link
+        href="/mute"
+        className="self-start text-sm underline underline-offset-4"
+      >
+        Muted words
+      </Link>
       <form action={signOut}>
         <Button variant="outline" className="w-full">
           Sign out

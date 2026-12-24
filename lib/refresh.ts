@@ -298,6 +298,16 @@ const moveFeed = async (
     [id, newId]
   );
   await client.query(
+    `UPDATE mutes SET channel_id = kept.id FROM channels AS old, channels AS kept
+     WHERE mutes.channel_id = old.id AND old.feed_id = $1
+       AND kept.feed_id = $2 AND kept.user_id = old.user_id
+       AND NOT EXISTS (
+         SELECT 1 FROM mutes AS same
+         WHERE same.channel_id = kept.id AND lower(same.word) = lower(mutes.word)
+       )`,
+    [id, newId]
+  );
+  await client.query(
     `DELETE FROM channels AS old USING channels AS kept
      WHERE old.feed_id = $1 AND kept.feed_id = $2 AND kept.user_id = old.user_id`,
     [id, newId]

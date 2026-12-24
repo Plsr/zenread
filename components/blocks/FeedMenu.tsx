@@ -9,7 +9,7 @@ import {
   setDisplay,
 } from "@/actions";
 import type { Folder } from "@/lib/database";
-import { withoutOld } from "@/lib/list";
+import { withoutHidden } from "@/lib/list";
 import { DialogFooter } from "../ui/dialog";
 import { Input } from "../ui/input";
 import {
@@ -151,7 +151,7 @@ export const FeedMenu = ({
   inAll,
   hideAfterDays,
 }: Props) => {
-  const isOpen = withoutOld(String(useParams().listId)) === String(id);
+  const isOpen = withoutHidden(String(useParams().listId)) === String(id);
 
   return (
     <OptionsMenu

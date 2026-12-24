@@ -1,7 +1,7 @@
 import { ChevronLeftIcon } from "@heroicons/react/16/solid";
 import Link from "next/link";
 import type { FullItem } from "@/lib/items";
-import { withoutOld } from "@/lib/list";
+import { withoutHidden } from "@/lib/list";
 import { feedName, ItemDate, itemTitle } from "./feed";
 import { FullText } from "./FullText";
 import { ItemContent } from "./ItemContent";
@@ -36,7 +36,7 @@ export const Article = ({ item, list, listName }: Props) => {
             {itemTitle(item)}
           </h1>
           <div className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
-            {withoutOld(list) !== String(item.channel_id) && <bdi>{feedName(item)}</bdi>}
+            {withoutHidden(list) !== String(item.channel_id) && <bdi>{feedName(item)}</bdi>}
             <ItemDate item={item} />
           </div>
           {item.link && (

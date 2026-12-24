@@ -27,6 +27,7 @@ const PrivacyPage = async () => {
             Which articles you have read or saved, and your settings, such as
             whether unread counts are shown.
           </li>
+          <li>The words you mute.</li>
           <li>When you created your account, and when you signed in for as long as that sign-in is valid.</li>
           <li>
             Your network address, for up to a day after you ask for or enter a
@@ -68,7 +69,7 @@ const PrivacyPage = async () => {
             account page
           </Link>
           . That removes your email address, feeds, folders, read and saved articles,
-          settings and sign-ins from the database at once. Backups may hold a copy until they are replaced.
+          muted words, settings and sign-ins from the database at once. Backups may hold a copy until they are replaced.
         </p>
       </section>
       {(name || email) && (

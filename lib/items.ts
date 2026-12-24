@@ -46,8 +46,14 @@ const IN_LIST = `channels.user_id = $1
 
 // Articles a feed hides for their age. Any row in item_states prevents it: the
 // article was read, saved, or marked as unread on purpose.
-export const HIDDEN = `(hide_after_days IS NOT NULL AND item_states.item_id IS NULL
+const OLD = `(hide_after_days IS NOT NULL AND item_states.item_id IS NULL
   AND sort_at < now() - hide_after_days * interval '1 day')`;
+
+// Articles with a muted word, read or not, unless saved. $1 is the user's id.
+const MUTED = `(saved_at IS NULL AND
+  (items.id, channels.id) IN (SELECT item_id, channel_id FROM muted_items($1)))`;
+
+export const HIDDEN = `(${OLD} OR ${MUTED})`;
 
 const PAGE = 100;
 
@@ -76,26 +82,40 @@ export const getItems = async (
 };
 
 // For "Mark all as read": the highest article id of each subscription in the
-// list, and whether anything in it is unread. Also how many articles are hidden.
-export const getNewest = async ({ channelId, folderId, showHidden }: List) => {
+// list, and whether anything in it is unread. Also how many articles are hidden,
+// counting only those that showing them would add.
+export const getNewest = async (
+  { channelId, folderId, showHidden }: List,
+  unreadOnly: boolean
+) => {
   const res = await pool.query<{
     id: number;
     newest: number;
     unread: boolean;
-    hidden: number;
+    old: number;
+    muted: number;
   }>(
-    `SELECT channels.id, max(items.id) AS newest,
-       bool_or(read_at IS NULL AND ($4 OR NOT ${HIDDEN})) AS unread,
-       count(*) FILTER (WHERE ${HIDDEN})::int AS hidden
-     FROM items JOIN channels USING (feed_id)
-       LEFT JOIN item_states ON item_id = items.id AND item_states.user_id = channels.user_id
-     WHERE ${IN_LIST} GROUP BY channels.id`,
-    [await getUserId(), channelId, folderId, showHidden]
+    `SELECT id, max(item_id) AS newest,
+       bool_or(unread AND ($4 OR NOT (old OR muted))) AS unread,
+       count(*) FILTER (WHERE old AND NOT muted AND (unread OR NOT $5))::int AS old,
+       count(*) FILTER (WHERE muted AND (unread OR NOT $5))::int AS muted
+     FROM (
+       SELECT channels.id, items.id AS item_id, read_at IS NULL AS unread,
+         ${OLD} AS old, ${MUTED} AS muted
+       FROM items JOIN channels USING (feed_id)
+         LEFT JOIN item_states ON item_id = items.id AND item_states.user_id = channels.user_id
+       WHERE ${IN_LIST}
+       OFFSET 0 -- so that each condition is evaluated once
+     ) AS list GROUP BY id`,
+    [await getUserId(), channelId, folderId, showHidden, unreadOnly]
   );
+  const sum = (key: "old" | "muted") =>
+    res.rows.reduce((total, row) => total + row[key], 0);
   return {
     newest: res.rows.map((row): [number, number] => [row.id, row.newest]),
     hasUnread: res.rows.some((row) => row.unread),
-    hidden: res.rows.reduce((sum, row) => sum + row.hidden, 0),
+    old: sum("old"),
+    muted: sum("muted"),
   };
 };
 
