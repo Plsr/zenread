@@ -306,7 +306,7 @@ export const deleteUser = async (id: string) => {
        codes AS (DELETE FROM verification USING gone WHERE identifier = 'sign-in-otp-' || gone.email)
      DELETE FROM rate_limits USING gone
      WHERE key IN ('code:' || gone.email, 'add:' || gone.id, 'import:' || gone.id,
-       'move:' || gone.id, 'more:' || gone.id)`,
+       'move:' || gone.id, 'more:' || gone.id, 'full:' || gone.id)`,
     [id]
   );
 };

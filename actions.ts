@@ -1,5 +1,6 @@
 "use server";
 
+import { ItemContent } from "./components/blocks/ItemContent";
 import {
   addChannel as addChannelDb,
   deleteUser,
@@ -23,7 +24,13 @@ import {
 import { type FeedLink, loadFeedOrLinks, parseAddress } from "./lib/discover";
 import { loadFeed } from "./lib/feed";
 import { LoadError } from "./lib/fetchUrl";
-import { getItems, markAllRead as markAllReadDb, setRead, setSaved } from "./lib/items";
+import {
+  getFullText,
+  getItems,
+  markAllRead as markAllReadDb,
+  setRead,
+  setSaved,
+} from "./lib/items";
 import { parseList } from "./lib/list";
 import { itemRows } from "./components/blocks/itemRows";
 import { auth, getUser, getUserId, sendOtpEmail } from "./lib/auth";
@@ -31,10 +38,12 @@ import { claim, DAY, getVisitor, HOUR, isAvailable } from "./lib/limits";
 import { pool } from "./lib/db";
 import { parseOpml } from "./lib/opml";
 import { refreshDue } from "./lib/refresh";
+import { format } from "date-fns";
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect, RedirectType } from "next/navigation";
 import { after } from "next/server";
+import { createElement } from "react";
 import { COOKIE_NAME } from "./lib/util/constants";
 
 type AddChannelState = {
@@ -186,6 +195,26 @@ export const importOpml = async (
     };
   } finally {
     revalidatePath("/", "layout");
+  }
+};
+
+// Returns the article as rendered on the server, where it is sanitized.
+export const showFullText = async (itemId: number) => {
+  try {
+    const text = await getFullText(itemId);
+    if (!text) return { error: "This article is no longer available" };
+
+    return {
+      date: format(text.fetchedAt, "d MMM yyyy"),
+      content: createElement(ItemContent, {
+        content: text.html,
+        baseUrl: text.url,
+      }),
+    };
+  } catch (error) {
+    if (error instanceof LoadError) return { error: error.message };
+    console.error("Failed to load the full article", error);
+    return { error: "Could not load the full article" };
   }
 };
 

@@ -115,6 +115,12 @@ create table if not exists items (
   sort_at timestamptz not null generated always as (least(published_at, created_at)) stored,
   left_at timestamptz -- when the feed stopped listing it
 );
+-- The text extracted from the article's own page, once a reader asked for it.
+-- Shared like the rest of the item; the refresh leaves it alone.
+alter table items
+  add column if not exists full_html text, -- unsafe HTML
+  add column if not exists full_base_url text, -- what its links are relative to
+  add column if not exists full_fetched_at timestamptz;
 create unique index if not exists items_feed_id_guid_key on items (feed_id, md5(guid));
 create index if not exists items_feed_id_sort_at_idx on items (feed_id, sort_at desc, id desc);
 

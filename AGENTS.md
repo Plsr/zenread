@@ -37,7 +37,7 @@ To sign in during development, request a code at `/login` and read it with `curl
 | `app/(authenticated)/account/` | `/account`: unread counts setting, sign out, delete account |
 | `app/health/route.ts` | `/health` for an uptime monitor: database and refresh loop |
 | `app/(authenticated)/opml/`, `app/opml/export/` | `/opml`: import form and export link; `/opml/export`: the OPML file |
-| `actions.ts` | Server Actions: `addChannel`, `importOpml`, `refreshFeeds`, `retryFeed`, `renameChannel`, `removeChannel`, `markRead`, `markUnread`, `markAllRead`, `saveArticle`, `loadMore`, `moveChannel`, `setDisplay`, `renameFolder`, `removeFolder`, `setFolderCollapsed`, `setUnreadOnly`, `setShowCounts`, `signOut`, `sendOtp`, `verifyOtp`, `deleteAccount`, `navigate` |
+| `actions.ts` | Server Actions: `addChannel`, `importOpml`, `refreshFeeds`, `retryFeed`, `showFullText`, `renameChannel`, `removeChannel`, `markRead`, `markUnread`, `markAllRead`, `saveArticle`, `loadMore`, `moveChannel`, `setDisplay`, `renameFolder`, `removeFolder`, `setFolderCollapsed`, `setUnreadOnly`, `setShowCounts`, `signOut`, `sendOtp`, `verifyOtp`, `deleteAccount`, `navigate` |
 | `lib/auth.ts` | better-auth setup, `getUser`, `getUserId`, the OTP email |
 | `lib/db.ts` | Postgres pool |
 | `db/schema.sql`, `instrumentation.ts` | Database schema, applied on server start; then the refresh loop starts |
@@ -49,6 +49,7 @@ To sign in during development, request a code at `/login` and read it with `curl
 | `lib/discover.ts` | `parseAddress`, `loadFeedOrLinks`: from a typed address to a feed, or the feeds a page advertises |
 | `lib/opml.ts` | `parseOpml`, `toOpml` |
 | `lib/feed.ts` | `loadFeed`, `parseFeed`: RSS, Atom and RDF to one `Feed` type |
+| `lib/fullText.ts`, `lib/fullText.worker.ts` | `loadFullText`: an article's text from its own page, extracted in a thread with time and memory limits |
 | `lib/sanitize.ts` | `sanitizeArticle`, `htmlToText` |
 | `components/blocks/` | App components; `ChannelsList.tsx` is the sidebar, `RssItemsList.tsx` and `ItemsList.tsx` the list of articles, `feed.tsx` formats feed and article fields |
 | `components/ui/` | shadcn components |
@@ -65,6 +66,7 @@ To sign in during development, request a code at `/login` and read it with `curl
 - **Folders:** one level, one per feed (`channels.folder_id`). Deleting a folder keeps its feeds; an empty folder stays until it is deleted.
 - **Saved articles:** `item_states.saved_at`. They outlive the subscription and the feed's own list, so single articles are looked up with `ACCESSIBLE` in `lib/items.ts` (followed or saved), not through `channels`. Clean-up must lock the feed row before it checks for saved articles, because `setSaved` locks it too.
 - **Articles:** identified within a feed by its own id, then link, then title and date, plus the text if those are not enough (`itemGuids`). An id that differs only in a trailing `#<number>` is the same article if link and date match (the BBC does this); any other new id is a new article. Articles are updated in place, so `items.id` in URLs is permanent. Articles are deleted 90 days after they left the feed (`left_at`), or earlier if more than 1,000 are stored; the last 100, saved ones and any still in the feed stay. Feeds nobody follows are dropped unless someone saved an article.
+- **Full text:** "Load full article" extracts the text from the article's own page and stores it on the item (`full_html`), for every reader of that feed. It is always labelled as extracted. One extraction runs at a time; it can bring the process to about 470 MB.
 - **Outgoing requests:** `fetchUrl` is the only way to request a URL that a user or feed supplied; never pass one to `fetch`. It connects only to the public address it checked, checks again on every redirect, and limits time (8 s in total), size (10 MB decompressed) and redirects. `ALLOW_PRIVATE_FEEDS=true` turns the address check off, for test feeds on localhost. Development only.
 - **Adding a feed:** `addChannel` accepts a site or feed address, with or without `https://`. A page that advertises one feed subscribes to it. For several it returns them as `feeds`, and the form submits the chosen URL to `addChannel` again.
 - **OPML:** `importChannels` adds feeds row by row, so a bad entry stops nothing, and the background refresh loads their articles. New feeds go into the outermost folder the file names; feeds the user already has are not moved.
@@ -96,6 +98,7 @@ Security:
 - `typescript` stays on 6.0: `typescript-eslint` does not support 7 yet.
 - `eslint` stays on 9: plugins in `eslint-config-next` do not support 10 yet.
 - `@types/node` follows the minimum Node version (22), not the newest release.
+- `linkedom` is overridden to use our `htmlparser2`: the version it asks for pulls in a `domutils` with known vulnerabilities. Drop the override once linkedom updates.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

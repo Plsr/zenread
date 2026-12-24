@@ -1,5 +1,8 @@
 import { getUserId } from "./auth";
 import { pool } from "./db";
+import { LoadError } from "./fetchUrl";
+import { loadFullText } from "./fullText";
+import { claim, HOUR } from "./limits";
 import type { List } from "./list";
 import { transaction } from "./refresh";
 
@@ -111,9 +114,11 @@ export const getSavedItems = async () => {
   return res.rows;
 };
 
+// Ids come from the browser; Postgres raises an error for anything else.
+const isId = (id: number) => Number.isInteger(id) && Math.abs(id) <= 2 ** 31 - 1;
+
 export const getItem = async (itemId: number) => {
-  // Ids come from the URL; Postgres raises an error for anything else.
-  if (!Number.isInteger(itemId) || Math.abs(itemId) > 2 ** 31 - 1) return;
+  if (!isId(itemId)) return;
 
   const res = await pool.query<FullItem>(
     `SELECT items.id, items.title, link, content, published_at, base_url,
@@ -194,4 +199,47 @@ export const markAllRead = async (
      WHERE state.read_at IS NULL`,
     [await getUserId(), newest.map(([id]) => id), newest.map(([, id]) => id), showHidden]
   );
+};
+
+type FullText = { html: string; url: string; fetchedAt: Date };
+
+// The text from the article's own page: the stored one if any reader has asked
+// before, else extracted now. Throws a LoadError if that fails, and returns
+// nothing if the user can no longer open the article.
+export const getFullText = async (itemId: number): Promise<FullText | undefined> => {
+  const userId = await getUserId();
+  if (!userId || !isId(itemId)) return;
+
+  const res = await pool.query<{
+    link: string;
+    content: string | null;
+    full_html: string | null;
+    full_base_url: string;
+    full_fetched_at: Date;
+  }>(
+    `SELECT link, content, full_html, full_base_url, full_fetched_at
+     FROM ${ACCESSIBLE} AND items.id = $2`,
+    [userId, itemId]
+  );
+  const [item] = res.rows;
+  if (!item?.link) return;
+
+  if (item.full_html !== null) {
+    return {
+      html: item.full_html,
+      url: item.full_base_url,
+      fetchedAt: item.full_fetched_at,
+    };
+  }
+
+  if (!(await claim(`full:${userId}`, 60, HOUR))) {
+    throw new LoadError("You have loaded 60 articles in an hour. Try again later");
+  }
+  const { html, url } = await loadFullText(item.link, item.content ?? "");
+  await pool.query(
+    `UPDATE items SET full_html = $2, full_base_url = $3, full_fetched_at = now()
+     WHERE id = $1`,
+    [itemId, html, url]
+  );
+  return { html, url, fetchedAt: new Date() };
 };
