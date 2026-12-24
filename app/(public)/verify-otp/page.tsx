@@ -29,7 +29,7 @@ const VerifyOtpPage = async () => {
         </h1>
         <p className="text-sm text-muted-foreground">
           Enter the code we sent to{" "}
-          <span className="break-all font-medium text-foreground">{email}</span>.
+          <bdi className="font-medium wrap-anywhere text-foreground">{email}</bdi>.
         </p>
       </div>
       <OtpForm email={email} />

@@ -9,7 +9,7 @@ const LoginPage = () => {
       <div className="space-y-2">
         <h1 className="text-2xl font-semibold tracking-tight">Sign in</h1>
         <p className="text-sm text-muted-foreground">
-          We&apos;ll email you a one-time code. No password needed.
+          We&rsquo;ll email you a one-time code. No password needed.
         </p>
       </div>
       <LoginForm />

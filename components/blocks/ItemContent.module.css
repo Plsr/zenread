@@ -1,5 +1,5 @@
 .itemContent {
-  line-height: 1.7;
+  line-height: 1.6;
 }
 
 .itemContent :is(p, ul, ol, blockquote, pre, table, figure, img) {
@@ -31,12 +31,12 @@
 
 .itemContent ul {
   list-style: disc;
-  padding-left: 1.5em;
+  padding-inline-start: 1.5em;
 }
 
 .itemContent ol {
   list-style: decimal;
-  padding-left: 1.5em;
+  padding-inline-start: 1.5em;
 }
 
 .itemContent li {
@@ -48,8 +48,8 @@
 }
 
 .itemContent blockquote {
-  border-left: 3px solid hsl(var(--border));
-  padding-left: 1em;
+  border-inline-start: 3px solid hsl(var(--border));
+  padding-inline-start: 1em;
   color: hsl(var(--muted-foreground));
 }
 
@@ -94,11 +94,18 @@
   display: block;
   overflow-x: auto;
   border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
 }
 
 .itemContent :is(th, td) {
   border: 1px solid hsl(var(--border));
   padding: 0.4em 0.75em;
-  text-align: left;
+  text-align: start;
   overflow-wrap: normal;
+}
+
+/* Code is always left-to-right. */
+.itemContent :is(pre, code) {
+  direction: ltr;
+  unicode-bidi: isolate;
 }
