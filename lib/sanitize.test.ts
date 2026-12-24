@@ -56,10 +56,10 @@ test("keeps articles readable", () => {
     clean("<iframe src='//www.youtube.com/embed/x'></iframe>"),
     /src="https:\/\/www\.youtube\.com\/embed\/x".*sandbox=/
   );
-  assert.match(
-    clean("<iframe src='http://www.youtube.com/embed/x'></iframe>"),
-    /src="https:\/\/www\.youtube\.com\/embed\/x"/
-  );
+  for (const host of ["www.youtube.com", "youtube.com", "youtube-nocookie.com"]) {
+    const player = clean(`<iframe src='http://${host}/embed/x'></iframe>`);
+    assert.ok(player.includes(`src="https://${host}/embed/x"`), host);
+  }
   assert.match(clean("<video src=a.mp4></video>"), /controls/);
   assert.equal(clean("<form><p>text</p></form>"), "<p>text</p>");
 });
@@ -74,6 +74,13 @@ test("makes links absolute", () => {
 
 test("refuses articles that would block the server", () => {
   assert.equal(sanitizeArticle("<p>".repeat(400_000), base), null);
+});
+
+test("excerpts skip large tags at the start", () => {
+  const large = "x".repeat(50_000);
+  assert.equal(htmlToText(`<img src="data:image/png;base64,${large}"><p>Text</p>`), "Text");
+  assert.equal(htmlToText(`<img srcset="${"a.png 1x, ".repeat(900)}">Text`), "Text");
+  assert.equal(htmlToText(`<script data-a="${large}">code</script>`), "");
 });
 
 test("text for excerpts", () => {

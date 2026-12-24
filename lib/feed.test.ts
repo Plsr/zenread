@@ -108,6 +108,38 @@ test("character sets", () => {
   );
 });
 
+test("removes characters Postgres refuses", () => {
+  const bad = "a\0b&#0;c&#xD800;d";
+  const { title, items } = parse(
+    `<rss><channel><title>${bad}</title><item rdf:about="${bad}"><title>${bad}</title>
+     <description>${bad}&amp;#0;</description></item></channel></rss>`
+  );
+  const strings = [title, items[0].id, items[0].title, items[0].content, items[0].summary];
+  for (const value of strings) {
+    assert.match(value, /^ab.*d/u);
+    assert.ok(!value.includes("\0") && value.isWellFormed());
+  }
+  // Cut in the middle of a character
+  const long = parse(`<rss><channel><title>${"a".repeat(999)}\u{1F600}</title></channel></rss>`);
+  assert.ok(long.title.isWellFormed());
+});
+
+test("keeps the newest 500 articles, whatever the order", () => {
+  const ids = (dates: (number | null)[]) =>
+    parse(
+      `<rss><channel>${dates
+        .map((day, i) => `<item><guid>${i}</guid>${day === null ? "" : `<pubDate>${new Date(day * 864e5).toUTCString()}</pubDate>`}</item>`)
+        .join("")}</channel></rss>`
+    ).items.map((item) => Number(item.id));
+  const days = Array.from({ length: 600 }, (_, i) => 10_000 + i);
+  const range = (from: number) => Array.from({ length: 500 }, (_, i) => from + i);
+
+  assert.deepEqual(ids(days), range(100)); // oldest first
+  assert.deepEqual(ids(days.toReversed()), range(0)); // newest first
+  assert.deepEqual(ids(days.map(() => null)), range(0)); // no dates: feed order
+  assert.deepEqual(ids(days.map((day, i) => (i === 599 ? null : day))), range(100));
+});
+
 test("hostile documents neither expand nor block", () => {
   const start = Date.now();
   assert.throws(() => parse("<rss>".repeat(1_000_000)), /too complex/);

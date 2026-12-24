@@ -44,12 +44,13 @@ export const decodeBody = ({ body, headers }: Response) => {
   // A declaration we can read as single bytes is not in UTF-16.
   const inDocument = (declared?.[1] ?? declared?.[2])?.replace(/^utf-16.*/i, "utf-8");
 
-  return (
+  const decoder =
     decoderFor(bom) ??
     decoderFor(header?.[1]) ??
     decoderFor(inDocument) ??
-    new TextDecoder()
-  ).decode(body);
+    new TextDecoder();
+  // Postgres refuses NUL. References such as &#0; are decoded to U+FFFD.
+  return decoder.decode(body).replaceAll("\0", "");
 };
 
 class LimitedHandler extends DomHandler {
@@ -98,7 +99,7 @@ const html = (parent: Element, ...names: string[]) => {
 };
 
 const title = (parent: Element) => {
-  const value = text(parent, "title").slice(0, 1_000);
+  const value = text(parent, "title").slice(0, 1_000).toWellFormed();
   return children(parent, "title")[0]?.attribs.type === "html"
     ? htmlToText(value)
     : decode(value).trim();
@@ -127,6 +128,22 @@ const date = (item: Element) => {
   return isNaN(value.getTime()) ? null : value;
 };
 
+// Some feeds list the oldest article first, so this goes by date and keeps the
+// order. An article without a date counts as old as the one before it.
+const newest = (items: Element[]) => {
+  if (items.length <= MAX_ITEMS) return items;
+
+  let last = Number.MAX_VALUE;
+  const times = items.map((item) => (last = date(item)?.getTime() ?? last));
+  const kept = new Set(
+    items
+      .map((_item, i) => i)
+      .sort((a, b) => times[b] - times[a])
+      .slice(0, MAX_ITEMS)
+  );
+  return items.filter((_item, i) => kept.has(i));
+};
+
 // RSS 0.9x and 2.0, RSS 1.0 (RDF) and Atom, whatever the content type says:
 // many feeds are served as text/html or text/plain.
 export const parseFeed = (response: Response): Feed => {
@@ -149,7 +166,7 @@ export const parseFeed = (response: Response): Feed => {
   return {
     url: response.url,
     title: title(channel),
-    items: items.slice(0, MAX_ITEMS).map((item) => ({
+    items: newest(items).map((item) => ({
       id: text(item, "guid", "id") || item.attribs["rdf:about"] || "",
       title: title(item),
       link: link(item, response.url),

@@ -8,7 +8,9 @@ const nonTextTags = [
 
 const videoHosts = [
   "www.youtube.com",
+  "youtube.com",
   "www.youtube-nocookie.com",
+  "youtube-nocookie.com",
   "player.vimeo.com",
 ];
 
@@ -72,10 +74,17 @@ export const sanitizeArticle = (html: string, baseUrl: string) => {
   });
 };
 
-// For titles and excerpts, so it only reads the beginning.
+// Tags with long attributes, except those that mark text to leave out.
+const longTags = new RegExp(
+  `<(?!${nonTextTags.join("|")})[a-z!][^<>]{100,}>`,
+  "gi"
+);
+
+// For titles and excerpts, so it only reads the beginning. Long tags go first:
+// an image with a data: URL would otherwise use up the whole beginning.
 export const htmlToText = (html: string) =>
   decode(
-    sanitizeHtml(html.slice(0, 2_000).replace(/<\/(p|div|li|h[1-6])>|<br\s*\/?>/gi, " $&"), {
+    sanitizeHtml(html.replace(longTags, "").slice(0, 2_000).replace(/<\/(p|div|li|h[1-6])>|<br\s*\/?>/gi, " $&"), {
       allowedTags: [],
       nonTextTags,
     })
