@@ -62,7 +62,7 @@ export default async function Page({
         </header>
         <ItemContent
           content={item.content}
-          baseUrl={item.link || channel.url}
+          baseUrl={item.link || item.base_url}
         />
       </article>
     </div>

@@ -10,6 +10,7 @@ export type ListItem = {
 
 export type FullItem = Omit<ListItem, "excerpt"> & {
   link: string; // may be empty
+  base_url: string; // of the feed, for articles without a link
   content: string | null; // unsafe HTML, null if too long to show
 };
 
@@ -31,8 +32,8 @@ export const getItem = async (channelId: number, itemId: number) => {
   if (!Number.isInteger(itemId) || Math.abs(itemId) > 2 ** 31 - 1) return;
 
   const res = await pool.query<FullItem>(
-    `SELECT items.id, title, link, content, published_at
-     FROM items JOIN channels USING (feed_id)
+    `SELECT items.id, items.title, link, content, published_at, base_url
+     FROM items JOIN channels USING (feed_id) JOIN feeds ON feeds.id = feed_id
      WHERE channels.id = $1 AND user_id = $2 AND items.id = $3`,
     [channelId, await getUserId(), itemId]
   );

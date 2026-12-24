@@ -84,7 +84,7 @@ export const storeFeed = async (
   await client.query(
     `UPDATE feeds SET title = $2, etag = $3, last_modified = $4,
        fetched_at = now(), succeeded_at = now(), error = NULL, error_count = 0,
-       next_fetch_at = now() + $5 * interval '1 ms'
+       next_fetch_at = now() + $5 * interval '1 ms', base_url = $6
      WHERE id = $1`,
     [
       feedId,
@@ -92,6 +92,7 @@ export const storeFeed = async (
       feed.etag,
       feed.lastModified,
       jitter(HOUR),
+      feed.url,
     ]
   );
 
@@ -227,9 +228,11 @@ const refreshFeed = async (feed: ClaimedFeed) => {
     if (!(error instanceof LoadError)) {
       console.error("Failed to refresh feed", feed.id, error);
     }
+    // Unless someone added the feed in the meantime, which loaded it.
     await pool.query(
       `UPDATE feeds SET error = $2, error_count = $3,
-         next_fetch_at = now() + $4 * interval '1 ms' WHERE id = $1`,
+         next_fetch_at = now() + $4 * interval '1 ms'
+       WHERE id = $1 AND (succeeded_at IS NULL OR succeeded_at < fetched_at)`,
       [
         feed.id,
         error instanceof LoadError ? error.message : "Could not read this feed",
