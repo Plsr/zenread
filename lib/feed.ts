@@ -16,10 +16,11 @@ export type Feed = { url: string; title: string; items: Item[] };
 
 type Element = ReturnType<typeof DomUtils.getElementsByTagName>[number];
 
-// Both keep a hostile feed from blocking the server: the parser slows down
+// These keep a hostile feed from blocking the server: the parser slows down
 // quadratically with depth, and an empty item takes only seven bytes.
 const MAX_DEPTH = 500;
-const MAX_ITEMS = 2_000;
+const MAX_ELEMENTS = 200_000;
+const MAX_ITEMS = 500;
 
 const decoderFor = (label?: string) => {
   try {
@@ -52,9 +53,11 @@ export const decodeBody = ({ body, headers }: Response) => {
 };
 
 class LimitedHandler extends DomHandler {
+  elements = 0;
+
   onopentag(name: string, attribs: Record<string, string>) {
-    if (this.tagStack.length > MAX_DEPTH) {
-      throw new LoadError("This feed is nested too deeply");
+    if (this.tagStack.length > MAX_DEPTH || ++this.elements > MAX_ELEMENTS) {
+      throw new LoadError("This feed is too complex to load");
     }
     super.onopentag(name, attribs);
   }
@@ -95,7 +98,7 @@ const html = (parent: Element, ...names: string[]) => {
 };
 
 const title = (parent: Element) => {
-  const value = text(parent, "title");
+  const value = text(parent, "title").slice(0, 1_000);
   return children(parent, "title")[0]?.attribs.type === "html"
     ? htmlToText(value)
     : decode(value).trim();

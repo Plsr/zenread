@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { htmlToText, sanitizeArticle } from "./sanitize.ts";
 
 const base = "https://site.test/posts/one";
-const clean = (html: string) => sanitizeArticle(html, base);
+const clean = (html: string) => sanitizeArticle(html, base) ?? "";
 
 test("removes everything that can run, submit or restyle", () => {
   for (const html of [
@@ -66,6 +66,10 @@ test("makes links absolute", () => {
   assert.equal(clean("<img src=/i.png alt=i>"), '<img src="https://site.test/i.png" alt="i" />');
   assert.equal(clean("<img src=//cdn.test/i.png>"), '<img src="https://cdn.test/i.png" />');
   assert.equal(clean("<a href=mailto:a@b.test>t</a>"), '<a href="mailto:a@b.test">t</a>');
+});
+
+test("refuses articles that would block the server", () => {
+  assert.equal(sanitizeArticle("<p>".repeat(400_000), base), null);
 });
 
 test("text for excerpts", () => {

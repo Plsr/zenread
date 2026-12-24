@@ -25,6 +25,14 @@ const direction = (html: string) => {
 export const ItemContent = ({ content, baseUrl }: Props) => {
   const html = sanitizeArticle(content, baseUrl);
 
+  if (html === null) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        This article is too long to show here. Open the original to read it.
+      </p>
+    );
+  }
+
   return (
     <div
       dir={direction(html)}

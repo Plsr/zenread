@@ -7,9 +7,6 @@ type Props = {
   channelId: number;
 };
 
-// Two lines are shown, so there is no need to parse the whole article.
-const excerpt = (html: string) => htmlToText(html.slice(0, 5000)).slice(0, 300);
-
 const Message = ({ children }: { children: React.ReactNode }) => (
   <p className="p-4 text-sm text-muted-foreground">{children}</p>
 );
@@ -36,7 +33,7 @@ export const RssItemsList = async ({ channelId }: Props) => {
       {items?.length === 0 && <Message>This feed has no articles yet.</Message>}
       <ul className="min-h-0 flex-1 divide-y overflow-y-auto overscroll-contain">
         {items?.map((item, index) => {
-          const text = excerpt(item.summary);
+          const text = htmlToText(item.summary).slice(0, 300);
 
           return (
             <li key={index}>

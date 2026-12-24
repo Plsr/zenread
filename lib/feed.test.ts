@@ -110,10 +110,11 @@ test("character sets", () => {
 
 test("hostile documents neither expand nor block", () => {
   const start = Date.now();
-  assert.throws(() => parse("<rss>".repeat(1_000_000)), /nested too deeply/);
+  assert.throws(() => parse("<rss>".repeat(1_000_000)), /too complex/);
+  assert.throws(() => parse(`<rss>${"<br/>".repeat(1_000_000)}</rss>`), /too complex/);
   assert.equal(
-    parse(`<rss><channel>${"<item/>".repeat(500_000)}</channel></rss>`).items.length,
-    2_000
+    parse(`<rss><channel>${"<item/>".repeat(100_000)}</channel></rss>`).items.length,
+    500
   );
   const { items } = parse(`<!DOCTYPE r [<!ENTITY x SYSTEM "file:///etc/passwd">]>
     <rss><channel><item><title>&x;</title></item></channel></rss>`);
