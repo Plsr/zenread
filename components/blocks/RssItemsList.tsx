@@ -36,19 +36,25 @@ export const RssItemsList = async ({ listKey }: { listKey: string }) => {
 
   const [all, { unreadOnly }] = await Promise.all([getChannels(), getSettings()]);
   const channels = all.filter(
-    ({ id, folder_id }) =>
+    ({ id, folder_id, in_all }) =>
+      (in_all || list.channelId !== null || list.folderId !== null) &&
       (list.channelId === null || id === list.channelId) &&
       (list.folderId === null || folder_id === list.folderId)
   );
   // Before the articles: what arrives in between must not count as seen.
-  const { newest, hasUnread } = await getNewest(list);
+  const { newest, hasUnread, hidden } = await getNewest(list);
   const { items, more } = await getItems(list, unreadOnly);
 
   // In a combined list, the sidebar marks the broken feeds.
   const broken = list.channelId === null ? undefined : channels.find((c) => c.broken);
 
   const empty = () => {
-    if (newest.length > 0) return "No unread articles.";
+    if (newest.length > 0) {
+      return unreadOnly ? "No unread articles." : "No recent articles.";
+    }
+    if (channels.length === 0 && list.folderId === null) {
+      return "All your feeds are left out of this list. Choose “Show and hide” in the options of a feed.";
+    }
     if (channels.length === 0) {
       return "No feeds in this folder. Choose “Move to folder” in the options of a feed.";
     }
@@ -69,10 +75,15 @@ export const RssItemsList = async ({ listKey }: { listKey: string }) => {
       page={{
         rows: itemRows(items, list, all),
         more,
-        scope: [unreadOnly, ...channels.map(({ id }) => id)].join(),
+        scope: [
+          unreadOnly,
+          ...channels.map((channel) => `${channel.id}:${channel.hide_after_days}`),
+        ].join(),
       }}
       newest={newest}
       hasUnread={hasUnread}
+      hidden={hidden}
+      showHidden={list.showHidden}
       unreadOnly={unreadOnly}
       empty={empty()}
       notice={

@@ -14,6 +14,7 @@ import {
   moveToNewFolder,
   removeFolder as removeFolderDb,
   renameFolder as renameFolderDb,
+  setDisplay as setDisplayDb,
   setFolderCollapsed as setFolderCollapsedDb,
   setShowCounts as setShowCountsDb,
   getSettings,
@@ -301,10 +302,13 @@ export const saveArticle = async (
   return { error: "" };
 };
 
-export const markAllRead = async (newest: [number, number][]) => {
+export const markAllRead = async (
+  newest: [number, number][],
+  showHidden: boolean
+) => {
   if (!(await getUserId())) return;
 
-  await markAllReadDb(newest);
+  await markAllReadDb(newest, showHidden);
   revalidatePath("/", "layout");
 };
 
@@ -351,6 +355,25 @@ export const moveChannel = async (id: number, formData: FormData) => {
   } catch (error) {
     console.error("Failed to move feed", error);
     return "Could not move the feed";
+  }
+
+  revalidatePath("/", "layout");
+  return "";
+};
+
+export const setDisplay = async (id: number, formData: FormData) => {
+  if (!(await getUserId())) return "Please sign in first";
+
+  const days = String(formData.get("days") ?? "").trim();
+  if (days && !(/^\d{1,4}$/.test(days) && Number(days) >= 1)) {
+    return "Enter a number of days from 1 to 9999, or leave it empty";
+  }
+
+  try {
+    await setDisplayDb(id, formData.has("inAll"), Number(days) || null);
+  } catch (error) {
+    console.error("Failed to change feed settings", error);
+    return "Could not save the settings";
   }
 
   revalidatePath("/", "layout");

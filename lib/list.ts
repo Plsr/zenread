@@ -1,17 +1,26 @@
 // A list of articles, named by the first part of its address: "all",
-// "folder-7", or "42" for the subscription with that id.
-export type List = { channelId: number | null; folderId: number | null };
+// "folder-7", or "42" for the subscription with that id. With "-old" after it,
+// the list includes the articles its feeds hide.
+export type List = {
+  channelId: number | null;
+  folderId: number | null;
+  showHidden: boolean;
+};
+
+export const withoutOld = (key: string) => key.replace(/-old$/, "");
 
 export const parseList = (key: string): List | undefined => {
-  if (key === "all") return { channelId: null, folderId: null };
+  const name = withoutOld(key);
+  const showHidden = name !== key;
+  if (name === "all") return { channelId: null, folderId: null, showHidden };
 
-  const [, folder, digits] = key.match(/^(folder-)?([1-9]\d{0,9})$/) ?? [];
+  const [, folder, digits] = name.match(/^(folder-)?([1-9]\d{0,9})$/) ?? [];
   const id = Number(digits);
   // Postgres raises an error for larger ids.
   if (!digits || id > 2 ** 31 - 1) return;
   return folder
-    ? { channelId: null, folderId: id }
-    : { channelId: id, folderId: null };
+    ? { channelId: null, folderId: id, showHidden }
+    : { channelId: id, folderId: null, showHidden };
 };
 
 type Row = { id: number; sort: number; read: boolean };

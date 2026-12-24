@@ -3,6 +3,7 @@ import { getUserId } from "./auth";
 import { pool } from "./db";
 import { parseAddress } from "./discover";
 import type { Feed } from "./feed";
+import { HIDDEN } from "./items";
 import type { Subscription } from "./opml";
 import { storeFeed, transaction } from "./refresh";
 
@@ -13,6 +14,8 @@ type Channel = {
   fetched: boolean; // whether it ever loaded
   error: string | null;
   folder_id: number | null;
+  hide_after_days: number | null;
+  in_all: boolean;
   unread: number | null; // null if none, or if the user turned counts off
   broken: boolean; // failing for a while, see below
   succeeded_at: Date | null;
@@ -30,14 +33,14 @@ export const getChannels = cache(async () => {
     // The time matters too: pressing refresh during a short outage quickly
     // adds up failures.
     `SELECT channels.id, channels.url, name, succeeded_at IS NOT NULL AS fetched, error, unread,
-       folder_id, succeeded_at,
+       folder_id, hide_after_days, in_all, succeeded_at,
        error_count >= 3 AND coalesce(succeeded_at < now() - interval '3 hours', true) AS broken
      FROM channels JOIN feeds ON feeds.id = feed_id
        LEFT JOIN (
          SELECT items.feed_id, count(*)::int AS unread
          FROM channels JOIN items USING (feed_id)
            LEFT JOIN item_states ON item_id = items.id AND item_states.user_id = $1
-         WHERE channels.user_id = $1 AND read_at IS NULL
+         WHERE channels.user_id = $1 AND read_at IS NULL AND NOT ${HIDDEN}
            AND NOT EXISTS (SELECT 1 FROM user_settings WHERE user_id = $1 AND NOT show_counts)
          GROUP BY items.feed_id
        ) AS counts USING (feed_id)
@@ -146,6 +149,18 @@ export const moveChannel = async (id: number, folderId: number | null) => {
        (SELECT id FROM folders WHERE id = $3 AND user_id = $1)
      WHERE id = $2 AND user_id = $1`,
     [await getUserId(), id, folderId]
+  );
+};
+
+export const setDisplay = async (
+  id: number,
+  inAll: boolean,
+  hideAfterDays: number | null
+) => {
+  await pool.query(
+    `UPDATE channels SET in_all = $3, hide_after_days = $4
+     WHERE id = $2 AND user_id = $1`,
+    [await getUserId(), id, inAll, hideAfterDays]
   );
 };
 

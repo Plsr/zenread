@@ -5,11 +5,12 @@ import { useParams } from "next/navigation";
 import { useRef } from "react";
 import { removeFolder, renameFolder, setFolderCollapsed } from "@/actions";
 import type { Folder } from "@/lib/database";
+import { withoutOld } from "@/lib/list";
 import { ConfirmForm, OptionsMenu, RenameForm } from "./OptionsMenu";
 import { SidebarLink } from "./SidebarLink";
 
 const FolderMenu = ({ id, name }: Folder) => {
-  const isOpen = useParams().listId === `folder-${id}`;
+  const isOpen = withoutOld(String(useParams().listId)) === `folder-${id}`;
 
   return (
     <OptionsMenu

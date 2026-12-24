@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useSelectedLayoutSegment } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { loadMore, markAllRead, setUnreadOnly } from "@/actions";
-import { mergeRows } from "@/lib/list";
+import { focusFirst } from "@/lib/focus";
+import { mergeRows, withoutOld } from "@/lib/list";
 import { Button } from "../ui/button";
 import type { ItemRow } from "./itemRows";
 
@@ -20,6 +21,8 @@ type Props = {
   page: Page;
   newest: [number, number][];
   hasUnread: boolean;
+  hidden: number;
+  showHidden: boolean; // whether the hidden articles are in the rows
   unreadOnly: boolean;
   empty: string;
   notice?: React.ReactNode; // above the articles
@@ -29,11 +32,15 @@ type Props = {
 export const READ_EVENT = "zenread:read";
 export type ReadEvent = CustomEvent<{ id: number; read: boolean }>;
 
+// "Show" and "Hide" replace the list, and with it the link that was used.
+let toggledHidden = false;
+
 const headerButton =
   "px-2 text-xs aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:bg-transparent";
 
 export const ItemsList = (props: Props) => {
   const { list, title, page, newest, hasUnread, unreadOnly, empty, notice } = props;
+  const { hidden, showHidden } = props;
   const openId = useSelectedLayoutSegment();
   const [shown, setShown] = useState({ ...page, page, restart: false });
   const [pending, startTransition] = useTransition();
@@ -70,6 +77,11 @@ export const ItemsList = (props: Props) => {
     focusNext.current = undefined;
   }, [shown.rows]);
 
+  useEffect(() => {
+    if (toggledHidden) focusFirst("toggle-hidden", "unread-only");
+    toggledHidden = false;
+  }, []);
+
   // The action may return an error message.
   const run = (action: () => Promise<string | void>) => {
     if (pending) return;
@@ -86,7 +98,7 @@ export const ItemsList = (props: Props) => {
   const markAll = () =>
     run(async () => {
       setShown((shown) => ({ ...shown, restart: true }));
-      await markAllRead(newest);
+      await markAllRead(newest, showHidden);
     });
 
   const showMore = () =>
@@ -123,6 +135,7 @@ export const ItemsList = (props: Props) => {
             variant="ghost"
             size="sm"
             role="switch"
+            id="unread-only"
             aria-checked={unreadOnly}
             aria-disabled={pending}
             className={`${headerButton} gap-2`}
@@ -153,6 +166,25 @@ export const ItemsList = (props: Props) => {
           </Button>
         </div>
       </div>
+      {(hidden > 0 || showHidden) && (
+        <p className="border-b px-4 py-2 text-xs text-muted-foreground">
+          {hidden || "No"} older {hidden === 1 ? "article" : "articles"}{" "}
+          {showHidden && hidden ? "shown" : "hidden"}{" "}
+          <Link
+            id="toggle-hidden"
+            href={`/channel/${showHidden ? withoutOld(list) : `${list}-old`}`}
+            onClick={() => {
+              toggledHidden = true;
+            }}
+            className="ml-1 font-medium text-foreground underline underline-offset-4"
+          >
+            {!showHidden ? "Show" : hidden ? "Hide" : "Back"}
+            <span className="sr-only">
+              {showHidden && !hidden ? " to the list" : " older articles"}
+            </span>
+          </Link>
+        </p>
+      )}
       {error && (
         <p role="alert" className="px-4 py-2 text-sm text-destructive">
           {error}

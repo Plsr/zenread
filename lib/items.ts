@@ -38,14 +38,20 @@ export const ACCESSIBLE = `
 // The one condition that says which articles a list of followed feeds has.
 const IN_LIST = `channels.user_id = $1
   AND ($2::int IS NULL OR channels.id = $2)
-  AND ($3::int IS NULL OR folder_id = $3)`;
+  AND ($3::int IS NULL OR folder_id = $3)
+  AND (in_all OR $2 IS NOT NULL OR $3 IS NOT NULL)`;
+
+// Articles a feed hides for their age. Any row in item_states prevents it: the
+// article was read, saved, or marked as unread on purpose.
+export const HIDDEN = `(hide_after_days IS NOT NULL AND item_states.item_id IS NULL
+  AND sort_at < now() - hide_after_days * interval '1 day')`;
 
 const PAGE = 100;
 
 // Newest first, by a date that is never missing or in the future (sort_at).
 // Pass the last article shown to get the ones after it.
 export const getItems = async (
-  { channelId, folderId }: List,
+  { channelId, folderId, showHidden }: List,
   unreadOnly: boolean,
   after?: { id: number; sort: number }
 ) => {
@@ -57,27 +63,36 @@ export const getItems = async (
        LEFT JOIN item_states ON item_id = items.id AND item_states.user_id = channels.user_id
      WHERE ${IN_LIST}
        AND (NOT $4 OR read_at IS NULL)
+       AND ($7 OR NOT ${HIDDEN})
        AND ($5::bigint IS NULL OR
          (sort_at, items.id) < ('epoch'::timestamptz + $5 * interval '1 microsecond', $6::int))
      ORDER BY sort_at DESC, items.id DESC LIMIT ${PAGE + 1}`,
-    [await getUserId(), channelId, folderId, unreadOnly, after?.sort, after?.id]
+    [await getUserId(), channelId, folderId, unreadOnly, after?.sort, after?.id, showHidden]
   );
   return { items: res.rows.slice(0, PAGE), more: res.rows.length > PAGE };
 };
 
 // For "Mark all as read": the highest article id of each subscription in the
-// list, and whether anything is unread.
-export const getNewest = async ({ channelId, folderId }: List) => {
-  const res = await pool.query<{ id: number; newest: number; unread: boolean }>(
-    `SELECT channels.id, max(items.id) AS newest, bool_or(read_at IS NULL) AS unread
+// list, and whether anything in it is unread. Also how many articles are hidden.
+export const getNewest = async ({ channelId, folderId, showHidden }: List) => {
+  const res = await pool.query<{
+    id: number;
+    newest: number;
+    unread: boolean;
+    hidden: number;
+  }>(
+    `SELECT channels.id, max(items.id) AS newest,
+       bool_or(read_at IS NULL AND ($4 OR NOT ${HIDDEN})) AS unread,
+       count(*) FILTER (WHERE ${HIDDEN})::int AS hidden
      FROM items JOIN channels USING (feed_id)
        LEFT JOIN item_states ON item_id = items.id AND item_states.user_id = channels.user_id
      WHERE ${IN_LIST} GROUP BY channels.id`,
-    [await getUserId(), channelId, folderId]
+    [await getUserId(), channelId, folderId, showHidden]
   );
   return {
     newest: res.rows.map((row): [number, number] => [row.id, row.newest]),
     hasUnread: res.rows.some((row) => row.unread),
+    hidden: res.rows.reduce((sum, row) => sum + row.hidden, 0),
   };
 };
 
@@ -161,16 +176,22 @@ export const setSaved = async (
 
 // Pass what getNewest returned with the list the user saw: ids only grow within
 // a feed, so articles that arrived since stay unread, whatever their date.
-export const markAllRead = async (newest: [number, number][]) => {
+// Hidden articles stay unread too, unless the list showed them.
+export const markAllRead = async (
+  newest: [number, number][],
+  showHidden: boolean
+) => {
   await pool.query(
     `INSERT INTO item_states AS state (user_id, item_id, read_at)
-     SELECT user_id, items.id, now()
+     SELECT channels.user_id, items.id, now()
      FROM unnest($2::int[], $3::int[]) AS seen (channel_id, newest)
-       JOIN channels ON channels.id = channel_id AND user_id = $1
+       JOIN channels ON channels.id = channel_id AND channels.user_id = $1
        JOIN items ON items.feed_id = channels.feed_id AND items.id <= newest
+       LEFT JOIN item_states ON item_id = items.id AND item_states.user_id = channels.user_id
+     WHERE $4 OR NOT ${HIDDEN}
      ORDER BY items.id
      ON CONFLICT (user_id, item_id) DO UPDATE SET read_at = excluded.read_at
      WHERE state.read_at IS NULL`,
-    [await getUserId(), newest.map(([id]) => id), newest.map(([, id]) => id)]
+    [await getUserId(), newest.map(([id]) => id), newest.map(([, id]) => id), showHidden]
   );
 };
