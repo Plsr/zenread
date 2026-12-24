@@ -1,50 +1,47 @@
-import { ArrowPathIcon } from "@heroicons/react/16/solid";
-import { Button } from "../ui/button";
-import { Input } from "../ui/input";
 import Link from "next/link";
-import { AddChannel } from "./AddChannel";
+import { signOut } from "@/actions";
 import { getChannels } from "@/lib/database";
+import { Button } from "../ui/button";
+import { AddChannel } from "./AddChannel";
+import { feedName } from "./feed";
+import { RefreshButton } from "./RefreshButton";
 
-export const ChannelsList = async () => {
+// A column on large screens, a compact top bar with scrolling feeds below lg.
+export const ChannelsList = async ({ currentId }: { currentId?: number }) => {
   const channels = await getChannels();
 
   return (
-    <div className="flex flex-col h-full overflow-auto border-r dark:border-gray-800">
-      <div className="p-4 flex justify-start">
-        <Button variant="outline">
-          <ArrowPathIcon className="w-4 h-4 mr-2" />
-          Refresh
-        </Button>
+    <aside className="flex shrink-0 flex-wrap items-center gap-2 border-b p-3 lg:min-h-0 lg:flex-col lg:flex-nowrap lg:items-stretch lg:border-r lg:border-b-0">
+      <div className="mr-auto flex items-center gap-1 lg:mr-0 lg:justify-between">
+        <span className="px-1 font-semibold lg:px-3">zenread</span>
+        <RefreshButton />
       </div>
-      <div className="p-4">
-        <Input className="w-full" placeholder="Search feeds..." />
-      </div>
-      <nav className="flex-1 overflow-auto">
-        <ul className="divide-y divide-gray-200 dark:divide-gray-800">
-          {channels.map((channel) => {
-            if (!channel) {
-              return null;
-            }
-
-            return (
-              <li key={channel.url}>
-                <Link
-                  href={`/channel/${channel.id}`}
-                  className="block p-4 hover:bg-gray-100 dark:hover:bg-gray-800 bg-gray-200 dark:bg-gray-800"
-                >
-                  {channel.name || new URL(channel.url).hostname}
-                  <span className="bg-gray-500 text-white rounded-full px-1 text-xs ml-2">
-                    3
-                  </span>
-                </Link>
-              </li>
-            );
-          })}
+      <nav
+        aria-label="Feeds"
+        className="order-last w-full min-w-0 overflow-x-auto overscroll-contain lg:order-none lg:min-h-0 lg:flex-1 lg:overflow-y-auto"
+      >
+        <ul className="flex gap-1 lg:flex-col">
+          {channels.map((channel) => (
+            <li key={channel.id} className="shrink-0">
+              <Link
+                href={`/channel/${channel.id}`}
+                aria-current={channel.id === currentId ? "true" : undefined}
+                className="block truncate rounded-md px-3 py-2 text-sm -outline-offset-2 hover:bg-accent/60 aria-[current]:bg-accent aria-[current]:font-medium"
+              >
+                {feedName(channel)}
+              </Link>
+            </li>
+          ))}
         </ul>
       </nav>
-      <div className="p-4">
+      <div className="flex flex-col">
         <AddChannel />
       </div>
-    </div>
+      <form action={signOut} className="flex flex-col lg:border-t lg:pt-2">
+        <Button variant="ghost" size="sm" type="submit">
+          Sign out
+        </Button>
+      </form>
+    </aside>
   );
 };

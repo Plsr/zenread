@@ -1,3 +1,7 @@
+"use client";
+
+import { useState } from "react";
+import { Button } from "../ui/button";
 import {
   Dialog,
   DialogTrigger,
@@ -9,20 +13,22 @@ import {
 import { AddChannelForm } from "./AddChannelForm";
 
 export const AddChannel = () => {
+  const [open, setOpen] = useState(false);
+
   return (
-    <Dialog>
-      <DialogTrigger className="bg-primary text-primary-foreground hover:bg-primary/90 inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 h-10 px-4 py-2">
-        Add new Site
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button>Add feed</Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Are you absolutely sure?</DialogTitle>
+          <DialogTitle>Add feed</DialogTitle>
           <DialogDescription>
-            This action cannot be undone. This will permanently delete your
-            account and remove your data from our servers.
+            Paste the address of an RSS feed to subscribe to it.
           </DialogDescription>
         </DialogHeader>
-        <AddChannelForm />
+        {/* Unmounts on close, so the form is fresh every time. */}
+        <AddChannelForm onSuccess={() => setOpen(false)} />
       </DialogContent>
     </Dialog>
   );

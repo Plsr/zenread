@@ -1,84 +1,72 @@
-import { XMLParser } from "fast-xml-parser";
-import Link from "next/link";
 import { decode } from "he";
-import { format } from "date-fns";
-import { cache } from "react";
 import { getChannels } from "@/lib/database";
-
-// TODO: Adapt so its consistent with the RSS 2.0 Specs
-// https://www.rssboard.org/rss-specification#hrelementsOfLtitemgt
-export type RSSItem = {
-  title: string;
-  link: string;
-  description: string;
-  author?: string;
-  category?: string[];
-  comments?: string;
-  "content:encoded": string;
-  enclosure?: {
-    url: string;
-    length: number;
-    type: string;
-  };
-  guid?: string;
-  pubDate?: string;
-  source?: {
-    url: string;
-    title: string;
-  };
-};
+import {
+  type FeedItem,
+  feedName,
+  getFeedItems,
+  ItemDate,
+  itemTitle,
+} from "./feed";
+import { ItemLink } from "./ItemLink";
 
 type Props = {
   channelId: number;
 };
 
-const getFeedItems = cache(async (feedLink: string) => {
-  const res = await fetch(feedLink);
-  console.log("Fetching again");
+const excerpt = (html: string) =>
+  decode(
+    html
+      .replace(/<\/(p|div|li|h[1-6])>|<br\s*\/?>/gi, " ")
+      .replace(/<[^>]*>/g, "")
+  )
+    .trim()
+    .slice(0, 300);
 
-  if (res.status !== 200) {
-    return null;
-  }
-
-  const data = await res.text();
-  const parser = new XMLParser({});
-  const jsonData = parser.parse(data);
-
-  return jsonData?.rss?.channel?.item || jsonData?.feed?.entry;
-});
+const Message = ({ children }: { children: React.ReactNode }) => (
+  <p className="p-4 text-sm text-muted-foreground">{children}</p>
+);
 
 export const RssItemsList = async ({ channelId }: Props) => {
   const channels = await getChannels();
   const channel = channels.find((channel) => channel.id === channelId);
 
   if (!channel) {
-    return null;
+    return <Message>Feed not found.</Message>;
   }
 
   const items = await getFeedItems(channel.url);
 
   return (
-    <ul className="flex-1 overflow-auto divide-y divide-gray-200 dark:divide-gray-800">
-      {items.map((item: RSSItem, index: number) => (
-        <li key={item.title}>
-          <Link
-            href={`/channel/${channelId}/${index}`}
-            className="block p-4 hover:bg-gray-100 dark:hover:bg-gray-800"
-          >
-            <h2 className="text-lg font-semibold">{decode(item.title)}</h2>
-            {item.pubDate && (
-              <time className="block text-sm text-gray-500 dark:text-gray-400">
-                {format(new Date(item.pubDate), "dd.MM.yyyy")}
-              </time>
-            )}
-            {item.description && (
-              <p className="mt-2 text-sm">
-                {decode(item.description.slice(0, 150))}...
-              </p>
-            )}
-          </Link>
-        </li>
-      ))}
-    </ul>
+    <>
+      <h2 className="truncate border-b px-4 py-3 text-sm font-semibold">
+        {feedName(channel)}
+      </h2>
+      {!items && <Message>Could not load this feed. Try refreshing.</Message>}
+      {items?.length === 0 && <Message>This feed has no articles yet.</Message>}
+      <ul className="min-h-0 flex-1 divide-y overflow-y-auto overscroll-contain">
+        {items?.map((item, index) => {
+          const text = excerpt(String(item.description ?? item.summary ?? ""));
+
+          return (
+            <li key={index}>
+              <ItemLink channelId={channelId} index={index}>
+                <h3 className="mb-1 text-sm font-semibold leading-snug">
+                  {itemTitle(item)}
+                </h3>
+                <ItemDate item={item} />
+                {text && (
+                  <p className="mt-1.5 line-clamp-2 text-sm text-muted-foreground">
+                    {text}
+                  </p>
+                )}
+              </ItemLink>
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 };
+
+// Still imported by the unused lib/network.ts.
+export type RSSItem = FeedItem;

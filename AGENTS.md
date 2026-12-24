@@ -33,18 +33,18 @@ To sign in during development, request a code at `/login` and read it with `curl
 | --- | --- |
 | `app/(public)/` | `/login`, `/verify-otp` |
 | `app/(authenticated)/channel/` | Reader: `/channel`, `/channel/[channelId]`, `/channel/[channelId]/[itemId]` |
-| `actions.ts` | Server Actions: `addChannel`, `sendOtp`, `verifyOtp`, `navigate` |
+| `actions.ts` | Server Actions: `addChannel`, `signOut`, `sendOtp`, `verifyOtp`, `navigate` |
 | `lib/auth.ts` | better-auth setup, `getUserId`, the OTP email |
 | `lib/db.ts` | Postgres pool |
 | `db/schema.sql`, `instrumentation.ts` | Database schema, applied on server start |
 | `lib/database.ts` | Reads and writes of the `channels` table |
-| `lib/util/normalizeRssFeed.ts` | Maps parsed RSS/Atom to one shape (only the article page uses it) |
-| `components/blocks/` | App components |
+| `lib/util/normalizeRssFeed.ts` | Unused |
+| `components/blocks/` | App components; `ReaderShell.tsx` is the reader layout, `feed.tsx` loads and formats feeds |
 | `components/ui/` | shadcn components |
 
 ## How it works
 
-- **Auth:** `sendOtp` emails a code (at most one a minute per address) and stores the address in the `zenread.otp.email` cookie; `verifyOtp` exchanges the code for a session, creating the user if new. Sessions are rows in Postgres. There is no auth API route: everything goes through Server Actions, which skip better-auth's rate limiter. Only the `[channelId]` layout redirects signed-out users to `/login`. `/channel` itself shows an empty list.
+- **Auth:** `sendOtp` emails a code (at most one a minute per address) and stores the address in the `zenread.otp.email` cookie; `verifyOtp` exchanges the code for a session, creating the user if new. Sessions are rows in Postgres. There is no auth API route: everything goes through Server Actions, which skip better-auth's rate limiter. `/channel` and the `[channelId]` layout redirect signed-out users to `/login`.
 - **Data:** `channels(id, url, name, user_id, created_at)` plus `otp_cooldown` and better-auth's tables. Articles are not stored; feeds are fetched and parsed on every render.
 - **Caching:** `getChannels` is cached per user with `unstable_cache` (tag `channels`); `addChannel` calls `updateTag`. The cache is kept in `.next/cache` and survives rebuilds, so changes made directly in the database do not show until it is deleted. `fetch` is uncached by default.
 - **Database schema:** `db/schema.sql` runs on every server start, so every statement must be safe to re-run (`IF NOT EXISTS`). Changing an existing table needs an `ALTER TABLE ... IF NOT EXISTS` style statement. Upgrading better-auth may require schema changes.
@@ -67,13 +67,10 @@ Security:
 
 Bugs and gaps:
 
-- A feed with exactly one item crashes (the parser returns an object, not an array).
-- Atom support is partial: `application/atom+xml` is rejected, and links, summaries and dates are not mapped (XML attributes are ignored).
-- Articles are addressed by their position in the feed, so URLs shift when the feed updates; an unknown position crashes the page.
-- A feed that fails to load or parse is not handled.
-- The Refresh button, feed search, and unread count ("3") are placeholders. There is no sign-out or feed removal.
-- The "Add new Site" dialog still has shadcn's "Are you absolutely sure?" placeholder text, and page titles say "Create Next App".
-- `lib/channels.ts` and `lib/network.ts` are unused.
+- Atom support is partial: `application/atom+xml` is rejected, and links and summaries in XML attributes are not mapped (attributes are ignored).
+- Articles are addressed by their position in the feed, so URLs shift when the feed updates.
+- There is no feed removal.
+- `lib/channels.ts`, `lib/network.ts` and `lib/util/normalizeRssFeed.ts` are unused.
 
 ## Dependency limits
 

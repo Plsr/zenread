@@ -2,24 +2,49 @@
 
 import { useActionState } from "react";
 import { Button } from "../ui/button";
+import { DialogFooter } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { addChannel } from "@/actions";
 
-export const AddChannelForm = () => {
-  const [state, formAction] = useActionState(addChannel, {
-    status: "",
-    message: "",
-  });
-
-  if (state.status === "success") {
-    return <p>Channel added!</p>;
-  }
+export const AddChannelForm = ({ onSuccess }: { onSuccess: () => void }) => {
+  const [state, formAction, isPending] = useActionState(
+    async (prevState: unknown, formData: FormData) => {
+      const result = await addChannel(prevState, formData);
+      if (result.status === "success") onSuccess();
+      return result;
+    },
+    { status: "", message: "", feedUrl: "" }
+  );
+  const failed = state.status === "error";
 
   return (
-    <form action={formAction}>
-      {state.message}
-      <Input required type="text" placeholder="Channel URL" name="feedUrl" />
-      <Button>Add Channel</Button>
+    <form action={formAction} className="grid gap-4">
+      <div className="grid gap-2">
+        <label htmlFor="feedUrl" className="text-sm font-medium">
+          Feed URL
+        </label>
+        {/* React resets the form after an action; defaultValue keeps the URL. */}
+        <Input
+          id="feedUrl"
+          name="feedUrl"
+          type="url"
+          required
+          placeholder="https://example.com/feed.xml"
+          defaultValue={state.feedUrl}
+          aria-invalid={failed}
+          aria-describedby={failed ? "feedUrl-error" : undefined}
+        />
+        {failed && (
+          <p id="feedUrl-error" role="alert" className="text-sm text-destructive">
+            {state.message}
+          </p>
+        )}
+      </div>
+      <DialogFooter>
+        <Button disabled={isPending}>
+          {isPending ? "Adding…" : "Add feed"}
+        </Button>
+      </DialogFooter>
     </form>
   );
 };
