@@ -1,0 +1,131 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { markRead, markUnread } from "@/actions";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "../ui/dialog";
+import { report } from "./ReadState";
+import { ShortcutKeys } from "./ShortcutKeys";
+
+const isTyping = (target: EventTarget | null) =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable || target.matches("input, textarea, select"));
+
+const isCovered = () =>
+  document.querySelector("[role=dialog], [role=alertdialog], :popover-open");
+
+export const Shortcuts = () => {
+  const [help, setHelp] = useState(false);
+  const beforeHelp = useRef<Element>(null);
+  // The row opened last. Its page may still be loading.
+  const opened = useRef<Element>(null);
+
+  useEffect(() => {
+    const open = (row: HTMLElement) => {
+      opened.current = row;
+      row.focus();
+      row.click();
+      // On small screens the list is hidden while an article is open.
+      if (document.activeElement !== row) document.querySelector("main")?.focus();
+    };
+
+    const move = (step: 1 | -1) => {
+      const rows = [...document.querySelectorAll<HTMLElement>("a[id^='item-']")];
+      const focused = rows.indexOf(document.activeElement as HTMLElement);
+      const current =
+        focused >= 0
+          ? focused
+          : rows.findIndex((row) => row.getAttribute("aria-current") === "page");
+      // Reached with Tab or "Show more", but not open yet.
+      const isNew =
+        focused >= 0 &&
+        rows[focused] !== opened.current &&
+        !rows[focused].hasAttribute("aria-current");
+
+      const next = rows[step === 1 && isNew ? focused : current + step];
+      if (next) open(next);
+      // Loads more articles and moves the focus to the first of them.
+      else if (step === 1) document.getElementById("show-more")?.click();
+    };
+
+    // The row with the focus, unless its article is the one on screen.
+    const otherRow = () => {
+      const row = document.activeElement?.closest<HTMLElement>("a[id^='item-']");
+      return row?.hasAttribute("aria-current") ? undefined : row;
+    };
+
+    const press = (id: string, focus = false) => {
+      if (otherRow()) return;
+      const element = document.getElementById(id);
+      if (focus) element?.focus({ preventScroll: true });
+      element?.click();
+    };
+
+    const toggleRead = () => {
+      const row = otherRow();
+      if (!row) {
+        press("mark-unread");
+        return;
+      }
+      if (location.pathname.startsWith("/channel/saved")) return; // no unread marks
+      const itemId = Number(row.id.slice("item-".length));
+      const read = !("read" in row.dataset);
+      report(itemId, read);
+      void (read ? markRead(itemId) : markUnread(null, itemId)).catch(() =>
+        report(itemId, !read)
+      );
+    };
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        isTyping(event.target) ||
+        isCovered()
+      ) {
+        return;
+      }
+      if (event.key === "j") move(1);
+      else if (event.key === "k") move(-1);
+      else if (event.repeat) return;
+      else if (event.key === "m") toggleRead();
+      // With focus, since the row may leave the list of saved articles.
+      else if (event.key === "s") press("save-article", true);
+      else if (event.key === "v") press("open-original");
+      else if (event.key === "?") {
+        beforeHelp.current = document.activeElement;
+        setHelp(true);
+      } else return;
+      event.preventDefault();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  return (
+    <Dialog open={help} onOpenChange={setHelp}>
+      <DialogContent
+        // There is no button to go back to, which is what Radix would do.
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (beforeHelp.current instanceof HTMLElement) beforeHelp.current.focus();
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>Keyboard shortcuts</DialogTitle>
+          <DialogDescription>
+            You can turn them off on the account page.
+          </DialogDescription>
+        </DialogHeader>
+        <ShortcutKeys />
+      </DialogContent>
+    </Dialog>
+  );
+};

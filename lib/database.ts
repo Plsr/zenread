@@ -208,16 +208,20 @@ export const setFolderCollapsed = async (id: number, collapsed: boolean) => {
 };
 
 export const getSettings = cache(async () => {
-  const res = await pool.query<{ showCounts: boolean; unreadOnly: boolean }>(
-    `SELECT show_counts AS "showCounts", unread_only AS "unreadOnly"
+  const res = await pool.query<{
+    showCounts: boolean;
+    unreadOnly: boolean;
+    shortcuts: boolean;
+  }>(
+    `SELECT show_counts AS "showCounts", unread_only AS "unreadOnly", shortcuts
      FROM user_settings WHERE user_id = $1`,
     [await getUserId()]
   );
-  return res.rows[0] ?? { showCounts: true, unreadOnly: false };
+  return res.rows[0] ?? { showCounts: true, unreadOnly: false, shortcuts: true };
 });
 
 const setSetting =
-  (column: "show_counts" | "unread_only") => async (value: boolean) => {
+  (column: "show_counts" | "unread_only" | "shortcuts") => async (value: boolean) => {
     await pool.query(
       `INSERT INTO user_settings (user_id, ${column}) VALUES ($1, $2)
        ON CONFLICT (user_id) DO UPDATE SET ${column} = excluded.${column}`,
@@ -226,6 +230,7 @@ const setSetting =
   };
 export const setShowCounts = setSetting("show_counts");
 export const setUnreadOnly = setSetting("unread_only");
+export const setShortcuts = setSetting("shortcuts");
 
 // More than anyone follows; keeps one file from occupying the database.
 const MAX_IMPORT = 1_000;
