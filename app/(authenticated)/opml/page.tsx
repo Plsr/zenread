@@ -1,0 +1,60 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { ImportForm } from "@/components/blocks/ImportForm";
+import { getUserId } from "@/lib/auth";
+import { getChannels } from "@/lib/database";
+
+export const metadata: Metadata = { title: "Import and export" };
+
+const OpmlPage = async () => {
+  if (!(await getUserId())) {
+    redirect("/login");
+  }
+
+  const { length } = await getChannels();
+
+  return (
+    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col gap-10 p-6 py-12">
+      <div className="space-y-4">
+        <Link
+          href="/channel"
+          className="inline-block text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
+        >
+          Back to feeds
+        </Link>
+        <h1 className="text-2xl font-semibold tracking-tight">
+          Import and export
+        </h1>
+      </div>
+      <section className="space-y-4">
+        <div className="space-y-1">
+          <h2 className="font-semibold">Import feeds</h2>
+          <p className="text-sm text-muted-foreground">
+            Export an OPML file from your other reader and choose it here. Feeds
+            you already have are skipped.
+          </p>
+        </div>
+        <ImportForm />
+      </section>
+      <section className="space-y-1">
+        <h2 className="font-semibold">Export feeds</h2>
+        {length > 0 ? (
+          <a
+            href="/opml/export"
+            download
+            className="text-sm underline underline-offset-4"
+          >
+            Download {length} {length === 1 ? "feed" : "feeds"} as OPML
+          </a>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            You have no feeds to export yet.
+          </p>
+        )}
+      </section>
+    </main>
+  );
+};
+
+export default OpmlPage;

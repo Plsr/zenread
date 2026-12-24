@@ -1,0 +1,86 @@
+import { escape } from "he";
+import { Parser } from "htmlparser2";
+import { decodeBody } from "./feed.ts";
+import { LoadError } from "./fetchUrl.ts";
+
+export type Subscription = {
+  title: string; // may be empty
+  url: string; // as written in the file, may be empty or not a URL
+  folder: string[]; // names of the enclosing folders, outermost first
+};
+
+// Room for thousands of feeds, and just below what a Server Action accepts.
+export const MAX_OPML_BYTES = 1_000_000;
+
+// The parser slows down quadratically with depth.
+const MAX_DEPTH = 100;
+
+// Characters that XML cannot contain, not even escaped.
+const INVALID_XML = /[\0-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]|\p{Surrogate}/gu;
+
+export const parseOpml = (body: Buffer): Subscription[] => {
+  if (body.length > MAX_OPML_BYTES) {
+    throw new LoadError("This file is too large. The limit is 1 MB");
+  }
+
+  const subscriptions: Subscription[] = [];
+  const folders: (string | null)[] = []; // of the open outlines
+  let isOpml = false;
+  let depth = 0;
+
+  const parser = new Parser(
+    {
+      onopentag(name, attribs) {
+        if (++depth > MAX_DEPTH) {
+          throw new LoadError("This file has too many nested folders");
+        }
+        if (name === "opml") isOpml = true;
+        if (name !== "outline") return;
+
+        const title = (attribs.title || attribs.text || "")
+          .replace(INVALID_XML, "")
+          .trim();
+        const url = attribs.xmlurl?.trim() ?? "";
+        const isFeed = url !== "" || /^(rss|atom)$/i.test(attribs.type ?? "");
+        if (isFeed) {
+          subscriptions.push({
+            title,
+            url,
+            folder: folders.filter((folder) => folder !== null),
+          });
+        }
+        folders.push(isFeed || !title ? null : title);
+      },
+      onclosetag(name) {
+        depth--;
+        if (name === "outline") folders.pop();
+      },
+    },
+    // Exporters disagree on case: xmlUrl, xmlURL, xmlurl.
+    { xmlMode: true, lowerCaseTags: true, lowerCaseAttributeNames: true }
+  );
+  parser.end(decodeBody({ url: "", status: 200, movedTo: null, headers: {}, body }));
+
+  if (!isOpml) {
+    throw new LoadError("This is not an OPML file");
+  }
+  return subscriptions;
+};
+
+export const toOpml = (channels: { name: string; url: string }[]) => {
+  const attribute = (value: string) => escape(value.replace(INVALID_XML, ""));
+  const outlines = channels.map(({ name, url }) => {
+    const title = attribute(name);
+    return `    <outline type="rss" text="${title}" title="${title}" xmlUrl="${attribute(url)}"/>\n`;
+  });
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head>
+    <title>zenread subscriptions</title>
+  </head>
+  <body>
+${outlines.join("")}  </body>
+</opml>
+`;
+};

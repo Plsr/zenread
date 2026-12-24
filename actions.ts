@@ -4,6 +4,7 @@ import {
   addChannel as addChannelDb,
   getChannels,
   getFeedTitle,
+  importChannels,
   markFeedDue,
   markFeedsDue,
   removeChannel as removeChannelDb,
@@ -16,6 +17,7 @@ import { LoadError } from "./lib/fetchUrl";
 import { markAllRead as markAllReadDb, setRead, setSaved } from "./lib/items";
 import { auth, getUserId, sendOtpEmail } from "./lib/auth";
 import { pool } from "./lib/db";
+import { parseOpml } from "./lib/opml";
 import { refreshDue } from "./lib/refresh";
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
@@ -126,6 +128,41 @@ const fetchDueFeeds = async () => {
   return isDone;
 };
 
+export type ImportState = {
+  error: string;
+  result?: Awaited<ReturnType<typeof importChannels>>;
+};
+
+export const importOpml = async (
+  _prevState: ImportState,
+  formData: FormData
+): Promise<ImportState> => {
+  if (!(await getUserId())) {
+    return { error: "Please sign in first" };
+  }
+
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0) {
+    return { error: "Choose an OPML file" };
+  }
+
+  try {
+    const subscriptions = parseOpml(Buffer.from(await file.arrayBuffer()));
+    const result = await importChannels(subscriptions);
+    void refreshDue(); // the articles arrive in the background
+    return { error: "", result };
+  } catch (error) {
+    if (error instanceof LoadError) return { error: error.message };
+    console.error("Failed to import feeds", error);
+    return {
+      error: "Could not save every feed. Import the file again to add the rest",
+    };
+  } finally {
+    revalidatePath("/", "layout");
+  }
+};
+
+// Waits for new articles, but not for the slowest servers.
 export const refreshFeeds = async () => {
   if (!(await getUserId())) return;
 
