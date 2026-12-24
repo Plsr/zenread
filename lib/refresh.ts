@@ -258,13 +258,12 @@ const moveFeed = async (
   await storeFeed(client, newId, feed);
 
   // Who follows both keeps the subscription to the new address, under the name
-  // they chose for the old one unless they renamed the new one too.
+  // they had for the old one unless they renamed the new one.
   await client.query(
     `UPDATE channels AS kept SET name = old.name
-     FROM channels AS old, feeds AS old_feed, feeds AS new_feed
+     FROM channels AS old, feeds AS new_feed
      WHERE kept.feed_id = $2 AND old.feed_id = $1 AND kept.user_id = old.user_id
-       AND old_feed.id = $1 AND new_feed.id = $2
-       AND old.name <> left(old_feed.title, 200) AND kept.name = left(new_feed.title, 200)`,
+       AND new_feed.id = $2 AND kept.name = left(new_feed.title, 200)`,
     [id, newId]
   );
   await client.query(
@@ -272,21 +271,28 @@ const moveFeed = async (
      WHERE old.feed_id = $1 AND kept.feed_id = $2 AND kept.user_id = old.user_id`,
     [id, newId]
   );
-  // The same articles by id, else by a link that only one article has
+  // The same articles by id, else by a link that only one has, together with
+  // the title or date: another article may link to the same page. The old feed
+  // has some twice if ids changed, since it was loaded from here for a day.
   const pairs = await client.query<{ old_id: number; new_id: number }>(
-    `WITH linked AS (
+    `WITH same_guid AS (
+       SELECT old.id AS old_id, new.id AS new_id FROM items AS old
+       JOIN items AS new ON new.feed_id = $2 AND md5(new.guid) = md5(old.guid)
+       WHERE old.feed_id = $1
+     ), linked AS (
        SELECT feed_id, link, min(id) AS id FROM items
        WHERE feed_id IN ($1, $2) AND link <> ''
+         AND id NOT IN (SELECT old_id FROM same_guid)
        GROUP BY feed_id, link HAVING count(*) = 1
      )
-     SELECT old.id AS old_id, coalesce(same_guid.id, new_link.id) AS new_id
-     FROM items AS old
-     LEFT JOIN items AS same_guid
-       ON same_guid.feed_id = $2 AND md5(same_guid.guid) = md5(old.guid)
-     LEFT JOIN linked AS old_link ON old_link.id = old.id
-     LEFT JOIN linked AS new_link
-       ON new_link.feed_id = $2 AND new_link.link = old_link.link
-     WHERE old.feed_id = $1 AND coalesce(same_guid.id, new_link.id) IS NOT NULL`,
+     SELECT * FROM same_guid
+     UNION ALL
+     SELECT old.id, new.id
+     FROM linked AS old_link JOIN linked AS new_link USING (link)
+       JOIN items AS old ON old.id = old_link.id
+       JOIN items AS new ON new.id = new_link.id
+     WHERE old_link.feed_id = $1 AND new_link.feed_id = $2
+       AND (old.title = new.title OR old.published_at = new.published_at)`,
     [id, newId]
   );
   const oldIds = pairs.rows.map((pair) => pair.old_id);
@@ -315,6 +321,9 @@ const moveFeed = async (
     [id, newId, url]
   );
   await client.query("SELECT start_channels($1)", [newId]);
+
+  // Whoever subscribes to the old address later waits for a day again.
+  await noteMove(client, id, null);
 };
 
 const refreshFeed = async (feed: ClaimedFeed) => {

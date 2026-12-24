@@ -69,13 +69,15 @@ export const addChannel = async (_prevState: unknown, formData: FormData) => {
   return { status: "success", message: "", feedUrl: "", channelId };
 };
 
-// Waits for due feeds, but not for the slowest servers.
+// Waits for due feeds, but not for the slowest servers. Returns whether all of
+// them are done.
 const fetchDueFeeds = async () => {
-  await Promise.race([
-    refreshDue(),
-    new Promise((resolve) => setTimeout(resolve, 10_000)),
+  const isDone = await Promise.race([
+    refreshDue().then(() => true),
+    new Promise<boolean>((resolve) => setTimeout(resolve, 10_000, false)),
   ]);
   revalidatePath("/", "layout");
+  return isDone;
 };
 
 export const refreshFeeds = async () => {
@@ -90,10 +92,13 @@ export const retryFeed = async (channelId: number) => {
   if (!(await markFeedDue(channelId))) {
     return "Tried less than a minute ago. Please wait a moment.";
   }
-  await fetchDueFeeds();
+  const isDone = await fetchDueFeeds();
 
   const channel = (await getChannels()).find(({ id }) => id === channelId);
-  return channel?.broken ? "Tried just now, still not working." : "";
+  if (!channel?.broken) return "";
+  return isDone
+    ? "Tried just now, still not working."
+    : "This takes longer than usual. Reload the page in a minute.";
 };
 
 export const renameChannel = async (
