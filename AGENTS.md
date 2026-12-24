@@ -32,11 +32,12 @@ To sign in during development, request a code at `/login` and read it with `curl
 
 | Path | Contents |
 | --- | --- |
-| `app/(public)/` | `/login`, `/verify-otp` |
+| `app/(public)/`, `app/privacy/` | `/`, `/login`, `/verify-otp`, `/privacy` |
 | `app/(authenticated)/channel/` | Reader: `/channel`, `/channel/[channelId]`, `/channel/[channelId]/[itemId]`, `/channel/saved`, `/channel/saved/[itemId]` |
-| `app/(authenticated)/account/` | `/account`: unread counts setting, sign out |
+| `app/(authenticated)/account/` | `/account`: unread counts setting, sign out, delete account |
+| `app/health/route.ts` | `/health` for an uptime monitor: database and refresh loop |
 | `app/(authenticated)/opml/`, `app/opml/export/` | `/opml`: import form and export link; `/opml/export`: the OPML file |
-| `actions.ts` | Server Actions: `addChannel`, `importOpml`, `refreshFeeds`, `retryFeed`, `renameChannel`, `removeChannel`, `markRead`, `markUnread`, `markAllRead`, `saveArticle`, `setShowCounts`, `signOut`, `sendOtp`, `verifyOtp`, `navigate` |
+| `actions.ts` | Server Actions: `addChannel`, `importOpml`, `refreshFeeds`, `retryFeed`, `renameChannel`, `removeChannel`, `markRead`, `markUnread`, `markAllRead`, `saveArticle`, `setShowCounts`, `signOut`, `sendOtp`, `verifyOtp`, `deleteAccount`, `navigate` |
 | `lib/auth.ts` | better-auth setup, `getUser`, `getUserId`, the OTP email |
 | `lib/db.ts` | Postgres pool |
 | `db/schema.sql`, `instrumentation.ts` | Database schema, applied on server start; then the refresh loop starts |
@@ -53,8 +54,8 @@ To sign in during development, request a code at `/login` and read it with `curl
 
 ## How it works
 
-- **Auth:** `sendOtp` emails a code (at most one a minute per address) and stores the address in the `zenread.otp.email` cookie; `verifyOtp` exchanges the code for a session, creating the user if new. Sessions are rows in Postgres. There is no auth API route: everything goes through Server Actions, which skip better-auth's rate limiter. `/channel` and the `[channelId]` layout redirect signed-out users to `/login`.
-- **Data:** `feeds` and `items` are stored once and shared by all users. `channels` is a user's subscription to a feed, unique per user and URL; a trigger sets its `feed_id` and creates the feed. `item_states` holds read and saved times per user; an article is unread without a `read_at`. Plus `otp_cooldown` and better-auth's tables.
+- **Auth:** `sendOtp` emails a code (at most one a minute per address) and stores the address in the `zenread.otp.email` cookie; `verifyOtp` exchanges the code for a session, creating the user if new. Sessions are rows in Postgres. There is no auth API route: everything goes through Server Actions, which skip better-auth's rate limiter, so `sendOtp` and `verifyOtp` set their own limits. `/channel` and the `[channelId]` layout redirect signed-out users to `/login`.
+- **Data:** `feeds` and `items` are stored once and shared by all users. `channels` is a user's subscription to a feed, unique per user and URL; a trigger sets its `feed_id` and creates the feed. `item_states` holds read and saved times per user; an article is unread without a `read_at`. Plus `otp_cooldown`, `rate_limits` and better-auth's tables; `purgeExpired` in the refresh loop deletes what has expired.
 - **Refreshing:** a loop in the app process looks for due feeds (`next_fetch_at`) every minute and writes `heartbeat`. Feeds are due hourly, failing ones less often (up to a day). `claimFeed` reserves a feed, so several processes can run at once. Pages only read the database. A feed counts as broken (`getChannels`) after three failures in a row and three hours without success.
 - **Moved feeds:** when permanent redirects have led to the same address for a day without a failure, `moveFeed` follows them. Articles never go over to a feed on another site or one we already store, since a feed could plant articles that way; read and saved states do, and `start_channels` then decides about articles the old feed did not have.
 - **Read state:** changed only by Server Actions, never while rendering: links are prefetched, and feed images can point at our URLs. `start_channels` (SQL) marks all but the newest 5 articles as read for a new subscription. It runs from a trigger on `channels` and from `storeFeed`, because articles may arrive before or after the subscription; `channels.started` says it is done. With `user_settings.show_counts` off, no unread number may appear anywhere.
@@ -65,6 +66,9 @@ To sign in during development, request a code at `/login` and read it with `curl
 - **OPML:** `importChannels` adds feeds row by row, so a bad entry stops nothing, and the background refresh loads their articles. `parseOpml` also returns each feed's folder, which is not stored yet.
 - **Feed HTML:** `Item.summary`, `Item.content` and the `items.content` column are unsafe HTML as the feed sent it. Pass them through `sanitizeArticle` or `htmlToText` when rendering.
 - **Caching:** nothing is cached between requests. Actions that change what pages show call `revalidatePath("/", "layout")` to clear the browser's copy.
+- **Limits:** `claim` in `lib/limits.ts` uses up an attempt in the `rate_limits` table. Visitors are told apart by the last `X-Forwarded-For` entry. Replies must not reveal whether an address has an account. The limit of 200 feeds per account is a trigger on `channels` (SQLSTATE `ZR001`); `importChannels` relies on that code.
+- **Deleting an account** relies on `ON DELETE CASCADE` from `"user"`; tables keyed by email are cleared in `deleteUser`. Keep `app/privacy/page.tsx` in line with what is stored.
+- **Errors:** `app/error.tsx` is shown when a page or a Server Action fails, also when the browser is offline. It replaces the page, so what was typed is lost: catch the error where that matters.
 - **Database schema:** `db/schema.sql` runs on every server start, so every statement must be safe to re-run (`IF NOT EXISTS`). Changing an existing table needs an `ALTER TABLE ... IF NOT EXISTS` style statement. Upgrading better-auth may require schema changes. If it keeps failing, the server exits, and Docker starts it again.
 - **Authorization:** there is no Row Level Security. Every query on user data must filter by the signed-in user's id; queries on `feeds` and `items` must go through that user's `channels` or `item_states`.
 
@@ -80,7 +84,7 @@ To sign in during development, request a code at `/login` and read it with `curl
 
 Security:
 
-- Sign-up is limited only by `ALLOWED_EMAILS`; without it, it is open, and nothing limits how many feeds a user adds or loads.
+- Without `ALLOWED_EMAILS` sign-up is open; see README before removing it.
 - `fetchUrl` cannot tell the server's own public address from any other, so services exposed there can be requested.
 
 ## Dependency limits

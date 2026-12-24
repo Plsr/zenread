@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { setShowCounts, signOut } from "@/actions";
+import { DeleteAccountForm } from "@/components/blocks/DeleteAccountForm";
 import { Button } from "@/components/ui/button";
 import { getUser } from "@/lib/auth";
 import { getShowCounts } from "@/lib/database";
@@ -47,6 +48,22 @@ const AccountPage = async () => {
           Sign out
         </Button>
       </form>
+      <section className="space-y-4 border-t pt-6">
+        <div className="space-y-2">
+          <h2 className="font-semibold">Delete account</h2>
+          <p id="delete-description" className="text-sm text-muted-foreground">
+            This deletes your account, all your feeds and your saved articles, on
+            every device. It cannot be undone.
+          </p>
+        </div>
+        <DeleteAccountForm />
+      </section>
+      <Link
+        href="/privacy"
+        className="self-start text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
+      >
+        Privacy
+      </Link>
     </main>
   );
 };

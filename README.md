@@ -29,9 +29,33 @@ The database schema (`db/schema.sql`) is applied when the app starts.
    - `SMTP_URL`, e.g. `smtps://user:password@smtp.example.com:465` (URL-encode special characters)
    - `EMAIL_FROM`, e.g. `zenread <login@example.com>`
    - `ALLOWED_EMAILS`, the addresses that may sign in, comma-separated
+
+   Optional: `OPERATOR_NAME` and `CONTACT_EMAIL`, shown on the public pages.
 4. Deploy. Coolify generates the database password, auth secret and public URL. The database lives in the `db-data` volume; set up backups for it.
 
-Only the addresses in `ALLOWED_EMAILS` can sign in. If you remove that limit, anyone who can reach the site and receive email can sign up and make the server load feeds. Feeds are only loaded from public internet addresses, so feeds on your own network do not work.
+Only the addresses in `ALLOWED_EMAILS` can sign in. Feeds are only loaded from public internet addresses, so feeds on your own network do not work.
+
+### Opening sign-up to everyone
+
+Do these on the live server first, then remove the `ALLOWED_EMAILS` line from `docker-compose.yml`:
+
+1. **Contact and privacy.** Set `OPERATOR_NAME` and `CONTACT_EMAIL`. Read `/privacy` and correct it for your hosting, email provider, logs and backups.
+2. **Firewall.** Apply [docs/firewall.md](docs/firewall.md) and run its checks.
+3. **Visitor addresses.** Sign-in limits use the last `X-Forwarded-For` entry, which Coolify's proxy sets. Request a code from your phone's mobile network, then run `select key from rate_limits` on the database: it must show the phone's public address (for IPv6, its first half). If a CDN sits in front, it shows the CDN's address instead, and all visitors behind it share one limit.
+4. **Backups.** Schedule database backups in Coolify and store them off the server. Then restore one into an empty database, never the live one, and compare a few counts:
+
+   ```bash
+   docker exec <db container> createdb -U zenread restore_test
+   docker exec -i <db container> pg_restore -U zenread -d restore_test --no-owner < <backup file>
+   docker exec <db container> psql -U zenread -d restore_test -c 'select count(*) from "user"' -c 'select count(*) from channels'
+   docker exec <db container> dropdb -U zenread restore_test
+   ```
+
+   For a plain SQL backup, use `psql -U zenread -d restore_test` instead of `pg_restore`.
+5. **Alert.** Point an uptime monitor outside the server at `https://<your domain>/health`. It answers 503 if the database is down or feeds have not been refreshed for 5 minutes, otherwise 200. Stop the `db` service briefly to see the alert arrive.
+6. **Email allowance.** At most 100 codes a day go to addresses without an account, and 20 to each account. Set `SIGN_UP_CODES_PER_DAY` to match your email plan; 0 stops new sign-ups.
+
+Limits: 10 sign-in codes a day and 20 code attempts an hour per visitor, 200 feeds, 60 new feeds an hour and 10 imports a day per account.
 
 ## Moving channels from Supabase
 

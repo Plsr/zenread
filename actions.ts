@@ -2,6 +2,7 @@
 
 import {
   addChannel as addChannelDb,
+  deleteUser,
   getChannels,
   getFeedTitle,
   importChannels,
@@ -15,13 +16,15 @@ import { type FeedLink, loadFeedOrLinks, parseAddress } from "./lib/discover";
 import { loadFeed } from "./lib/feed";
 import { LoadError } from "./lib/fetchUrl";
 import { markAllRead as markAllReadDb, setRead, setSaved } from "./lib/items";
-import { auth, getUserId, sendOtpEmail } from "./lib/auth";
+import { auth, getUser, getUserId, sendOtpEmail } from "./lib/auth";
+import { claim, DAY, getVisitor, HOUR, isAvailable } from "./lib/limits";
 import { pool } from "./lib/db";
 import { parseOpml } from "./lib/opml";
 import { refreshDue } from "./lib/refresh";
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect, RedirectType } from "next/navigation";
+import { after } from "next/server";
 import { COOKIE_NAME } from "./lib/util/constants";
 
 type AddChannelState = {
@@ -53,7 +56,8 @@ export const addChannel = async (
     channelId,
   });
 
-  if (!(await getUserId())) {
+  const userId = await getUserId();
+  if (!userId) {
     return fail("Please sign in first");
   }
 
@@ -67,6 +71,10 @@ export const addChannel = async (
   const subscribed = (url: string) => channels.find((c) => c.url === url)?.id;
   let channelId = subscribed(url);
   if (channelId !== undefined) return added(channelId);
+
+  if (!(await claim(`add:${userId}`, 60, HOUR))) {
+    return fail("You are adding feeds very fast. Try again in an hour");
+  }
 
   let feed;
   let title = await getFeedTitle(url);
@@ -109,6 +117,9 @@ export const addChannel = async (
   try {
     channelId = await addChannelDb(url, title.slice(0, 200) || new URL(url).host, feed);
   } catch (error) {
+    if ((error as { code?: string }).code === "ZR001") {
+      return fail("You have reached the limit of 200 feeds");
+    }
     console.error("Failed to save feed", error);
     return fail("Could not save the feed");
   }
@@ -137,7 +148,8 @@ export const importOpml = async (
   _prevState: ImportState,
   formData: FormData
 ): Promise<ImportState> => {
-  if (!(await getUserId())) {
+  const userId = await getUserId();
+  if (!userId) {
     return { error: "Please sign in first" };
   }
 
@@ -148,6 +160,11 @@ export const importOpml = async (
 
   try {
     const subscriptions = parseOpml(Buffer.from(await file.arrayBuffer()));
+    // Otherwise importing and removing lists would make the server load feeds
+    // without end.
+    if (!(await claim(`import:${userId}`, 10, DAY))) {
+      return { error: "You have imported 10 files today. Try again tomorrow" };
+    }
     const result = await importChannels(subscriptions);
     void refreshDue(); // the articles arrive in the background
     return { error: "", result };
@@ -312,7 +329,27 @@ export const sendOtp = async (email: string) => {
     return { status: "error", message: "This email address is not allowed to sign in" };
   }
 
+  const send = async () => {
+    try {
+      // Created and sent separately: sendVerificationOTP swallows SMTP errors.
+      const otp = await auth.api.createVerificationOTP({
+        body: { email: address, type: "sign-in" },
+      });
+      await sendOtpEmail(address, otp);
+    } catch (error) {
+      await pool.query("DELETE FROM otp_cooldown WHERE email = $1", [address]);
+      throw error;
+    }
+  };
+
   try {
+    if (!(await claim(`codes:${await getVisitor()}`, 10, DAY))) {
+      return {
+        status: "error",
+        message: "Too many codes requested from your network. Try again tomorrow",
+      };
+    }
+
     // Not derived from better-auth's verification row: that one is deleted
     // after too many wrong codes. A single statement, so parallel sends lose.
     const claimed = await pool.query(
@@ -326,16 +363,27 @@ export const sendOtp = async (email: string) => {
       return tooSoon;
     }
 
-    // Created and sent separately: sendVerificationOTP swallows SMTP errors.
-    const otp = await auth.api.createVerificationOTP({
-      body: { email: address, type: "sign-in" },
-    });
+    if (!(await claim(`code:${address}`, 20, DAY))) {
+      return {
+        status: "error",
+        message: "Too many codes requested for this address. Try again tomorrow",
+      };
+    }
 
-    try {
-      await sendOtpEmail(address, otp);
-    } catch (error) {
-      await pool.query("DELETE FROM otp_cooldown WHERE email = $1", [address]);
-      throw error;
+    // Only addresses without an account share a daily allowance, so using it up
+    // locks nobody out. The answer must not tell the two kinds apart, not even
+    // by its timing: once the allowance is gone, existing users are mailed after
+    // the response and new ones not at all. /verify-otp mentions the limit.
+    const dailySignUps = Number(process.env.SIGN_UP_CODES_PER_DAY || 100);
+    const user = await pool.query('SELECT 1 FROM "user" WHERE email = $1', [address]);
+    const signUpsOpen = user.rowCount
+      ? await isAvailable("sign-ups", dailySignUps)
+      : await claim("sign-ups", dailySignUps, DAY);
+
+    if (signUpsOpen) {
+      await send();
+    } else if (user.rowCount) {
+      after(() => send().catch((error) => console.error("Failed to send OTP", error)));
     }
   } catch (error) {
     console.error("Failed to send OTP", error);
@@ -356,11 +404,19 @@ export const sendOtp = async (email: string) => {
 
 export const verifyOtp = async (email: string, otp: string) => {
   try {
+    // Counts right codes too, which are rare: a session lasts 30 days.
+    if (!(await claim(`verify:${await getVisitor()}`, 20, HOUR))) {
+      return {
+        status: "error",
+        message: "Too many attempts from your network. Try again in an hour.",
+      };
+    }
     await auth.api.signInEmailOTP({ body: { email, otp } });
   } catch (error) {
+    console.error("Sign-in failed", error instanceof Error ? error.message : error);
     return {
       status: "error",
-      message: error instanceof Error ? error.message : "Sign-in failed",
+      message: "That code didn’t work. Check it or request a new one.",
     };
   }
 
@@ -369,6 +425,28 @@ export const verifyOtp = async (email: string, otp: string) => {
   return {
     status: "success",
   };
+};
+
+export const deleteAccount = async (_prevState: string, formData: FormData) => {
+  const user = await getUser();
+
+  if (!user) {
+    redirect("/login");
+  }
+  if (String(formData.get("email") ?? "").trim().toLowerCase() !== user.email) {
+    return "This is not the email address of your account";
+  }
+
+  try {
+    await deleteUser(user.id);
+  } catch (error) {
+    console.error("Failed to delete account", error);
+    return "Could not delete your account";
+  }
+
+  // The session is gone already, this clears its cookie.
+  await auth.api.signOut({ headers: await headers() });
+  redirect("/");
 };
 
 // This feels a little weird to do, but is what the next.js docs suggest

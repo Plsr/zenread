@@ -394,6 +394,14 @@ export const refreshDue = async () => {
   await Promise.all(workers);
 };
 
+// Keeps addresses and old sign-ins no longer than needed, as /privacy promises.
+const purgeExpired = async () => {
+  await pool.query("DELETE FROM rate_limits WHERE resets_at <= now()");
+  await pool.query("DELETE FROM otp_cooldown WHERE sent_at < now() - interval '60 seconds'");
+  await pool.query('DELETE FROM session WHERE "expiresAt" < now()');
+  await pool.query('DELETE FROM verification WHERE "expiresAt" < now()');
+};
+
 const tick = async () => {
   try {
     await pool.query(
@@ -414,6 +422,7 @@ const tick = async () => {
         res.rows.map((feed) => feed.id),
       ]);
     });
+    await purgeExpired();
   } catch (error) {
     console.error("Refresh loop failed", error);
   }
