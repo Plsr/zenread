@@ -33,6 +33,7 @@ To sign in during development, request a code at `/login` and read it with `curl
 | --- | --- |
 | `app/(public)/` | `/login`, `/verify-otp` |
 | `app/(authenticated)/channel/` | Reader: `/channel`, `/channel/[channelId]`, `/channel/[channelId]/[itemId]` |
+| `app/manifest.ts`, `app/icon*.png`, `app/apple-icon.png` | Home-screen install. There is no `public/`; the Docker image would not include it |
 | `actions.ts` | Server Actions: `addChannel`, `signOut`, `sendOtp`, `verifyOtp`, `navigate` |
 | `lib/auth.ts` | better-auth setup, `getUserId`, the OTP email |
 | `lib/db.ts` | Postgres pool |
@@ -56,7 +57,7 @@ To sign in during development, request a code at `/login` and read it with `curl
 - `cookies()` and `params` are async; await them.
 - Import with the `@/` alias.
 - Get the signed-in user with `await getUserId()` from `lib/auth`.
-- Dark styles are keyed on a `.dark` class, which nothing sets yet.
+- Dark mode follows the OS setting (`prefers-color-scheme`); there is no theme switch. Use the colour tokens in `app/globals.css`, which meet WCAG AA in both themes.
 
 ## Known problems
 
