@@ -80,6 +80,7 @@ test("excerpts skip large tags at the start", () => {
   const large = "x".repeat(50_000);
   assert.equal(htmlToText(`<img src="data:image/png;base64,${large}"><p>Text</p>`), "Text");
   assert.equal(htmlToText(`<img srcset="${"a.png 1x, ".repeat(900)}">Text`), "Text");
+  assert.equal(htmlToText(`Text<img src="${"x".repeat(9_000_000)}">`), "Text");
   assert.equal(htmlToText(`<script data-a="${large}">code</script>`), "");
 });
 

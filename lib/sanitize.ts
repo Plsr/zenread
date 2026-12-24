@@ -81,11 +81,16 @@ const longTags = new RegExp(
 );
 
 // For titles and excerpts, so it only reads the beginning. Long tags go first:
-// an image with a data: URL would otherwise use up the whole beginning.
+// an image with a data: URL would otherwise use up the whole beginning. The
+// first slice is needed because a tag of several megabytes crashes the regex.
 export const htmlToText = (html: string) =>
   decode(
-    sanitizeHtml(html.replace(longTags, "").slice(0, 2_000).replace(/<\/(p|div|li|h[1-6])>|<br\s*\/?>/gi, " $&"), {
-      allowedTags: [],
-      nonTextTags,
-    })
+    sanitizeHtml(
+      html
+        .slice(0, MAX_LENGTH)
+        .replace(longTags, "")
+        .slice(0, 2_000)
+        .replace(/<\/(p|div|li|h[1-6])>|<br\s*\/?>/gi, " $&"),
+      { allowedTags: [], nonTextTags }
+    )
   ).trim();
