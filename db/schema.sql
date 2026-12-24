@@ -2,9 +2,6 @@
 -- IF NOT EXISTS does not alter existing tables: changes need ALTER TABLE ... IF NOT EXISTS.
 -- The statements run as one transaction, the lock serializes concurrent starts.
 SELECT pg_advisory_xact_lock(1);
--- Requests lock tables in other orders than this file. In a deadlock the one
--- that has waited longest gives up, and that must not be the server start.
-SET LOCAL deadlock_timeout = '10s';
 
 -- better-auth tables, generated with its getMigrations().compileMigrations()
 create table if not exists "user" ("id" text not null primary key, "name" text not null, "email" text not null unique, "emailVerified" boolean not null, "image" text, "createdAt" timestamptz default CURRENT_TIMESTAMP not null, "updatedAt" timestamptz default CURRENT_TIMESTAMP not null);
