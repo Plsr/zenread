@@ -4,6 +4,7 @@ import { getChannels } from "@/lib/database";
 import { Button } from "../ui/button";
 import { AddChannel } from "./AddChannel";
 import { feedName } from "./feed";
+import { FeedMenu } from "./FeedMenu";
 import { RefreshButton } from "./RefreshButton";
 
 // A column on large screens, a compact top bar with scrolling feeds below lg.
@@ -17,20 +18,28 @@ export const ChannelsList = async ({ currentId }: { currentId?: number }) => {
         <RefreshButton />
       </div>
       <nav
+        // FeedMenu moves focus here once a feed is gone.
+        id="feeds"
+        tabIndex={-1}
         aria-label="Feeds"
-        className="order-last w-full min-w-0 overflow-x-auto overscroll-contain lg:order-none lg:min-h-0 lg:flex-1 lg:overflow-y-auto"
+        className="order-last w-full -outline-offset-2 min-w-0 overflow-x-auto overscroll-contain lg:order-none lg:min-h-0 lg:flex-1 lg:overflow-y-auto"
       >
         <ul className="flex gap-1 lg:flex-col">
           {channels.map((channel) => (
-            <li key={channel.id} className="shrink-0">
+            <li key={channel.id} className="flex shrink-0 items-center max-lg:max-w-60">
               <Link
                 href={`/channel/${channel.id}`}
                 title={feedName(channel)}
                 aria-current={channel.id === currentId ? "true" : undefined}
-                className="block truncate rounded-md px-3 py-2 text-sm -outline-offset-2 hover:bg-accent/60 aria-[current]:bg-accent aria-[current]:font-medium"
+                className="block min-w-0 flex-1 truncate rounded-md px-3 py-2 text-sm -outline-offset-2 hover:bg-accent/60 aria-[current]:bg-accent aria-[current]:font-medium"
               >
                 <bdi>{feedName(channel)}</bdi>
               </Link>
+              <FeedMenu
+                id={channel.id}
+                name={feedName(channel)}
+                isOpen={channel.id === currentId}
+              />
             </li>
           ))}
         </ul>

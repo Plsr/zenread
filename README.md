@@ -39,7 +39,7 @@ Sign in to the new instance once with the same email address. Then run this in t
 
 ```sql
 select format(
-  'insert into channels (url, name, user_id, created_at) select %L, %L, id, %L from "user" where email = %L;',
+  'insert into channels (url, name, user_id, created_at) select %L, %L, id, %L from "user" where email = %L on conflict do nothing;',
   c.url, c.name, c.created_at, lower(u.email))
 from channels c
 join auth.users u on u.id::text = c.user_id::text;

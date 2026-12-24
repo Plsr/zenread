@@ -25,6 +25,7 @@ export const getChannels = async () => {
   )();
 };
 
+// Returns the id of the subscription, which may already exist.
 export const addChannel = async (url: string, name: string) => {
   const userId = await getUserId();
 
@@ -32,9 +33,41 @@ export const addChannel = async (url: string, name: string) => {
     throw new Error("Not signed in");
   }
 
-  await pool.query(
-    "INSERT INTO channels (url, name, user_id) VALUES ($1, $2, $3)",
+  // The no-op update makes RETURNING include an existing row.
+  const res = await pool.query<{ id: number }>(
+    `INSERT INTO channels (url, name, user_id) VALUES ($1, $2, $3)
+     ON CONFLICT (user_id, md5(url)) DO UPDATE SET url = excluded.url
+     RETURNING id`,
     [url, name, userId]
   );
+  updateTag("channels");
+  return res.rows[0].id;
+};
+
+export const renameChannel = async (id: number, name: string) => {
+  const userId = await getUserId();
+
+  if (!userId) {
+    throw new Error("Not signed in");
+  }
+
+  await pool.query(
+    "UPDATE channels SET name = $1 WHERE id = $2 AND user_id = $3",
+    [name, id, userId]
+  );
+  updateTag("channels");
+};
+
+export const removeChannel = async (id: number) => {
+  const userId = await getUserId();
+
+  if (!userId) {
+    throw new Error("Not signed in");
+  }
+
+  await pool.query("DELETE FROM channels WHERE id = $1 AND user_id = $2", [
+    id,
+    userId,
+  ]);
   updateTag("channels");
 };

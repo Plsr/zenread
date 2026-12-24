@@ -6,15 +6,25 @@ import { DialogFooter } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { addChannel } from "@/actions";
 
-export const AddChannelForm = ({ onSuccess }: { onSuccess: () => void }) => {
-  const [state, formAction, isPending] = useActionState(addChannel, {
-    status: "",
-    message: "",
-    feedUrl: "",
-  });
+type State = {
+  status: string;
+  message: string;
+  feedUrl: string;
+  channelId?: number;
+};
+
+export const AddChannelForm = ({
+  onSuccess,
+}: {
+  onSuccess: (channelId: number) => void;
+}) => {
+  const [state, formAction, isPending] = useActionState<State, FormData>(
+    addChannel,
+    { status: "", message: "", feedUrl: "" }
+  );
   // An effect, so a request from a dismissed dialog can't close a reopened one.
   useEffect(() => {
-    if (state.status === "success") onSuccess();
+    if (state.channelId !== undefined) onSuccess(state.channelId);
   }, [state, onSuccess]);
   const failed = state.status === "error";
 

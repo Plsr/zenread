@@ -34,7 +34,7 @@ To sign in during development, request a code at `/login` and read it with `curl
 | --- | --- |
 | `app/(public)/` | `/login`, `/verify-otp` |
 | `app/(authenticated)/channel/` | Reader: `/channel`, `/channel/[channelId]`, `/channel/[channelId]/[itemId]` |
-| `actions.ts` | Server Actions: `addChannel`, `signOut`, `sendOtp`, `verifyOtp`, `navigate` |
+| `actions.ts` | Server Actions: `addChannel`, `renameChannel`, `removeChannel`, `signOut`, `sendOtp`, `verifyOtp`, `navigate` |
 | `lib/auth.ts` | better-auth setup, `getUserId`, the OTP email |
 | `lib/db.ts` | Postgres pool |
 | `db/schema.sql`, `instrumentation.ts` | Database schema, applied on server start |
@@ -48,10 +48,10 @@ To sign in during development, request a code at `/login` and read it with `curl
 ## How it works
 
 - **Auth:** `sendOtp` emails a code (at most one a minute per address) and stores the address in the `zenread.otp.email` cookie; `verifyOtp` exchanges the code for a session, creating the user if new. Sessions are rows in Postgres. There is no auth API route: everything goes through Server Actions, which skip better-auth's rate limiter. `/channel` and the `[channelId]` layout redirect signed-out users to `/login`.
-- **Data:** `channels(id, url, name, user_id, created_at)` plus `otp_cooldown` and better-auth's tables. Articles are not stored; feeds are fetched and parsed on every render.
+- **Data:** `channels(id, url, name, user_id, created_at)`, unique per user and URL, plus `otp_cooldown` and better-auth's tables. Articles are not stored; feeds are fetched and parsed on every render.
 - **Outgoing requests:** `fetchUrl` is the only way to request a URL that a user or feed supplied; never pass one to `fetch`. It connects only to the public address it checked, checks again on every redirect, and limits time (8 s in total), size (10 MB decompressed) and redirects. `ALLOW_PRIVATE_FEEDS=true` turns the address check off, for test feeds on localhost. Development only.
 - **Feed HTML:** `Item.summary` and `Item.content` are unsafe HTML as the feed sent it. Pass them through `sanitizeArticle` or `htmlToText` when rendering.
-- **Caching:** `getChannels` is cached per user with `unstable_cache` (tag `channels`); `addChannel` calls `updateTag`. The cache is kept in `.next/cache` and survives rebuilds, so changes made directly in the database do not show until it is deleted.
+- **Caching:** `getChannels` is cached per user with `unstable_cache` (tag `channels`); every write in `lib/database.ts` calls `updateTag`. The cache is kept in `.next/cache` and survives rebuilds, so changes made directly in the database do not show until it is deleted.
 - **Database schema:** `db/schema.sql` runs on every server start, so every statement must be safe to re-run (`IF NOT EXISTS`). Changing an existing table needs an `ALTER TABLE ... IF NOT EXISTS` style statement. Upgrading better-auth may require schema changes.
 - **Authorization:** there is no Row Level Security. Every query on user data must filter by the signed-in user's id.
 
@@ -73,7 +73,6 @@ Security:
 Bugs and gaps:
 
 - Articles are addressed by their position in the feed, so URLs shift when the feed updates.
-- There is no feed removal.
 
 ## Dependency limits
 

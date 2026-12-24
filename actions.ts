@@ -1,12 +1,17 @@
 "use server";
 
-import { addChannel as addChannelDb } from "./lib/database";
+import {
+  addChannel as addChannelDb,
+  getChannels,
+  removeChannel as removeChannelDb,
+  renameChannel as renameChannelDb,
+} from "./lib/database";
 import { loadFeed } from "./lib/feed";
 import { LoadError } from "./lib/fetchUrl";
 import { auth, getUserId, sendOtpEmail } from "./lib/auth";
 import { pool } from "./lib/db";
 import { cookies, headers } from "next/headers";
-import { redirect } from "next/navigation";
+import { redirect, RedirectType } from "next/navigation";
 import { COOKIE_NAME } from "./lib/util/constants";
 
 export const addChannel = async (_prevState: unknown, formData: FormData) => {
@@ -23,6 +28,12 @@ export const addChannel = async (_prevState: unknown, formData: FormData) => {
     return fail("Enter a full URL starting with http:// or https://");
   }
 
+  // Opens the feed even if its server is down right now.
+  const existing = (await getChannels()).find((c) => c.url === url.href);
+  if (existing) {
+    return { status: "success", message: "", feedUrl: "", channelId: existing.id };
+  }
+
   let feed;
   try {
     feed = await loadFeed(url.href);
@@ -35,14 +46,59 @@ export const addChannel = async (_prevState: unknown, formData: FormData) => {
     );
   }
 
+  let channelId;
   try {
-    await addChannelDb(url.href, feed.title.slice(0, 200) || url.host);
+    channelId = await addChannelDb(
+      url.href,
+      feed.title.slice(0, 200) || url.host
+    );
   } catch (error) {
     console.error("Failed to save feed", error);
     return fail("Could not save the feed");
   }
 
-  return { status: "success", message: "", feedUrl: "" };
+  return { status: "success", message: "", feedUrl: "", channelId };
+};
+
+export const renameChannel = async (
+  id: number,
+  _prevState: unknown,
+  formData: FormData
+) => {
+  const name = String(formData.get("name") ?? "").trim();
+  // The name goes back with every error so the form can keep it.
+  const fail = (message: string) => ({ status: "error", message, name });
+
+  if (!name) {
+    return fail("Enter a name");
+  }
+  if (name.length > 200) {
+    return fail("Use at most 200 characters");
+  }
+
+  try {
+    await renameChannelDb(id, name);
+  } catch (error) {
+    console.error("Failed to rename feed", error);
+    return fail("Could not rename the feed");
+  }
+
+  return { status: "success", message: "", name };
+};
+
+export const removeChannel = async (id: number, isOpen: boolean) => {
+  try {
+    await removeChannelDb(id);
+  } catch (error) {
+    console.error("Failed to remove feed", error);
+    return "Could not remove the feed";
+  }
+
+  // Replaces the history entry: going back to a removed feed is a dead end.
+  if (isOpen) {
+    redirect("/channel", RedirectType.replace);
+  }
+  return "";
 };
 
 export const signOut = async () => {
