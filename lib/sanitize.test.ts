@@ -1,0 +1,76 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { htmlToText, sanitizeArticle } from "./sanitize.ts";
+
+const base = "https://site.test/posts/one";
+const clean = (html: string) => sanitizeArticle(html, base);
+
+test("removes everything that can run, submit or restyle", () => {
+  for (const html of [
+    "<script>alert(1)</script>",
+    "<ScRiPt src=//evil.test/x.js></sCrIpT>",
+    "<scr<script>ipt>alert(1)</script>",
+    "<img src=x onerror=alert(1)>",
+    "<img src=x onerror=alert(1)//",
+    "<p onclick='alert(1)' style='position:fixed' class=fixed id=x>t</p>",
+    "<a href='javascript:alert(1)'>t</a>",
+    "<a href=' java\nscript:alert(1)'>t</a>",
+    "<a href='&#106;avascript&colon;alert(1)'>t</a>",
+    "<a href='data:text/html,<script>alert(1)</script>'>t</a>",
+    "<a href='vbscript:x'>t</a>",
+    "<img src='data:image/svg+xml,<svg onload=alert(1)>'>",
+    "<img srcset='javascript:alert(1) 1x, data:x 2x' src=a.png>",
+    "<video src=a.mp4 poster='javascript:alert(1)' onloadstart=alert(1)></video>",
+    "<svg onload=alert(1)><script>alert(1)</script><a href='javascript:alert(1)'><animate attributeName=href values='javascript:alert(1)'/></a></svg>",
+    "<math><mtext><table><mglyph><style><!--</style><img title='--&gt;&lt;img src=1 onerror=alert(1)&gt;'>",
+    "<noscript><p title='</noscript><img src=x onerror=alert(1)>'>",
+    "<style>*{display:none}</style>",
+    "<form action=//evil.test><input name=password><button formaction=javascript:alert(1)>Go</button></form>",
+    "<iframe src='https://evil.test/'></iframe>",
+    "<iframe src='https://www.youtube.com.evil.test/embed/x'></iframe>",
+    "<iframe src='javascript:alert(1)'></iframe>",
+    "<iframe srcdoc='<script>alert(1)</script>'></iframe>",
+    "<object data=x></object><embed src=x>",
+    "<base href=//evil.test><meta http-equiv=refresh content='0;url=//evil.test'><link rel=stylesheet href=//evil.test>",
+    "<template><script>alert(1)</script></template>",
+  ]) {
+    // Tags only, without titles: escaped text is harmless whatever it says.
+    const tags =
+      clean(html).match(/<[^>]*>/g)?.join("").replace(/ title="[^"]*"/g, "") ?? "";
+    assert.doesNotMatch(
+      tags,
+      /script|\son\w+=|style|class=|id=|svg|math|form|input|button|iframe|srcset|data:|evil|object|embed|base|meta|link|template/i,
+      html
+    );
+  }
+  assert.equal(clean("a<script>alert(1)</script><style>x</style>b"), "ab");
+});
+
+test("keeps articles readable", () => {
+  const article =
+    '<h2>T</h2><p dir="rtl">a <strong>b</strong></p><pre><code>x &lt; y</code></pre>' +
+    "<ul><li>c</li></ul><blockquote>d</blockquote><figure><figcaption>e</figcaption></figure>" +
+    '<table><tr><td colspan="2">f</td></tr></table>';
+  assert.equal(clean(article), article);
+  assert.match(
+    clean("<iframe src='//www.youtube.com/embed/x'></iframe>"),
+    /src="https:\/\/www\.youtube\.com\/embed\/x".*sandbox=/
+  );
+  assert.match(clean("<video src=a.mp4></video>"), /controls/);
+  assert.equal(clean("<form><p>text</p></form>"), "<p>text</p>");
+});
+
+test("makes links absolute", () => {
+  assert.equal(clean("<a href='../two?a=1&amp;b=2'>t</a>"), '<a href="https://site.test/two?a=1&amp;b=2">t</a>');
+  assert.equal(clean("<a href='#note'>t</a>"), `<a href="${base}#note">t</a>`);
+  assert.equal(clean("<img src=/i.png alt=i>"), '<img src="https://site.test/i.png" alt="i" />');
+  assert.equal(clean("<img src=//cdn.test/i.png>"), '<img src="https://cdn.test/i.png" />');
+  assert.equal(clean("<a href=mailto:a@b.test>t</a>"), '<a href="mailto:a@b.test">t</a>');
+});
+
+test("text for excerpts", () => {
+  assert.equal(
+    htmlToText("<style>p{}</style><p>One &amp;amp; &lt;b&gt;</p><p>two<script>x</script></p><a hre"),
+    "One &amp; <b> two"
+  );
+});

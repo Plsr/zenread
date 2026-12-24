@@ -1,8 +1,8 @@
 "use server";
 
-import { XMLParser } from "fast-xml-parser";
-import { decode } from "he";
 import { addChannel as addChannelDb } from "./lib/database";
+import { loadFeed } from "./lib/feed";
+import { LoadError } from "./lib/fetchUrl";
 import { auth, getUserId, sendOtpEmail } from "./lib/auth";
 import { pool } from "./lib/db";
 import { cookies, headers } from "next/headers";
@@ -25,40 +25,18 @@ export const addChannel = async (_prevState: unknown, formData: FormData) => {
 
   let feed;
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
-    if (!res.ok) {
-      return fail(`The server responded with an error (${res.status})`);
-    }
-
-    // TODO: This might be too restrictive, adapt once more feeds are tried
-    // This might even be documented somewhere, so check that
-    const contentType = res.headers.get("content-type")?.split(";")[0];
-    if (
-      !contentType ||
-      !["application/rss+xml", "text/xml", "application/xml"].includes(
-        contentType
-      )
-    ) {
-      return fail("This URL is not an RSS feed");
-    }
-
-    const jsonData = new XMLParser({}).parse(await res.text());
-    feed = jsonData.rss?.channel ?? jsonData.feed;
+    feed = await loadFeed(url.href);
   } catch (error) {
     console.error("Failed to load feed", error);
-    return fail("Could not load a feed from this URL");
+    return fail(
+      error instanceof LoadError
+        ? error.message
+        : "Could not load a feed from this URL"
+    );
   }
-
-  if (!feed) {
-    return fail("No feed found at this URL");
-  }
-
-  const title = ["string", "number"].includes(typeof feed.title)
-    ? decode(String(feed.title)).trim()
-    : "";
 
   try {
-    await addChannelDb(url.href, title || url.host);
+    await addChannelDb(url.href, feed.title.slice(0, 200) || url.host);
   } catch (error) {
     console.error("Failed to save feed", error);
     return fail("Could not save the feed");

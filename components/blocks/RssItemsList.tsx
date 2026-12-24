@@ -1,27 +1,14 @@
-import { decode } from "he";
 import { getChannels } from "@/lib/database";
-import {
-  type FeedItem,
-  feedName,
-  feedText,
-  getFeedItems,
-  ItemDate,
-  itemTitle,
-} from "./feed";
+import { htmlToText } from "@/lib/sanitize";
+import { feedName, getFeed, ItemDate, itemTitle } from "./feed";
 import { ItemLink } from "./ItemLink";
 
 type Props = {
   channelId: number;
 };
 
-const excerpt = (html: string) =>
-  decode(
-    html
-      .replace(/<\/(p|div|li|h[1-6])>|<br\s*\/?>/gi, " ")
-      .replace(/<[^>]*>/g, "")
-  )
-    .trim()
-    .slice(0, 300);
+// Two lines are shown, so there is no need to parse the whole article.
+const excerpt = (html: string) => htmlToText(html.slice(0, 5000)).slice(0, 300);
 
 const Message = ({ children }: { children: React.ReactNode }) => (
   <p className="p-4 text-sm text-muted-foreground">{children}</p>
@@ -35,7 +22,7 @@ export const RssItemsList = async ({ channelId }: Props) => {
     return <Message>Feed not found.</Message>;
   }
 
-  const items = await getFeedItems(channel.url);
+  const items = (await getFeed(channel.url))?.items;
 
   return (
     <>
@@ -49,7 +36,7 @@ export const RssItemsList = async ({ channelId }: Props) => {
       {items?.length === 0 && <Message>This feed has no articles yet.</Message>}
       <ul className="min-h-0 flex-1 divide-y overflow-y-auto overscroll-contain">
         {items?.map((item, index) => {
-          const text = excerpt(feedText(item.description, item.summary));
+          const text = excerpt(item.summary);
 
           return (
             <li key={index}>
@@ -71,6 +58,3 @@ export const RssItemsList = async ({ channelId }: Props) => {
     </>
   );
 };
-
-// Still imported by the unused lib/network.ts.
-export type RSSItem = FeedItem;
