@@ -7,7 +7,7 @@ const item = (id: string, link: string, title = "") => ({
 });
 const HOUR = 60 * 60 * 1000;
 
-test("articles are identified by id, then link, then everything else", () => {
+test("articles are identified by id, then link, then title and date", () => {
   assert.deepEqual(itemGuids([item("a", "/1"), item("", "/2")]), ["a", "/2"]);
 
   const [one, two] = itemGuids([item("", "", "One"), item("", "", "Two")]);
@@ -27,6 +27,16 @@ test("an id shared by different articles is not used", () => {
     const texts = ["a", "b"].map((content) => ({ ...item(id, "", title), content }));
     assert.equal(new Set(itemGuids(texts)).size, 2);
   }
+});
+
+test("an edited text is the same article if title and date tell it apart", () => {
+  const guid = (date: Date | null, content: string, others: string[] = []) =>
+    itemGuids([content, ...others].map((text) => ({ ...item("", "", "Daily"), date, content: text })))[0];
+  const day = new Date("2026-12-01");
+
+  assert.equal(guid(day, "a"), guid(day, "b"));
+  assert.notEqual(guid(null, "a"), guid(null, "b"));
+  assert.notEqual(guid(day, "a", ["b"]), guid(day, "b", ["a"]));
 });
 
 test("failing feeds are tried less and less often", () => {
