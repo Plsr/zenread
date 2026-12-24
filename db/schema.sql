@@ -101,7 +101,7 @@ create table if not exists items (
   created_at timestamptz not null default now(),
   -- least() skips nulls: undated and future articles sort by when they arrived.
   sort_at timestamptz not null generated always as (least(published_at, created_at)) stored,
-  in_feed boolean not null default true -- still listed by the feed
+  left_at timestamptz -- when the feed stopped listing it
 );
 create unique index if not exists items_feed_id_guid_key on items (feed_id, md5(guid));
 create index if not exists items_feed_id_sort_at_idx on items (feed_id, sort_at desc, id desc);

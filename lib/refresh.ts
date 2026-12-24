@@ -19,7 +19,7 @@ type ClaimedFeed = {
 
 const hash = (item: Item) =>
   createHash("sha256")
-    .update(JSON.stringify([item.title || item.content, item.date]))
+    .update(JSON.stringify([item.title, item.date, item.content]))
     .digest("hex");
 
 // Ids or links that different articles have in common
@@ -29,7 +29,12 @@ const shared = (items: Item[], field: "id" | "link") => {
   for (const item of items) {
     const other = first.get(item[field]);
     if (!other) first.set(item[field], item);
-    else if (other.link !== item.link || hash(other) !== hash(item)) {
+    else if (
+      other.link !== item.link ||
+      other.title !== item.title ||
+      other.content !== item.content ||
+      other.date?.getTime() !== item.date?.getTime()
+    ) {
       result.add(item[field]);
     }
   }
@@ -37,8 +42,9 @@ const shared = (items: Item[], field: "id" | "link") => {
 };
 
 // What identifies each article within its feed: the feed's own id, else the
-// link, else its title and date. An id or link that the feed repeats for
-// different articles identifies none of them.
+// link, else everything it says: a duplicate after an edit is better than a
+// lost article. An id or link that the feed repeats for different articles
+// identifies none of them.
 export const itemGuids = (items: Item[]) => {
   const ids = shared(items, "id");
   const links = shared(items, "link");
@@ -89,22 +95,32 @@ export const storeFeed = async (
   });
   const rows = [...items.values()];
 
-  // Some feeds, such as the BBC's, change an article's id when they edit it.
-  // A new id takes over the stored article with the same link if its old id is
-  // gone. Links that several articles share, or to a home page, say nothing.
+  // The BBC counts edits in its ids ("...#1", "...#2"). A new number continues
+  // the stored article if the link and the date are the same too. The date tells
+  // edits from a page whose separate entries are numbered the same way.
   await client.query(
-    `UPDATE items SET guid = new.guid
+    `UPDATE items SET guid = renamed.guid
      FROM (
-       SELECT min(guid) AS guid, link FROM unnest($2::text[], $3::text[]) AS t (guid, link)
-       GROUP BY link HAVING count(*) = 1 AND link !~ '^https?://[^/]*/?$'
-     ) AS new
-     WHERE feed_id = $1 AND items.link = new.link AND items.guid <> ALL ($2::text[])
-       AND NOT EXISTS (
-         SELECT 1 FROM items AS other
-         WHERE other.feed_id = $1 AND other.id <> items.id
-           AND (other.link = new.link OR md5(other.guid) = md5(new.guid))
-       )`,
-    [feedId, [...items.keys()], rows.map((item) => item.link)]
+       SELECT DISTINCT ON (stem) old.id, new.guid
+       FROM (
+         SELECT *, regexp_replace(guid, '#[0-9]+$', '') AS stem
+         FROM unnest($2::text[], $3::text[], $4::timestamptz[]) AS t (guid, link, published_at)
+       ) AS new
+       JOIN items AS old ON old.feed_id = $1 AND old.link = new.link
+         AND old.published_at = new.published_at
+         AND regexp_replace(old.guid, '#[0-9]+$', '') = stem
+       WHERE old.guid <> ALL ($2::text[]) AND NOT EXISTS (
+         SELECT 1 FROM items WHERE feed_id = $1 AND md5(guid) = md5(new.guid)
+       )
+       ORDER BY stem, old.id DESC
+     ) AS renamed
+     WHERE items.id = renamed.id`,
+    [
+      feedId,
+      [...items.keys()],
+      rows.map((item) => item.link),
+      rows.map((item) => item.date),
+    ]
   );
 
   // Bottom up, so articles without a date keep the feed's order by id.
@@ -116,10 +132,10 @@ export const storeFeed = async (
      ORDER BY position DESC
      ON CONFLICT (feed_id, md5(guid)) DO UPDATE SET
        title = excluded.title, link = excluded.link, excerpt = excluded.excerpt,
-       content = excluded.content, published_at = excluded.published_at, in_feed = true
-     WHERE (items.title, items.link, items.excerpt, items.content, items.published_at, items.in_feed)
+       content = excluded.content, published_at = excluded.published_at, left_at = NULL
+     WHERE (items.title, items.link, items.excerpt, items.content, items.published_at, items.left_at)
        IS DISTINCT FROM
-       (excluded.title, excluded.link, excluded.excerpt, excluded.content, excluded.published_at, true)`,
+       (excluded.title, excluded.link, excluded.excerpt, excluded.content, excluded.published_at, NULL)`,
     [
       feedId,
       [...items.keys()],
@@ -131,18 +147,19 @@ export const storeFeed = async (
     ]
   );
   await client.query(
-    "UPDATE items SET in_feed = false WHERE feed_id = $1 AND in_feed AND guid <> ALL ($2::text[])",
+    "UPDATE items SET left_at = now() WHERE feed_id = $1 AND left_at IS NULL AND guid <> ALL ($2::text[])",
     [feedId, [...items.keys()]]
   );
 
-  // An article still in the feed must stay: it would come back as unread.
+  // Counts from when an article left, not from its date: after one faulty
+  // response an old one would be deleted, and come back as unread.
   await client.query(
     `DELETE FROM items USING (
-       SELECT id, row_number() OVER (ORDER BY sort_at DESC, id DESC) AS rank
+       SELECT id, row_number() OVER (ORDER BY left_at DESC NULLS FIRST, sort_at DESC, id DESC) AS rank
        FROM items WHERE feed_id = $1
      ) AS ranked
-     WHERE items.id = ranked.id AND NOT items.in_feed
-       AND (rank > 1000 OR (rank > 100 AND items.sort_at < now() - interval '90 days'))
+     WHERE items.id = ranked.id AND left_at IS NOT NULL
+       AND (rank > 1000 OR (rank > 100 AND left_at < now() - interval '90 days'))
        AND NOT EXISTS (
          SELECT 1 FROM item_states WHERE item_id = items.id AND saved_at IS NOT NULL
        )`,
