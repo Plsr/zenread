@@ -67,6 +67,17 @@ test("Atom", () => {
   assert.equal(items[1].content, "<p>Only</p>");
 });
 
+test("Atom text is HTML only if it says so or looks like it", () => {
+  const content = (attributes: string, value: string) =>
+    parse(`<feed><entry><content ${attributes}>${value}</content></entry></feed>`)
+      .items[0].content;
+
+  assert.equal(content('type="text"', "a &lt;b&gt;c&lt;/b&gt;"), "a &lt;b&gt;c&lt;/b&gt;");
+  assert.equal(content("", "use List&lt;T&gt; &amp;amp; go"), "use List&lt;T&gt; &amp;amp; go");
+  assert.equal(content("", "&lt;p&gt;x&lt;/p&gt;"), "<p>x</p>");
+  assert.equal(content('type="html"', "x &lt;i&gt; y"), "x <i> y");
+});
+
 test("RSS 1.0 (RDF)", () => {
   const { title, items } = parse(`<rdf:RDF xmlns:rdf="r" xmlns="p" xmlns:dc="d">
     <channel rdf:about="https://site.test/"><title>Old</title><items/></channel>
@@ -138,6 +149,7 @@ test("keeps the newest 500 articles, whatever the order", () => {
   assert.deepEqual(ids(days.toReversed()), range(0)); // newest first
   assert.deepEqual(ids(days.map(() => null)), range(0)); // no dates: feed order
   assert.deepEqual(ids(days.map((day, i) => (i === 599 ? null : day))), range(100));
+  assert.deepEqual(ids(days.map((day, i) => (i < 50 ? null : day))), range(100));
 });
 
 test("hostile documents neither expand nor block", () => {

@@ -1,4 +1,4 @@
-import { decode } from "he";
+import { decode, escape } from "he";
 import { DomHandler, DomUtils, Parser } from "htmlparser2";
 import { fetchUrl, LoadError, type Response } from "./fetchUrl.ts";
 import { htmlToText } from "./sanitize.ts";
@@ -83,17 +83,22 @@ const text = (parent: Element, ...names: string[]) => {
   return "";
 };
 
+// Atom text is plain unless it has a type. Many feeds forget the type, so
+// markup counts as one.
+const isPlain = ({ name, attribs: { type } }: Element, value: string) =>
+  (name === "content" || name === "summary") &&
+  (type ? /^text(\/plain)?$/i.test(type) : !/<\/[a-z]|<(p|br|img)\b/i.test(value));
+
 // HTML is normally escaped, but Atom allows XHTML elements directly.
 const html = (parent: Element, ...names: string[]) => {
   for (const name of names) {
     const [element] = children(parent, name);
-    const value =
-      element &&
-      (element.children.some((child) => child.type === "tag")
-        ? DomUtils.getInnerHTML(element)
-        : DomUtils.textContent(element)
-      ).trim();
-    if (value) return value;
+    if (!element) continue;
+    if (element.children.some((child) => child.type === "tag")) {
+      return DomUtils.getInnerHTML(element).trim();
+    }
+    const value = DomUtils.textContent(element).trim();
+    if (value) return isPlain(element, value) ? escape(value) : value;
   }
   return "";
 };
@@ -129,12 +134,14 @@ const date = (item: Element) => {
 };
 
 // Some feeds list the oldest article first, so this goes by date and keeps the
-// order. An article without a date counts as old as the one before it.
+// order. An article without a date counts as old as the one before it, or as
+// the first dated one if there is none before.
 const newest = (items: Element[]) => {
   if (items.length <= MAX_ITEMS) return items;
 
-  let last = Number.MAX_VALUE;
-  const times = items.map((item) => (last = date(item)?.getTime() ?? last));
+  const dates = items.map((item) => date(item)?.getTime());
+  let last = dates.find((time) => time !== undefined) ?? 0;
+  const times = dates.map((time) => (last = time ?? last));
   const kept = new Set(
     items
       .map((_item, i) => i)
