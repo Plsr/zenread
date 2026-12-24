@@ -42,7 +42,7 @@ Needs Node 22+ and `.env.local` with the two variables in `.env.example` (from t
 
 - **Auth:** `sendOtp` emails a code and stores the address in the `zenread.otp.email` cookie; `verifyOtp` exchanges the code for a session. Only the `[channelId]` layout redirects signed-out users to `/login`. `/channel` itself shows an empty list.
 - **Data:** one table, `channels(id, url, name, user_id, created_at)`. Articles are not stored; feeds are fetched and parsed on every render.
-- **Caching:** `getChannels` is cached per user with `unstable_cache` (tag `channels`); `addChannel` calls `updateTag`. `fetch` is uncached by default.
+- **Caching:** `getChannels` is cached per user with `unstable_cache` (tag `channels`); `addChannel` calls `updateTag`. The cache is kept in `.next/cache` and survives rebuilds, so changes made directly in the database do not show until it is deleted. `fetch` is uncached by default.
 - **Database schema:** not in this repo (no migrations). `database.types.ts` is generated; after a schema change run `npx supabase gen types typescript --project-id <id> > database.types.ts`.
 - **Row Level Security:** the code does not filter by user and does not set `user_id` on insert. It depends on RLS policies and a column default in the Supabase project, neither of which can be checked from this repo.
 
