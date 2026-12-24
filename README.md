@@ -45,6 +45,6 @@ from channels c
 join auth.users u on u.id::text = c.user_id::text;
 ```
 
-Run the resulting statements on the new database: in Coolify, open a terminal on the `db` container and start `psql -U zenread zenread`. Channels of users who have not signed in yet are skipped. Redeploy the app afterwards: the channel list is cached, and direct database inserts do not show until the cache is gone.
+Run the resulting statements on the new database: in Coolify, open a terminal on the `db` container and start `psql -U zenread zenread`. Channels of users who have not signed in yet are skipped. Their articles appear within a minute or two.
 
 See [AGENTS.md](AGENTS.md) for architecture, commands and known problems.
