@@ -223,6 +223,8 @@ const refreshFeed = async (feed: ClaimedFeed) => {
            next_fetch_at = now() + $2 * interval '1 ms' WHERE id = $1`,
         [feed.id, jitter(HOUR)]
       );
+      // For subscriptions made while the feed was failing.
+      await pool.query("SELECT start_channels($1)", [feed.id]);
       return;
     }
     retryAfter = response.headers["retry-after"];

@@ -14,9 +14,11 @@ export const ReadState = ({ channelId, itemId, read }: Props) => {
 
   useEffect(() => {
     // Only on opening: not again while "Mark as unread" is under way.
-    if (opened.current) return;
+    if (opened.current || leaving.current) return;
     opened.current = true;
-    if (!read) startTransition(() => markRead(channelId, itemId));
+    if (read) return;
+    // If it fails the article stays unread, and stays on screen.
+    startTransition(() => markRead(channelId, itemId).catch(() => {}));
   }, [channelId, itemId, read]);
 
   // "Mark as unread" closes the article, so focus moves to its place in the list.
