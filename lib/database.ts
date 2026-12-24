@@ -12,6 +12,7 @@ type Channel = {
   name: string | null;
   fetched: boolean; // whether it ever loaded
   error: string | null;
+  folder_id: number | null;
   unread: number | null; // null if none, or if the user turned counts off
   broken: boolean; // failing for a while, see below
   succeeded_at: Date | null;
@@ -29,7 +30,7 @@ export const getChannels = cache(async () => {
     // The time matters too: pressing refresh during a short outage quickly
     // adds up failures.
     `SELECT channels.id, channels.url, name, succeeded_at IS NOT NULL AS fetched, error, unread,
-       succeeded_at,
+       folder_id, succeeded_at,
        error_count >= 3 AND coalesce(succeeded_at < now() - interval '3 hours', true) AS broken
      FROM channels JOIN feeds ON feeds.id = feed_id
        LEFT JOIN (
@@ -127,21 +128,89 @@ export const removeChannel = async (id: number) => {
   ]);
 };
 
-export const getShowCounts = async () => {
-  const res = await pool.query<{ show_counts: boolean }>(
-    "SELECT show_counts FROM user_settings WHERE user_id = $1",
+export type Folder = { id: number; name: string; collapsed: boolean };
+
+export const getFolders = cache(async () => {
+  const res = await pool.query<Folder>(
+    `SELECT id, name, collapsed FROM folders WHERE user_id = $1
+     ORDER BY lower(name), id`,
     [await getUserId()]
   );
-  return res.rows[0]?.show_counts ?? true;
-};
+  return res.rows;
+});
 
-export const setShowCounts = async (show: boolean) => {
+// Takes the feed out of its folder if folderId is null.
+export const moveChannel = async (id: number, folderId: number | null) => {
   await pool.query(
-    `INSERT INTO user_settings (user_id, show_counts) VALUES ($1, $2)
-     ON CONFLICT (user_id) DO UPDATE SET show_counts = excluded.show_counts`,
-    [await getUserId(), show]
+    `UPDATE channels SET folder_id =
+       (SELECT id FROM folders WHERE id = $3 AND user_id = $1)
+     WHERE id = $2 AND user_id = $1`,
+    [await getUserId(), id, folderId]
   );
 };
+
+// A folder that already has this name is used as it is.
+export const moveToNewFolder = async (id: number, name: string) => {
+  await pool.query(
+    `WITH folder AS (
+       INSERT INTO folders (user_id, name)
+       SELECT user_id, $3 FROM channels WHERE id = $2 AND user_id = $1
+       ON CONFLICT (user_id, name) DO UPDATE SET name = excluded.name
+       RETURNING id
+     )
+     UPDATE channels SET folder_id = folder.id FROM folder
+     WHERE channels.id = $2 AND user_id = $1`,
+    [await getUserId(), id, name]
+  );
+};
+
+// Returns false if another folder has this name.
+export const renameFolder = async (id: number, name: string) => {
+  try {
+    await pool.query(
+      "UPDATE folders SET name = $3 WHERE id = $2 AND user_id = $1",
+      [await getUserId(), id, name]
+    );
+    return true;
+  } catch (error) {
+    if ((error as { code?: string }).code === "23505") return false;
+    throw error;
+  }
+};
+
+export const removeFolder = async (id: number) => {
+  await pool.query("DELETE FROM folders WHERE id = $2 AND user_id = $1", [
+    await getUserId(),
+    id,
+  ]);
+};
+
+export const setFolderCollapsed = async (id: number, collapsed: boolean) => {
+  await pool.query(
+    "UPDATE folders SET collapsed = $3 WHERE id = $2 AND user_id = $1",
+    [await getUserId(), id, collapsed]
+  );
+};
+
+export const getSettings = cache(async () => {
+  const res = await pool.query<{ showCounts: boolean; unreadOnly: boolean }>(
+    `SELECT show_counts AS "showCounts", unread_only AS "unreadOnly"
+     FROM user_settings WHERE user_id = $1`,
+    [await getUserId()]
+  );
+  return res.rows[0] ?? { showCounts: true, unreadOnly: false };
+});
+
+const setSetting =
+  (column: "show_counts" | "unread_only") => async (value: boolean) => {
+    await pool.query(
+      `INSERT INTO user_settings (user_id, ${column}) VALUES ($1, $2)
+       ON CONFLICT (user_id) DO UPDATE SET ${column} = excluded.${column}`,
+      [await getUserId(), value]
+    );
+  };
+export const setShowCounts = setSetting("show_counts");
+export const setUnreadOnly = setSetting("unread_only");
 
 // More than anyone follows; keeps one file from occupying the database.
 const MAX_IMPORT = 1_000;
@@ -159,7 +228,7 @@ export const importChannels = async (subscriptions: Subscription[]) => {
   const result = { added: 0, skipped: 0, overLimit: 0, invalid: [] as string[] };
   let full = false;
 
-  for (const { title, url: address } of subscriptions) {
+  for (const { title, url: address, folder } of subscriptions) {
     const url = parseAddress(address);
     if (!url) {
       result.invalid.push(title || address || "Untitled");
@@ -177,9 +246,21 @@ export const importChannels = async (subscriptions: Subscription[]) => {
 
     try {
       const res = await pool.query(
-        `INSERT INTO channels (url, name, user_id) VALUES ($1, $2, $3)
+        `WITH folder AS (
+           INSERT INTO folders (user_id, name) SELECT $3, $4 WHERE $4 <> ''
+           ON CONFLICT (user_id, name) DO UPDATE SET name = excluded.name
+           RETURNING id
+         )
+         INSERT INTO channels (url, name, user_id, folder_id)
+         VALUES ($1, $2, $3, (SELECT id FROM folder))
          ON CONFLICT (user_id, md5(url)) DO NOTHING`,
-        [url.href, title.slice(0, 200) || url.host, userId]
+        // There is one level of folders here, so the outermost one counts.
+        [
+          url.href,
+          title.slice(0, 200) || url.host,
+          userId,
+          folder[0]?.slice(0, 200).trim() ?? "",
+        ]
       );
       known.add(url.href);
       if (res.rowCount) result.added++;
@@ -209,7 +290,8 @@ export const deleteUser = async (id: string) => {
        cooldown AS (DELETE FROM otp_cooldown USING gone WHERE otp_cooldown.email = gone.email),
        codes AS (DELETE FROM verification USING gone WHERE identifier = 'sign-in-otp-' || gone.email)
      DELETE FROM rate_limits USING gone
-     WHERE key IN ('code:' || gone.email, 'add:' || gone.id, 'import:' || gone.id)`,
+     WHERE key IN ('code:' || gone.email, 'add:' || gone.id, 'import:' || gone.id,
+       'move:' || gone.id, 'more:' || gone.id)`,
     [id]
   );
 };

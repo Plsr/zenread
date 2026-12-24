@@ -267,6 +267,12 @@ const moveFeed = async (
     [id, newId]
   );
   await client.query(
+    `UPDATE channels AS kept SET folder_id = old.folder_id FROM channels AS old
+     WHERE kept.feed_id = $2 AND old.feed_id = $1 AND kept.user_id = old.user_id
+       AND kept.folder_id IS NULL`,
+    [id, newId]
+  );
+  await client.query(
     `DELETE FROM channels AS old USING channels AS kept
      WHERE old.feed_id = $1 AND kept.feed_id = $2 AND kept.user_id = old.user_id`,
     [id, newId]

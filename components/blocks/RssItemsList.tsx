@@ -1,101 +1,94 @@
 import { formatDistanceToNow } from "date-fns";
-import { getChannels } from "@/lib/database";
-import { getItems } from "@/lib/items";
-import { feedName, ItemDate, itemTitle } from "./feed";
-import { ItemLink } from "./ItemLink";
-import { MarkAllRead } from "./MarkAllRead";
+import { getChannels, getFolders, getSettings } from "@/lib/database";
+import { getItems, getNewest } from "@/lib/items";
+import { parseList } from "@/lib/list";
+import { feedName } from "./feed";
+import { itemRows } from "./itemRows";
+import { ItemsList } from "./ItemsList";
 import { RetryFeed } from "./RetryFeed";
-
-type Props = {
-  channelId: number;
-};
 
 export const Message = ({ children }: { children: React.ReactNode }) => (
   <p className="p-4 text-sm text-muted-foreground">{children}</p>
 );
 
-export const RssItemsList = async ({ channelId }: Props) => {
-  const channels = await getChannels();
-  const channel = channels.find((channel) => channel.id === channelId);
+// The name of the list, or undefined if the user has no such list.
+export const listTitle = async (listKey: string) => {
+  if (listKey === "saved") return "Saved";
+  const list = parseList(listKey);
+  if (!list) return;
+  if (list.channelId !== null) {
+    const channel = (await getChannels()).find(({ id }) => id === list.channelId);
+    return channel && feedName(channel);
+  }
+  if (list.folderId !== null) {
+    return (await getFolders()).find(({ id }) => id === list.folderId)?.name;
+  }
+  return "All";
+};
 
-  if (!channel) {
+export const RssItemsList = async ({ listKey }: { listKey: string }) => {
+  const list = parseList(listKey);
+  const title = await listTitle(listKey);
+
+  if (!list || title === undefined) {
     return <Message>Feed not found.</Message>;
   }
 
-  const items = await getItems(channelId);
+  const [all, { unreadOnly }] = await Promise.all([getChannels(), getSettings()]);
+  const channels = all.filter(
+    ({ id, folder_id }) =>
+      (list.channelId === null || id === list.channelId) &&
+      (list.folderId === null || folder_id === list.folderId)
+  );
+  // Before the articles: what arrives in between must not count as seen.
+  const { newest, hasUnread } = await getNewest(list);
+  const { items, more } = await getItems(list, unreadOnly);
+
+  // In a combined list, the sidebar marks the broken feeds.
+  const broken = list.channelId === null ? undefined : channels.find((c) => c.broken);
+
+  const empty = () => {
+    if (newest.length > 0) return "No unread articles.";
+    if (channels.length === 0) {
+      return "No feeds in this folder. Choose “Move to folder” in the options of a feed.";
+    }
+    if (list.channelId === null) return "No articles yet.";
+    if (broken) return ""; // the notice says it
+    const [{ error, fetched }] = channels;
+    return error
+      ? `Could not load this feed: ${error}.`
+      : fetched
+        ? "This feed has no articles yet."
+        : "This feed is being loaded. Try refreshing in a moment.";
+  };
 
   return (
-    <>
-      <div className="flex items-center gap-2 border-b py-1 pr-1 pl-4">
-        <h2
-          // RetryFeed moves focus here once the feed works again.
-          id="feed-title"
-          tabIndex={-1}
-          title={feedName(channel)}
-          className="min-w-0 flex-1 truncate py-2 text-sm font-semibold"
-        >
-          <bdi>{feedName(channel)}</bdi>
-        </h2>
-        {items.length > 0 && (
-          <MarkAllRead
-            channelId={channelId}
-            lastId={items.reduce((last, { id }) => Math.max(last, id), 0)}
-            hasUnread={items.some((item) => !item.read)}
-          />
-        )}
-      </div>
-      {channel.broken && (
-        <div className="border-b bg-muted px-4 py-3 text-sm wrap-anywhere">
-          <p className="font-medium">This feed is not updating</p>
-          <p className="mb-2 text-muted-foreground">
-            {channel.error}.{" "}
-            {channel.succeeded_at
-              ? `It last worked ${formatDistanceToNow(channel.succeeded_at, { addSuffix: true })}.`
-              : "It has never worked."}
-          </p>
-          <RetryFeed channelId={channelId} />
-        </div>
-      )}
-      {items.length === 0 && !channel.broken && (
-        <Message>
-          {channel.error
-            ? `Could not load this feed: ${channel.error}.`
-            : channel.fetched
-              ? "This feed has no articles yet."
-              : "This feed is being loaded. Try refreshing in a moment."}
-        </Message>
-      )}
-      <ul className="min-h-0 flex-1 divide-y overflow-y-auto overscroll-contain">
-        {items.map((item) => (
-          <li key={item.id}>
-            <ItemLink list={channelId} itemId={item.id}>
-              {!item.read && (
-                <>
-                  <span
-                    aria-hidden
-                    className="absolute top-[1.125rem] left-1.5 size-1.5 rounded-full bg-foreground"
-                  />
-                  <span className="sr-only">Unread</span>
-                </>
-              )}
-              <h3
-                dir="auto"
-                className={`mb-1 text-sm leading-snug ${
-                  item.read ? "text-foreground/70" : "font-semibold"
-                }`}
-              >
-                {itemTitle(item)}
-              </h3>
-              <ItemDate item={item} />
-              {item.excerpt && (
-                <p dir="auto" className="mt-1.5 line-clamp-2 text-sm text-muted-foreground">
-                  {item.excerpt}
-                </p>
-              )}
-            </ItemLink>
-          </li>
-        ))}
-      </ul>
-    </>
+    <ItemsList
+      list={listKey}
+      title={title}
+      page={{
+        rows: itemRows(items, list, all),
+        more,
+        scope: [unreadOnly, ...channels.map(({ id }) => id)].join(),
+      }}
+      newest={newest}
+      hasUnread={hasUnread}
+      unreadOnly={unreadOnly}
+      empty={empty()}
+      notice={
+        broken && (
+          <div className="border-b bg-muted px-4 py-3 text-sm wrap-anywhere">
+            <p className="font-medium">This feed is not updating</p>
+            <p className="mb-2 text-muted-foreground">
+              {broken.error}.{" "}
+              {broken.succeeded_at
+                ? `It last worked ${formatDistanceToNow(broken.succeeded_at, { addSuffix: true })}.`
+                : "It has never worked."}
+            </p>
+            <RetryFeed channelId={broken.id} />
+          </div>
+        )
+      }
+    />
   );
 };

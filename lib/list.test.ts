@@ -1,0 +1,38 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { mergeRows, parseList } from "./list.ts";
+
+test("reads the address of a list", () => {
+  assert.deepEqual(parseList("all"), { channelId: null, folderId: null });
+  assert.deepEqual(parseList("folder-7"), { channelId: null, folderId: 7 });
+  assert.deepEqual(parseList("42"), { channelId: 42, folderId: null });
+  for (const key of ["", "0", "-1", "1.5", "4x", "folder-", "9999999999", "All"]) {
+    assert.equal(parseList(key), undefined);
+  }
+});
+
+const rows = (...ids: number[]) =>
+  ids.map((id) => ({ id, sort: id, read: false }));
+const ids = (page: { rows: { id: number }[] }) => page.rows.map(({ id }) => id);
+
+test("keeps read articles in place only with 'Unread only'", () => {
+  const shown = { rows: rows(5, 4, 3), more: false };
+  const page = { rows: rows(6, 5, 3), more: false };
+
+  const kept = mergeRows(shown, page, true);
+  assert.deepEqual(ids(kept), [6, 5, 4, 3]);
+  assert.deepEqual(kept.rows.map(({ read }) => read), [false, false, true, false]);
+  assert.deepEqual(ids(mergeRows(shown, page, false)), [6, 5, 3]);
+});
+
+test("keeps further pages", () => {
+  const shown = { rows: rows(6, 5, 4, 3), more: false };
+  const merged = mergeRows(shown, { rows: rows(7, 6), more: true }, false);
+  assert.deepEqual(ids(merged), [7, 6, 5, 4, 3]);
+  assert.equal(merged.more, false);
+});
+
+test("starts over rather than leaving a gap", () => {
+  const page = { rows: rows(9, 8), more: true };
+  assert.equal(mergeRows({ rows: rows(5, 4), more: false }, page, true), page);
+});

@@ -95,6 +95,19 @@ test("an export reads back as the same list", () => {
   assert.deepEqual(parseOpml(Buffer.from(toOpml([]))), []);
 });
 
+test("an export keeps the folders", () => {
+  const feed = (name: string, folder?: string) => ({
+    name,
+    url: `https://${name}.example/`,
+    folder,
+  });
+  const channels = [feed("a", "News & <b>"), feed("b", "News & <b>"), feed("c", "Tech"), feed("d")];
+  assert.deepEqual(
+    parseOpml(Buffer.from(toOpml(channels))).map(({ title, folder }) => [title, ...folder]),
+    [["a", "News & <b>"], ["b", "News & <b>"], ["c", "Tech"], ["d"]]
+  );
+});
+
 test("an export leaves out characters that XML forbids", () => {
   const file = toOpml([{ name: "a\0b\x1bc\ud800d", url: "https://a.example/" }]);
   assert.match(file, /text="abcd"/);

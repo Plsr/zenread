@@ -19,8 +19,14 @@ const PrivacyPage = async () => {
         <h2>What is stored</h2>
         <ul>
           <li>Your email address, to sign you in.</li>
-          <li>The feeds you follow, the names you give them, and when you added them.</li>
-          <li>Which articles you have read or saved, and whether unread counts are shown.</li>
+          <li>
+            The feeds you follow, when you added them, the names you give them,
+            and the folders you put them in.
+          </li>
+          <li>
+            Which articles you have read or saved, and your settings, such as
+            whether unread counts are shown.
+          </li>
           <li>When you created your account, and when you signed in for as long as that sign-in is valid.</li>
           <li>
             Your network address, for up to a day after you ask for or enter a
@@ -61,7 +67,7 @@ const PrivacyPage = async () => {
           <Link href="/account" className={link}>
             account page
           </Link>
-          . That removes your email address, feeds, read and saved articles,
+          . That removes your email address, feeds, folders, read and saved articles,
           settings and sign-ins from the database at once. Backups may hold a copy until they are replaced.
         </p>
       </section>

@@ -33,15 +33,16 @@ To sign in during development, request a code at `/login` and read it with `curl
 | Path | Contents |
 | --- | --- |
 | `app/(public)/`, `app/privacy/` | `/`, `/login`, `/verify-otp`, `/privacy` |
-| `app/(authenticated)/channel/` | Reader: `/channel`, `/channel/[channelId]`, `/channel/[channelId]/[itemId]`, `/channel/saved`, `/channel/saved/[itemId]` |
+| `app/(authenticated)/channel/` | Reader: `/channel/[listId]`, `/channel/[listId]/[itemId]`; `/channel` leads to `/channel/all`. The sidebar is in `channel/layout.tsx`, the list in `[listId]/layout.tsx` |
 | `app/(authenticated)/account/` | `/account`: unread counts setting, sign out, delete account |
 | `app/health/route.ts` | `/health` for an uptime monitor: database and refresh loop |
 | `app/(authenticated)/opml/`, `app/opml/export/` | `/opml`: import form and export link; `/opml/export`: the OPML file |
-| `actions.ts` | Server Actions: `addChannel`, `importOpml`, `refreshFeeds`, `retryFeed`, `renameChannel`, `removeChannel`, `markRead`, `markUnread`, `markAllRead`, `saveArticle`, `setShowCounts`, `signOut`, `sendOtp`, `verifyOtp`, `deleteAccount`, `navigate` |
+| `actions.ts` | Server Actions: `addChannel`, `importOpml`, `refreshFeeds`, `retryFeed`, `renameChannel`, `removeChannel`, `markRead`, `markUnread`, `markAllRead`, `saveArticle`, `loadMore`, `moveChannel`, `renameFolder`, `removeFolder`, `setFolderCollapsed`, `setUnreadOnly`, `setShowCounts`, `signOut`, `sendOtp`, `verifyOtp`, `deleteAccount`, `navigate` |
 | `lib/auth.ts` | better-auth setup, `getUser`, `getUserId`, the OTP email |
 | `lib/db.ts` | Postgres pool |
 | `db/schema.sql`, `instrumentation.ts` | Database schema, applied on server start; then the refresh loop starts |
-| `lib/database.ts` | Reads and writes of the `channels` table |
+| `lib/database.ts` | Subscriptions, folders and settings of the user |
+| `lib/list.ts` | `parseList`: the `listId` in addresses; `mergeRows` |
 | `lib/items.ts` | Stored articles and their read state |
 | `lib/refresh.ts` | Fetches due feeds in the background and stores their articles |
 | `lib/fetchUrl.ts` | `fetchUrl`: guarded requests to URLs from users and feeds |
@@ -49,21 +50,23 @@ To sign in during development, request a code at `/login` and read it with `curl
 | `lib/opml.ts` | `parseOpml`, `toOpml` |
 | `lib/feed.ts` | `loadFeed`, `parseFeed`: RSS, Atom and RDF to one `Feed` type |
 | `lib/sanitize.ts` | `sanitizeArticle`, `htmlToText` |
-| `components/blocks/` | App components; `ReaderShell.tsx` is the reader layout, `feed.tsx` formats feed and article fields |
+| `components/blocks/` | App components; `ChannelsList.tsx` is the sidebar, `RssItemsList.tsx` and `ItemsList.tsx` the list of articles, `feed.tsx` formats feed and article fields |
 | `components/ui/` | shadcn components |
 
 ## How it works
 
-- **Auth:** `sendOtp` emails a code (at most one a minute per address) and stores the address in the `zenread.otp.email` cookie; `verifyOtp` exchanges the code for a session, creating the user if new. Sessions are rows in Postgres. There is no auth API route: everything goes through Server Actions, which skip better-auth's rate limiter, so `sendOtp` and `verifyOtp` set their own limits. `/channel` and the `[channelId]` layout redirect signed-out users to `/login`.
+- **Auth:** `sendOtp` emails a code (at most one a minute per address) and stores the address in the `zenread.otp.email` cookie; `verifyOtp` exchanges the code for a session, creating the user if new. Sessions are rows in Postgres. There is no auth API route: everything goes through Server Actions, which skip better-auth's rate limiter, so `sendOtp` and `verifyOtp` set their own limits. The `channel` layouts redirect signed-out users to `/login`.
 - **Data:** `feeds` and `items` are stored once and shared by all users. `channels` is a user's subscription to a feed, unique per user and URL; a trigger sets its `feed_id` and creates the feed. `item_states` holds read and saved times per user; an article is unread without a `read_at`. Plus `otp_cooldown`, `rate_limits` and better-auth's tables; `purgeExpired` in the refresh loop deletes what has expired.
 - **Refreshing:** a loop in the app process looks for due feeds (`next_fetch_at`) every minute and writes `heartbeat`. Feeds are due hourly, failing ones less often (up to a day). `claimFeed` reserves a feed, so several processes can run at once. Pages only read the database. A feed counts as broken (`getChannels`) after three failures in a row and three hours without success.
 - **Moved feeds:** when permanent redirects have led to the same address for a day without a failure, `moveFeed` follows them. Articles never go over to a feed on another site or one we already store, since a feed could plant articles that way; read and saved states do, and `start_channels` then decides about articles the old feed did not have.
 - **Read state:** changed only by Server Actions, never while rendering: links are prefetched, and feed images can point at our URLs. `start_channels` (SQL) marks all but the newest 5 articles as read for a new subscription. It runs from a trigger on `channels` and from `storeFeed`, because articles may arrive before or after the subscription; `channels.started` says it is done. With `user_settings.show_counts` off, no unread number may appear anywhere.
+- **Lists:** a `listId` is `all`, `folder-<id>`, the id of a subscription, or `saved`, which has its own query and view (`SavedItemsList`). `IN_LIST` in `lib/items.ts` is the one condition that says which articles the other lists have. Lists are sorted by `sort_at`, never by `published_at`, and load 100 articles at a time. The browser keeps what it already shows: `mergeRows` adds each new answer of the server, so articles read under "Unread only" stay until the reader leaves the list.
+- **Folders:** one level, one per feed (`channels.folder_id`). Deleting a folder keeps its feeds; an empty folder stays until it is deleted.
 - **Saved articles:** `item_states.saved_at`. They outlive the subscription and the feed's own list, so single articles are looked up with `ACCESSIBLE` in `lib/items.ts` (followed or saved), not through `channels`. Clean-up must lock the feed row before it checks for saved articles, because `setSaved` locks it too.
 - **Articles:** identified within a feed by its own id, then link, then title and date, plus the text if those are not enough (`itemGuids`). An id that differs only in a trailing `#<number>` is the same article if link and date match (the BBC does this); any other new id is a new article. Articles are updated in place, so `items.id` in URLs is permanent. Articles are deleted 90 days after they left the feed (`left_at`), or earlier if more than 1,000 are stored; the last 100, saved ones and any still in the feed stay. Feeds nobody follows are dropped unless someone saved an article.
 - **Outgoing requests:** `fetchUrl` is the only way to request a URL that a user or feed supplied; never pass one to `fetch`. It connects only to the public address it checked, checks again on every redirect, and limits time (8 s in total), size (10 MB decompressed) and redirects. `ALLOW_PRIVATE_FEEDS=true` turns the address check off, for test feeds on localhost. Development only.
 - **Adding a feed:** `addChannel` accepts a site or feed address, with or without `https://`. A page that advertises one feed subscribes to it. For several it returns them as `feeds`, and the form submits the chosen URL to `addChannel` again.
-- **OPML:** `importChannels` adds feeds row by row, so a bad entry stops nothing, and the background refresh loads their articles. `parseOpml` also returns each feed's folder, which is not stored yet.
+- **OPML:** `importChannels` adds feeds row by row, so a bad entry stops nothing, and the background refresh loads their articles. New feeds go into the outermost folder the file names; feeds the user already has are not moved.
 - **Feed HTML:** `Item.summary`, `Item.content` and the `items.content` column are unsafe HTML as the feed sent it. Pass them through `sanitizeArticle` or `htmlToText` when rendering.
 - **Caching:** nothing is cached between requests. Actions that change what pages show call `revalidatePath("/", "layout")` to clear the browser's copy.
 - **Limits:** `claim` in `lib/limits.ts` uses up an attempt in the `rate_limits` table. Visitors are told apart by the last `X-Forwarded-For` entry. Replies must not reveal whether an address has an account. The limit of 200 feeds per account is a trigger on `channels` (SQLSTATE `ZR001`); `importChannels` relies on that code.

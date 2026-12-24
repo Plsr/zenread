@@ -5,7 +5,7 @@ import { setShowCounts, signOut } from "@/actions";
 import { DeleteAccountForm } from "@/components/blocks/DeleteAccountForm";
 import { Button } from "@/components/ui/button";
 import { getUser } from "@/lib/auth";
-import { getShowCounts } from "@/lib/database";
+import { getSettings } from "@/lib/database";
 
 export const metadata: Metadata = { title: "Account" };
 
@@ -16,7 +16,7 @@ const AccountPage = async () => {
     redirect("/login");
   }
 
-  const showCounts = await getShowCounts();
+  const { showCounts } = await getSettings();
 
   return (
     <main className="mx-auto flex w-full max-w-sm flex-col gap-8 p-6 lg:pt-16">
