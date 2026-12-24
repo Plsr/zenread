@@ -9,7 +9,7 @@ type Props = {
 // would flip a whole Hebrew or Arabic article.
 const direction = (html: string) => {
   const text = decode(
-    html.replace(/<(pre|code)\b[\s\S]*?<\/\1>|<[^>]*>/gi, "")
+    html.replace(/<(pre|code|script|style|template)\b[\s\S]*?<\/\1>|<[^>]*>/gi, "")
   );
   const letters = text.match(/\p{L}/gu)?.length ?? 0;
   const rtl =
