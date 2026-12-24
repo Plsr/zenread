@@ -76,6 +76,13 @@ export const sendOtp = async (email: string) => {
     return { status: "error", message: "Invalid email address" };
   }
 
+  // Unset means anyone may sign up. Checking here is enough: this is the only
+  // place a sign-in code is created.
+  const allowed = process.env.ALLOWED_EMAILS;
+  if (allowed && !allowed.toLowerCase().split(",").map((a) => a.trim()).includes(address)) {
+    return { status: "error", message: "This email address is not allowed to sign in" };
+  }
+
   try {
     // Not derived from better-auth's verification row: that one is deleted
     // after too many wrong codes. A single statement, so parallel sends lose.

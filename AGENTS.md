@@ -63,7 +63,7 @@ To sign in during development, request a code at `/login` and read it with `curl
 Security:
 
 - Feed HTML is rendered unsanitized (`components/blocks/ItemContent.tsx`), so a malicious feed can run script in the reader's session.
-- `addChannel` fetches any URL from the server (SSRF), including hosts on the deployment's internal network. Sign-up is open.
+- `addChannel` fetches any URL from the server (SSRF), including hosts on the deployment's internal network. Sign-up is limited only by `ALLOWED_EMAILS`; without it, it is open.
 
 Bugs and gaps:
 

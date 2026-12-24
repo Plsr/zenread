@@ -25,12 +25,13 @@ The database schema (`db/schema.sql`) is applied when the app starts.
 
 1. Create a resource from this repository and pick the **Docker Compose** build pack, with Compose location `/docker-compose.yml`.
 2. Set the domain of the `app` service.
-3. Set the two variables Coolify cannot generate:
+3. Set the three variables Coolify cannot generate:
    - `SMTP_URL`, e.g. `smtps://user:password@smtp.example.com:465` (URL-encode special characters)
    - `EMAIL_FROM`, e.g. `zenread <login@example.com>`
+   - `ALLOWED_EMAILS`, the addresses that may sign in, comma-separated
 4. Deploy. Coolify generates the database password, auth secret and public URL. The database lives in the `db-data` volume; set up backups for it.
 
-Anyone who can reach the site and receive email can sign up, and adding a feed makes the server fetch any URL, including ones on its internal network. Unless you trust everyone who can reach it, put the site behind a VPN or access proxy.
+Only the addresses in `ALLOWED_EMAILS` can sign in. If you remove that limit, anyone who can reach the site and receive email can sign up, and adding a feed makes the server fetch any URL, including ones on its internal network. Unless you trust everyone who can sign in, block the app from reaching internal networks first.
 
 ## Moving channels from Supabase
 
