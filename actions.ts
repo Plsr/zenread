@@ -17,7 +17,7 @@ import { loadFeed } from "./lib/feed";
 import { LoadError } from "./lib/fetchUrl";
 import { markAllRead as markAllReadDb, setRead, setSaved } from "./lib/items";
 import { auth, getUser, getUserId, sendOtpEmail } from "./lib/auth";
-import { claim, DAY, getVisitor, HOUR, isAvailable } from "./lib/limits";
+import { claim, DAY, getVisitor, HOUR, isAvailable, release } from "./lib/limits";
 import { pool } from "./lib/db";
 import { parseOpml } from "./lib/opml";
 import { refreshDue } from "./lib/refresh";
@@ -349,7 +349,10 @@ export const sendOtp = async (email: string) => {
   };
 
   try {
-    if (!(await claim(`codes:${await getVisitor()}`, 10, DAY))) {
+    // Before the cooldown, or a blocked visitor could keep renewing that for
+    // someone else's address.
+    const visitorKey = `codes:${await getVisitor()}`;
+    if (!(await claim(visitorKey, 10, DAY))) {
       return {
         status: "error",
         message: "Too many codes requested from your network. Try again tomorrow",
@@ -366,6 +369,7 @@ export const sendOtp = async (email: string) => {
     );
 
     if (!claimed.rowCount) {
+      await release(visitorKey); // no code was sent
       return tooSoon;
     }
 
@@ -380,14 +384,22 @@ export const sendOtp = async (email: string) => {
     // locks nobody out. The answer must not tell the two kinds apart, not even
     // by its timing: once the allowance is gone, existing users are mailed after
     // the response and new ones not at all. /verify-otp mentions the limit.
-    const dailySignUps = Number(process.env.SIGN_UP_CODES_PER_DAY || 100);
+    const setting = process.env.SIGN_UP_CODES_PER_DAY ?? "";
+    const dailySignUps = /^\d{1,9}$/.test(setting) ? Number(setting) : 100;
     const user = await pool.query('SELECT 1 FROM "user" WHERE email = $1', [address]);
     const signUpsOpen = user.rowCount
       ? await isAvailable("sign-ups", dailySignUps)
       : await claim("sign-ups", dailySignUps, DAY);
 
     if (signUpsOpen) {
-      await send();
+      try {
+        await send();
+      } catch (error) {
+        // An outage of the mail server must not use up everyone's allowance.
+        // The visitor's own stays used, which limits sending to bad addresses.
+        if (!user.rowCount) await release("sign-ups");
+        throw error;
+      }
     } else if (user.rowCount) {
       after(() => send().catch((error) => console.error("Failed to send OTP", error)));
     }
