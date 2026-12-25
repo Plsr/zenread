@@ -93,21 +93,18 @@ test("refuses what is not the whole article", async () => {
 test("gives up on a hostile page without blocking the server", async () => {
   let longest = 0;
   let last = performance.now();
-  const timer = setInterval(() => {
+  setInterval(() => {
     longest = Math.max(longest, performance.now() - last);
     last = performance.now();
-  }, 10);
+  }, 10).unref();
 
   const hostile = assert.rejects(
     loadFullText(`${base}/hostile`, TEASER),
     /too complex/
   );
-  await new Promise((done) => setTimeout(done, 500));
-  await assert.rejects(loadFullText(`${base}/article`, TEASER), /Try again/);
+  // These wait for it, and for each other.
+  await Promise.all([1, 2, 3].map(() => loadFullText(`${base}/article`, TEASER)));
   await hostile;
-  clearInterval(timer);
 
   assert.ok(longest < 500, `blocked for ${longest} ms`);
-  // Free again, and ordinary pages wait for each other.
-  await Promise.all([1, 2, 3].map(() => loadFullText(`${base}/article`, TEASER)));
 });
