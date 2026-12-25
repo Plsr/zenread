@@ -26,6 +26,14 @@ export const claim = async (key: string, max: number, seconds: number) => {
   return !!res.rowCount;
 };
 
+// Gives back one claimed attempt.
+export const release = async (key: string) => {
+  await pool.query(
+    "UPDATE rate_limits SET count = count - 1 WHERE key = $1 AND count > 0",
+    [key]
+  );
+};
+
 // Whether claim would succeed, without using anything up.
 export const isAvailable = async (key: string, max: number) => {
   if (max < 1) return false;
