@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useTransition } from "react";
+import { unstable_rethrow } from "next/navigation";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { markRead, markUnread } from "@/actions";
 import { Button } from "../ui/button";
 import { READ_EVENT } from "./ItemsList";
@@ -17,6 +18,7 @@ export const report = (id: number, read: boolean) =>
 // Marks the article read when it is opened, and offers to undo that.
 export const ReadState = ({ list, itemId, read }: Props) => {
   const [pending, startTransition] = useTransition();
+  const [failed, setFailed] = useState(false);
   const opened = useRef(false);
   const leaving = useRef(false);
 
@@ -45,20 +47,37 @@ export const ReadState = ({ list, itemId, read }: Props) => {
   if (list === undefined) return null;
 
   return (
-    <Button
-      id="mark-unread"
-      variant="outline"
-      size="sm"
-      className="aria-disabled:opacity-50"
-      aria-disabled={pending}
-      onClick={() => {
-        if (pending) return;
-        leaving.current = true;
-        report(itemId, false);
-        startTransition(() => markUnread(list, itemId));
-      }}
-    >
-      Mark as unread
-    </Button>
+    <div className="space-y-2">
+      <Button
+        id="mark-unread"
+        variant="outline"
+        size="sm"
+        className="aria-disabled:opacity-50"
+        aria-disabled={pending}
+        onClick={() => {
+          if (pending) return;
+          leaving.current = true;
+          report(itemId, false);
+          setFailed(false);
+          startTransition(async () => {
+            try {
+              await markUnread(list, itemId);
+            } catch (error) {
+              unstable_rethrow(error); // the redirect
+              leaving.current = false;
+              report(itemId, true);
+              setFailed(true);
+            }
+          });
+        }}
+      >
+        Mark as unread
+      </Button>
+      {failed && (
+        <p role="alert" className="text-sm text-destructive">
+          That did not work. Try again
+        </p>
+      )}
+    </div>
   );
 };

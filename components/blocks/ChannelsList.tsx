@@ -27,7 +27,13 @@ export const ChannelsList = async () => {
             list={String(channel.id)}
             name={feedName(channel)}
             unread={channel.unread}
-            warning={channel.broken ? "not updating" : undefined}
+            warning={
+              channel.broken
+                ? "not updating"
+                : channel.left_out
+                  ? "new articles are missing"
+                  : undefined
+            }
           />
           <FeedMenu
             id={channel.id}
@@ -42,16 +48,14 @@ export const ChannelsList = async () => {
 
   return (
     <aside className="flex shrink-0 items-center gap-2 border-b p-3 lg:min-h-0 lg:flex-col lg:items-stretch lg:border-r lg:border-b-0">
-      <div className="flex flex-1 items-center gap-1 lg:flex-none lg:justify-between">
+      <div className="flex flex-1 flex-wrap items-center gap-1 lg:flex-none lg:justify-between">
         <span className="px-1 font-semibold lg:px-3">zenread</span>
-        <div className="flex">
-          <Button variant="ghost" size="icon" className="size-9" asChild>
-            <Link href="/search" aria-label="Search" title="Search">
-              <MagnifyingGlassIcon className="size-4" />
-            </Link>
-          </Button>
-          <RefreshButton />
-        </div>
+        <Button variant="ghost" size="icon" className="size-9 lg:ml-auto" asChild>
+          <Link href="/search" aria-label="Search" title="Search">
+            <MagnifyingGlassIcon className="size-4" />
+          </Link>
+        </Button>
+        <RefreshButton />
       </div>
       <Button
         id="feeds-button"
@@ -97,8 +101,8 @@ export const ChannelsList = async () => {
                 unread={totalUnread(feeds)}
                 // It may be collapsed.
                 warning={
-                  feeds.some(({ broken }) => broken)
-                    ? "has a feed that is not updating"
+                  feeds.some(({ broken, left_out }) => broken || left_out)
+                    ? "has a feed with a problem"
                     : undefined
                 }
               >

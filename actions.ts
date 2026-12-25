@@ -226,7 +226,6 @@ export const showFullText = async (itemId: number) => {
   }
 };
 
-// Waits for new articles, but not for the slowest servers.
 export const refreshFeeds = async () => {
   if (!(await getUserId())) return;
 

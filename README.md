@@ -52,10 +52,18 @@ Do these on the live server first, then remove the `ALLOWED_EMAILS` line from `d
    ```
 
    For a plain SQL backup, use `psql -U zenread -d restore_test` instead of `pg_restore`.
-5. **Alert.** Point an uptime monitor outside the server at `https://<your domain>/health`. It answers 503 if the database is down or feeds have not been refreshed for 5 minutes, otherwise 200. Stop the `db` service briefly to see the alert arrive.
-6. **Email allowance.** At most 100 codes a day go to addresses without an account, and 20 to each account. Set `SIGN_UP_CODES_PER_DAY` to match your email plan; 0 stops new sign-ups, and anything but a whole number counts as 100.
+5. **Alert.** Point an uptime monitor outside the server at `https://<your domain>/health`. It answers 503 if the database is down or too large (next step), or feeds have not been refreshed for 5 minutes, otherwise 200. Stop the `db` service briefly to see the alert arrive.
+6. **Disk space.** Above 5 GB of database, no new articles are stored, for anyone, until it is smaller. Reading still works, `/health` answers 503 and the log says why. Set `MAX_DATABASE_MB` to at most a third of the free disk: backups and cleaning up need space too.
 
-Limits: 10 sign-in codes a day and 20 code attempts an hour per visitor, 200 feeds, 60 new feeds an hour and 10 imports a day per account.
+   To recover, raise the limit, or find the largest feeds, remove them, and shrink the table. Shrinking blocks the site for minutes and needs free space for a copy of the table:
+
+   ```sql
+   select feed_id, url, count(*), pg_size_pretty(sum(octet_length(concat(content, full_html)))) from items join feeds on feeds.id = feed_id group by 1, 2 order by sum(octet_length(concat(content, full_html))) desc nulls last limit 20;
+   vacuum full items;
+   ```
+7. **Email allowance.** At most 100 codes a day go to addresses without an account, and 20 to each account. Set `SIGN_UP_CODES_PER_DAY` to match your email plan; 0 stops new sign-ups, and anything but a whole number counts as 100.
+
+Limits: 10 sign-in codes a day and 20 code attempts an hour per visitor, 200 feeds, 60 new feeds an hour and 10 imports a day per account, 10 MB of articles per feed (saved ones do not count) and 5 MB of extracted articles per feed.
 
 ## Moving channels from Supabase
 
