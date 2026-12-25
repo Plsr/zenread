@@ -188,11 +188,16 @@ export const getItemsContents = (userId: string, ids: string[]) =>
 export const getStreamContents = async (userId: string, options: StreamOptions) => {
   const limit = Math.min(options.limit ?? 20, MAX_CONTENTS);
   const { ids, continuation } = await listItemIds(userId, { ...options, limit });
+  const items = await getContents(userId, ids);
+  // Those that did not fit (MAX_BYTES) come with the next page.
+  const last = items.at(-1);
+  const next =
+    last && items.length < ids.length ? parseItemId(last.id) : continuation;
   return {
     id: options.stream,
     updated: Math.floor(Date.now() / 1000),
-    items: await getContents(userId, ids),
-    ...(continuation && { continuation }),
+    items,
+    ...(next && { continuation: String(next) }),
   };
 };
 
