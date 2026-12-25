@@ -11,18 +11,19 @@ export const AddChannelForm = ({
 }: {
   onSuccess: (channelId: number) => void;
 }) => {
-  const [state, formAction, isPending] = useActionState(addChannel, {
-    status: "",
-    message: "",
-    feedUrl: "",
-  });
+  // "Back" returns to the address field until the next result arrives.
+  const [leftState, setLeftState] = useState<object>();
+  const [state, formAction, isPending] = useActionState(
+    (state: Parameters<typeof addChannel>[0], formData: FormData) =>
+      // Without the choice that was left, or an error would bring it back.
+      addChannel(state === leftState ? { ...state, feeds: undefined } : state, formData),
+    { status: "", message: "", feedUrl: "" }
+  );
   // An effect, so a request from a dismissed dialog can't close a reopened one.
   useEffect(() => {
     if (state.channelId !== undefined) onSuccess(state.channelId);
   }, [state, onSuccess]);
-  const failed = state.status === "error";
-  // "Back" returns to the address field until the next result arrives.
-  const [leftState, setLeftState] = useState<typeof state>();
+  const failed = state.status === "error" && state !== leftState;
   const feeds = state === leftState ? undefined : state.feeds;
 
   return (
@@ -81,7 +82,7 @@ export const AddChannelForm = ({
             required
             autoFocus
             placeholder="example.com"
-            defaultValue={state.feedUrl}
+            defaultValue={state.site ?? state.feedUrl}
             aria-invalid={failed}
             aria-describedby={failed ? "feedUrl-error" : undefined}
           />
