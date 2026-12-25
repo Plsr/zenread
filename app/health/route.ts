@@ -4,9 +4,15 @@ import { pool } from "@/lib/db";
 export const GET = async () => {
   try {
     // Written every minute by the refresh loop.
-    const res = await pool.query(
-      "SELECT 1 FROM heartbeat WHERE beat_at > now() - interval '5 minutes'"
-    );
+    const res = await Promise.race([
+      pool.query(
+        "SELECT 1 FROM heartbeat WHERE beat_at > now() - interval '5 minutes'"
+      ),
+      // A database that hangs gives no error.
+      new Promise<never>((_, reject) =>
+        setTimeout(reject, 5000, new Error("No answer from the database"))
+      ),
+    ]);
     if (res.rowCount) return new Response("ok");
     console.error("Health check failed: feeds are no longer refreshed");
   } catch (error) {
