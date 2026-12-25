@@ -19,6 +19,7 @@ type Channel = {
   unread: number | null; // null if none, or if the user turned counts off
   broken: boolean; // failing for a while, see below
   succeeded_at: Date | null;
+  left_out: string | null; // why new articles are missing, null if none are
 };
 
 // There is no Row Level Security: every query here must be scoped to user_id.
@@ -33,7 +34,7 @@ export const getChannels = cache(async () => {
     // The time matters too: pressing refresh during a short outage quickly
     // adds up failures.
     `SELECT channels.id, channels.url, name, succeeded_at IS NOT NULL AS fetched, error, unread,
-       folder_id, hide_after_days, in_all, succeeded_at,
+       folder_id, hide_after_days, in_all, succeeded_at, left_out,
        error_count >= 3 AND coalesce(succeeded_at < now() - interval '3 hours', true) AS broken
      FROM channels JOIN feeds ON feeds.id = feed_id
        LEFT JOIN (
