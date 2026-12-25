@@ -33,6 +33,10 @@ const VerifyOtpPage = async () => {
         </p>
       </div>
       <OtpForm email={email} />
+      <p className="text-sm text-muted-foreground">
+        No email after a few minutes? Check your spam folder. We also limit new
+        accounts per day, so you may have to try again tomorrow.
+      </p>
       <Link
         href="/login"
         className="self-center text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"

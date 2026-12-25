@@ -14,6 +14,13 @@ services:
       - EMAIL_FROM=${EMAIL_FROM:?}
       # Comma-separated. Remove this line to open sign-up to everyone.
       - ALLOWED_EMAILS=${ALLOWED_EMAILS:?}
+      # Sign-in codes a day for addresses without an account, 100 if unset
+      - SIGN_UP_CODES_PER_DAY=${SIGN_UP_CODES_PER_DAY:-}
+      # Size of the database above which no new articles are stored, 5000 if unset
+      - MAX_DATABASE_MB=${MAX_DATABASE_MB:-}
+      # Shown on the public pages
+      - OPERATOR_NAME=${OPERATOR_NAME:-}
+      - CONTACT_EMAIL=${CONTACT_EMAIL:-}
     depends_on:
       db:
         condition: service_healthy
