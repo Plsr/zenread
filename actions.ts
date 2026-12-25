@@ -344,6 +344,7 @@ export const sendOtp = async (email: string) => {
       await sendOtpEmail(address, otp);
     } catch (error) {
       await pool.query("DELETE FROM otp_cooldown WHERE email = $1", [address]);
+      await release(`code:${address}`);
       throw error;
     }
   };
