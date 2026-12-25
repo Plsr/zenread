@@ -34,11 +34,11 @@ To sign in during development, request a code at `/login` and read it with `curl
 | --- | --- |
 | `app/(public)/`, `app/privacy/` | `/`, `/login`, `/verify-otp`, `/privacy` |
 | `app/(authenticated)/channel/` | Reader: `/channel/[listId]`, `/channel/[listId]/[itemId]`; `/channel` leads to `/channel/all`. The sidebar is in `channel/layout.tsx`, the list in `[listId]/layout.tsx` |
-| `app/(authenticated)/account/` | `/account`: unread counts setting, sign out, delete account |
+| `app/(authenticated)/account/` | `/account`: settings, app passwords, sign out, delete account |
 | `app/(authenticated)/mute/` | `/mute`: muted words |
 | `app/health/route.ts` | `/health` for an uptime monitor: database and refresh loop |
 | `app/(authenticated)/opml/`, `app/opml/export/` | `/opml`: import form and export link; `/opml/export`: the OPML file |
-| `actions.ts` | Server Actions: `addChannel`, `importOpml`, `refreshFeeds`, `retryFeed`, `showFullText`, `renameChannel`, `removeChannel`, `markRead`, `markUnread`, `markAllRead`, `saveArticle`, `loadMore`, `moveChannel`, `setDisplay`, `renameFolder`, `removeFolder`, `setFolderCollapsed`, `setUnreadOnly`, `setShortcuts`, `setShowCounts`, `mute`, `unmute`, `signOut`, `sendOtp`, `verifyOtp`, `deleteAccount`, `navigate` |
+| `actions.ts` | Server Actions: `addChannel`, `importOpml`, `refreshFeeds`, `retryFeed`, `showFullText`, `renameChannel`, `removeChannel`, `markRead`, `markUnread`, `markAllRead`, `saveArticle`, `loadMore`, `moveChannel`, `setDisplay`, `renameFolder`, `removeFolder`, `setFolderCollapsed`, `setUnreadOnly`, `setShortcuts`, `setShowCounts`, `mute`, `unmute`, `createAppPassword`, `deleteAppPassword`, `signOut`, `sendOtp`, `verifyOtp`, `deleteAccount`, `navigate` |
 | `lib/auth.ts` | better-auth setup, `getUser`, `getUserId`, the OTP email |
 | `lib/db.ts` | Postgres pool |
 | `db/schema.sql`, `instrumentation.ts` | Database schema, applied on server start; then the refresh loop starts |
@@ -48,6 +48,8 @@ To sign in during development, request a code at `/login` and read it with `curl
 | `lib/search.ts`, `lib/searchQuery.ts`, `lib/searchText.ts` | The search on `/search`, and the plain text it looks through |
 | `lib/mutes.ts` | Muted words of the user |
 | `lib/refresh.ts` | Fetches due feeds in the background and stores their articles |
+| `app/api/greader/`, `lib/reader.ts`, `lib/readerIds.ts` | Google Reader API for phone apps |
+| `lib/appPasswords.ts` | App passwords for that API |
 | `lib/fetchUrl.ts` | `fetchUrl`: guarded requests to URLs from users and feeds |
 | `lib/discover.ts` | `parseAddress`, `loadFeedOrLinks`: from a typed address to a feed, or the feeds a page advertises |
 | `lib/opml.ts` | `parseOpml`, `toOpml` |
@@ -59,7 +61,7 @@ To sign in during development, request a code at `/login` and read it with `curl
 
 ## How it works
 
-- **Auth:** `sendOtp` emails a code (at most one a minute per address) and stores the address in the `zenread.otp.email` cookie; `verifyOtp` exchanges the code for a session, creating the user if new. Sessions are rows in Postgres. There is no auth API route: everything goes through Server Actions, which skip better-auth's rate limiter, so `sendOtp` and `verifyOtp` set their own limits. The `channel` layouts redirect signed-out users to `/login`.
+- **Auth:** `sendOtp` emails a code (at most one a minute per address) and stores the address in the `zenread.otp.email` cookie; `verifyOtp` exchanges the code for a session, creating the user if new. Sessions are rows in Postgres. There is no auth API route: everything on the web goes through Server Actions, which skip better-auth's rate limiter, so `sendOtp` and `verifyOtp` set their own limits. The `channel` layouts redirect signed-out users to `/login`.
 - **Data:** `feeds` and `items` are stored once and shared by all users. `channels` is a user's subscription to a feed, unique per user and URL; a trigger sets its `feed_id` and creates the feed. `item_states` holds read and saved times per user; an article is unread without a `read_at`. Plus `otp_cooldown`, `rate_limits` and better-auth's tables; `purgeExpired` in the refresh loop deletes what has expired.
 - **Refreshing:** a loop in the app process looks for due feeds (`next_fetch_at`) every minute and writes `heartbeat`. Feeds are due hourly, failing ones less often (up to a day). `claimFeed` reserves a feed, so several processes can run at once. Pages only read the database. A feed counts as broken (`getChannels`) after three failures in a row and three hours without success.
 - **Moved feeds:** when permanent redirects have led to the same address for a day without a failure, `moveFeed` follows them. Articles stay only if the address is the same apart from `https` or `www.`. They never go over to any other address, even on the same host, since a feed could plant articles that way; read and saved states do, and `start_channels` then decides about articles the old feed did not have.
@@ -73,6 +75,7 @@ To sign in during development, request a code at `/login` and read it with `curl
 - **Articles:** identified within a feed by its own id, then link, then title and date, plus the text if those are not enough (`itemGuids`). An id that differs only in a trailing `#<number>` is the same article if link and date match (the BBC does this); any other new id is a new article. Articles are updated in place, so `items.id` in URLs is permanent. Articles are deleted 90 days after they left the feed (`left_at`), or earlier if more than 1,000 are stored; the last 100, saved ones and any still in the feed stay. Feeds nobody follows are dropped unless someone saved an article.
 - **Full text:** "Load full article" extracts the text from the article's own page and stores it on the item (`full_html`), for every reader of that feed. It is always labelled as extracted. One extraction runs at a time; it can bring the process to about 470 MB.
 - **Search:** at most two run at once and one per user, each for at most 3 seconds (`limited` in `lib/search.ts`), so searches cannot hold up other pages. They cover followed feeds and saved articles, also hidden ones. `items.search_vector` is generated from the title and `search_text`, the first 100,000 characters of the feed's text plus any extracted text. Set `search_text` to null whenever `content` or `full_html` changes; `indexItems` in the refresh loop fills it in within a minute. Words match from their beginning, without stemming. `words` (SQL) separates what Postgres would index as one word. Queries in scripts without spaces, and names such as C++, use the index only to preselect and are then compared literally.
+- **Phone apps:** `/api/greader` has only the calls that Newsboat and Capy Reader make. It accepts app passwords and never the web session, and an app password opens nothing else. The token an app gets is derived from the password, only its hash is stored, and deleting the row ends both. Apps treat articles missing from the unread ids as read, so the reading list includes feeds outside All; `HIDDEN` applies as on the web. A feed's id is `channels.id`.
 - **Outgoing requests:** `fetchUrl` is the only way to request a URL that a user or feed supplied; never pass one to `fetch`. It connects only to the public address it checked, checks again on every redirect, and limits time (8 s in total), size (10 MB decompressed) and redirects. `ALLOW_PRIVATE_FEEDS=true` turns the address check off, for test feeds on localhost. Development only.
 - **Adding a feed:** `addChannel` accepts a site or feed address, with or without `https://`. A page that advertises one feed subscribes to it. For several it returns them as `feeds`, and the form submits the chosen URL to `addChannel` again.
 - **OPML:** `importChannels` adds feeds row by row, so a bad entry stops nothing, and the background refresh loads their articles. New feeds go into the outermost folder the file names; feeds the user already has are not moved.
