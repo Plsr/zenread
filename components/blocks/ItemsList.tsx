@@ -100,7 +100,7 @@ export const ItemsList = (props: Props) => {
   const markAll = () =>
     run(async () => {
       setShown((shown) => ({ ...shown, restart: true }));
-      await markAllRead(newest, showHidden);
+      return markAllRead(newest, showHidden);
     });
 
   const showMore = () =>

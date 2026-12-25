@@ -4,6 +4,7 @@ import { LoadError } from "./fetchUrl";
 import { loadFullText } from "./fullText";
 import { claim, HOUR } from "./limits";
 import type { List } from "./list";
+import { getMuted } from "./mutes";
 import { transaction } from "./refresh";
 
 export type ListItem = {
@@ -49,11 +50,11 @@ const IN_LIST = `channels.user_id = $1
 const OLD = `(hide_after_days IS NOT NULL AND item_states.item_id IS NULL
   AND sort_at < now() - hide_after_days * interval '1 day')`;
 
-// Articles with a muted word, read or not, unless saved. $1 is the user's id.
-const MUTED = `(saved_at IS NULL AND
-  (items.id, channels.id) IN (SELECT item_id, channel_id FROM muted_items($1)))`;
+// Articles with a muted word, read or not, unless saved. Pass the parameter that
+// holds the result of getMuted.
+const muted = (ids: string) => `(saved_at IS NULL AND items.id = ANY (${ids}::int[]))`;
 
-export const HIDDEN = `(${OLD} OR ${MUTED})`;
+export const hidden = (ids: string) => `(${OLD} OR ${muted(ids)})`;
 
 const PAGE = 100;
 
@@ -72,11 +73,11 @@ export const getItems = async (
        LEFT JOIN item_states ON item_id = items.id AND item_states.user_id = channels.user_id
      WHERE ${IN_LIST}
        AND (NOT $4 OR read_at IS NULL)
-       AND ($7 OR NOT ${HIDDEN})
+       AND ($7 OR NOT ${hidden("$8")})
        AND ($5::bigint IS NULL OR
          (sort_at, items.id) < ('epoch'::timestamptz + $5 * interval '1 microsecond', $6::int))
      ORDER BY sort_at DESC, items.id DESC LIMIT ${PAGE + 1}`,
-    [await getUserId(), channelId, folderId, unreadOnly, after?.sort, after?.id, showHidden]
+    [await getUserId(), channelId, folderId, unreadOnly, after?.sort, after?.id, showHidden, await getMuted()]
   );
   return { items: res.rows.slice(0, PAGE), more: res.rows.length > PAGE };
 };
@@ -101,13 +102,13 @@ export const getNewest = async (
        count(*) FILTER (WHERE muted AND (unread OR NOT $5))::int AS muted
      FROM (
        SELECT channels.id, items.id AS item_id, read_at IS NULL AS unread,
-         ${OLD} AS old, ${MUTED} AS muted
+         ${OLD} AS old, ${muted("$6")} AS muted
        FROM items JOIN channels USING (feed_id)
          LEFT JOIN item_states ON item_id = items.id AND item_states.user_id = channels.user_id
        WHERE ${IN_LIST}
        OFFSET 0 -- so that each condition is evaluated once
      ) AS list GROUP BY id`,
-    [await getUserId(), channelId, folderId, showHidden, unreadOnly]
+    [await getUserId(), channelId, folderId, showHidden, unreadOnly, await getMuted()]
   );
   const sum = (key: "old" | "muted") =>
     res.rows.reduce((total, row) => total + row[key], 0);
@@ -218,11 +219,17 @@ export const markAllRead = async (
        JOIN channels ON channels.id = channel_id AND channels.user_id = $1
        JOIN items ON items.feed_id = channels.feed_id AND items.id <= newest
        LEFT JOIN item_states ON item_id = items.id AND item_states.user_id = channels.user_id
-     WHERE $4 OR NOT ${HIDDEN}
+     WHERE $4 OR NOT ${hidden("$5")}
      ORDER BY items.id
      ON CONFLICT (user_id, item_id) DO UPDATE SET read_at = excluded.read_at
      WHERE state.read_at IS NULL`,
-    [await getUserId(), newest.map(([id]) => id), newest.map(([, id]) => id), showHidden]
+    [
+      await getUserId(),
+      newest.map(([id]) => id),
+      newest.map(([, id]) => id),
+      showHidden,
+      showHidden ? [] : await getMuted(),
+    ]
   );
 };
 

@@ -1,7 +1,8 @@
 import { formatDistanceToNow } from "date-fns";
 import { getChannels, getFolders, getSettings } from "@/lib/database";
 import { getItems, getNewest } from "@/lib/items";
-import { getMutes } from "@/lib/mutes";
+import { LoadError } from "@/lib/fetchUrl";
+import { getMuted, getMutes } from "@/lib/mutes";
 import { parseList } from "@/lib/list";
 import { feedName } from "./feed";
 import { itemRows } from "./itemRows";
@@ -33,6 +34,13 @@ export const RssItemsList = async ({ listKey }: { listKey: string }) => {
 
   if (!list || title === undefined) {
     return <Message>Feed not found.</Message>;
+  }
+
+  try {
+    await getMuted();
+  } catch (error) {
+    if (!(error instanceof LoadError)) throw error;
+    return <Message>{error.message}.</Message>;
   }
 
   const [all, { unreadOnly }, mutes] = await Promise.all([

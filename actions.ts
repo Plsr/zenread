@@ -346,7 +346,12 @@ export const markAllRead = async (
 ) => {
   if (!(await getUserId())) return;
 
-  await markAllReadDb(newest, showHidden);
+  try {
+    await markAllReadDb(newest, showHidden);
+  } catch (error) {
+    if (error instanceof LoadError) return `${error.message}.`;
+    throw error;
+  }
   revalidatePath("/", "layout");
 };
 
@@ -363,8 +368,13 @@ export const loadMore = async (
   }
 
   const { unreadOnly } = await getSettings();
-  const { items, more } = await getItems(list, unreadOnly, after);
-  return { rows: itemRows(items, list, await getChannels()), more };
+  try {
+    const { items, more } = await getItems(list, unreadOnly, after);
+    return { rows: itemRows(items, list, await getChannels()), more };
+  } catch (error) {
+    if (error instanceof LoadError) return { error: `${error.message}.` };
+    throw error;
+  }
 };
 
 export const setUnreadOnly = async (value: boolean) => {
