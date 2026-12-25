@@ -40,6 +40,8 @@ export const ChannelsList = async () => {
             name={feedName(channel)}
             folderId={folderId}
             folders={folders}
+            inAll={channel.in_all}
+            hideAfterDays={channel.hide_after_days}
           />
         </li>
       ));
@@ -71,7 +73,11 @@ export const ChannelsList = async () => {
         <ul className="relative flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain">
           {channels.length > 0 && (
             <li className="flex">
-              <SidebarLink list="all" name="All" unread={totalUnread(channels)} />
+              <SidebarLink
+                list="all"
+                name="All"
+                unread={totalUnread(channels.filter((channel) => channel.in_all))}
+              />
             </li>
           )}
           <li className="flex">

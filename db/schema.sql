@@ -211,3 +211,8 @@ create table if not exists folders (
 alter table channels add column if not exists folder_id integer references folders (id) on delete set null;
 create index if not exists channels_folder_id_idx on channels (folder_id);
 alter table user_settings add column if not exists unread_only boolean not null default false;
+
+-- Hides unread articles older than this; null never does. See HIDDEN in lib/items.ts.
+alter table channels add column if not exists hide_after_days integer;
+-- Whether the feed's articles are part of the "All" list.
+alter table channels add column if not exists in_all boolean not null default true;

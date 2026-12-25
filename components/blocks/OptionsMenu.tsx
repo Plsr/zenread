@@ -1,7 +1,14 @@
 "use client";
 
 import { EllipsisHorizontalIcon } from "@heroicons/react/16/solid";
-import { useActionState, useEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  useActionState,
+  useEffect,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import { closeFeeds, focusFirst } from "@/lib/focus";
 import { Button } from "../ui/button";
 import {
@@ -38,6 +45,30 @@ export const FormError = ({ id, children }: { id?: string; children: string }) =
       {children}
     </p>
   );
+
+// For forms whose action returns an error message. Not a form action: React
+// would reset the fields after an error.
+export const useSubmit = (
+  action: (formData: FormData) => Promise<string>,
+  onSuccess: () => void
+) => {
+  const [error, setError] = useState("");
+  const [isPending, startTransition] = useTransition();
+
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (isPending) return;
+    const formData = new FormData(event.currentTarget);
+    startTransition(async () => {
+      const message = await action(formData).catch(
+        () => "That did not work. Try again"
+      );
+      setError(message);
+      if (!message) onSuccess();
+    });
+  };
+  return { error, isPending, onSubmit };
+};
 
 type RenameState = { status: string; message: string; name: string };
 

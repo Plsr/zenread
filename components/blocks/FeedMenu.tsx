@@ -1,9 +1,15 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { useState, useTransition } from "react";
-import { moveChannel, removeChannel, renameChannel } from "@/actions";
+import { useState } from "react";
+import {
+  moveChannel,
+  removeChannel,
+  renameChannel,
+  setDisplay,
+} from "@/actions";
 import type { Folder } from "@/lib/database";
+import { withoutOld } from "@/lib/list";
 import { DialogFooter } from "../ui/dialog";
 import { Input } from "../ui/input";
 import {
@@ -12,6 +18,7 @@ import {
   OptionsMenu,
   RenameForm,
   SubmitButton,
+  useSubmit,
 } from "./OptionsMenu";
 
 type Props = {
@@ -19,6 +26,8 @@ type Props = {
   name: string;
   folderId: number | null;
   folders: Folder[];
+  inAll: boolean;
+  hideAfterDays: number | null;
 };
 
 const MoveForm = ({
@@ -26,30 +35,17 @@ const MoveForm = ({
   folderId,
   folders,
   onSuccess,
-}: Omit<Props, "name"> & { onSuccess: () => void }) => {
+}: Pick<Props, "id" | "folderId" | "folders"> & { onSuccess: () => void }) => {
   const [folder, setFolder] = useState(
     folders.length === 0 ? "new" : String(folderId ?? "")
   );
-  const [error, setError] = useState("");
-  const [isPending, startTransition] = useTransition();
+  const { error, isPending, onSubmit } = useSubmit(
+    moveChannel.bind(null, id),
+    onSuccess
+  );
 
   return (
-    <form
-      // Not a form action: React would reset the choice after an error.
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (isPending) return;
-        const formData = new FormData(event.currentTarget);
-        startTransition(async () => {
-          const message = await moveChannel(id, formData).catch(
-            () => "Could not move the feed"
-          );
-          setError(message);
-          if (!message) onSuccess();
-        });
-      }}
-      className="grid gap-4"
-    >
+    <form onSubmit={onSubmit} className="grid gap-4">
       <div className="grid gap-2">
         <label htmlFor="folder" className="text-sm font-medium">
           Folder
@@ -95,8 +91,67 @@ const MoveForm = ({
   );
 };
 
-export const FeedMenu = ({ id, name, folderId, folders }: Props) => {
-  const isOpen = useParams().listId === String(id);
+const DisplayForm = ({
+  id,
+  inAll,
+  hideAfterDays,
+  onSuccess,
+}: Pick<Props, "id" | "inAll" | "hideAfterDays"> & { onSuccess: () => void }) => {
+  const { error, isPending, onSubmit } = useSubmit(
+    setDisplay.bind(null, id),
+    onSuccess
+  );
+
+  return (
+    <form onSubmit={onSubmit} className="grid gap-4">
+      <label className="flex items-center gap-2 text-sm font-medium">
+        <input
+          type="checkbox"
+          name="inAll"
+          defaultChecked={inAll}
+          className="size-4 accent-foreground"
+        />
+        Show its articles in All
+      </label>
+      <div className="grid gap-2">
+        <label htmlFor="days" className="text-sm font-medium">
+          Hide unread articles after this many days
+        </label>
+        <Input
+          id="days"
+          name="days"
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={9999}
+          placeholder="Never"
+          defaultValue={hideAfterDays ?? ""}
+          aria-describedby="days-hint"
+        />
+        <p id="days-hint" className="text-sm text-muted-foreground">
+          Leave it empty to never hide any. Hidden articles are not deleted, and
+          the feed says how many there are.
+        </p>
+      </div>
+      <FormError>{error}</FormError>
+      <DialogFooter>
+        <SubmitButton isPending={isPending}>
+          {isPending ? "Saving…" : "Save"}
+        </SubmitButton>
+      </DialogFooter>
+    </form>
+  );
+};
+
+export const FeedMenu = ({
+  id,
+  name,
+  folderId,
+  folders,
+  inAll,
+  hideAfterDays,
+}: Props) => {
+  const isOpen = withoutOld(String(useParams().listId)) === String(id);
 
   return (
     <OptionsMenu
@@ -128,6 +183,23 @@ export const FeedMenu = ({ id, name, folderId, folders }: Props) => {
               id={id}
               folderId={folderId}
               folders={folders}
+              onSuccess={close}
+            />
+          ),
+        },
+        {
+          label: "Show and hide",
+          title: (
+            <>
+              Show and hide “<bdi>{name}</bdi>”
+            </>
+          ),
+          description: "For feeds that post more than you want to read.",
+          form: (close) => (
+            <DisplayForm
+              id={id}
+              inAll={inAll}
+              hideAfterDays={hideAfterDays}
               onSuccess={close}
             />
           ),
