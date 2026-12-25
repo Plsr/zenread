@@ -194,7 +194,6 @@ export const importOpml = async (
   }
 };
 
-// Waits for new articles, but not for the slowest servers.
 export const refreshFeeds = async () => {
   if (!(await getUserId())) return;
 
