@@ -297,19 +297,27 @@ export const importChannels = async (subscriptions: Subscription[]) => {
   return result;
 };
 
-// All or nothing. Everything that references the user is
+// One statement, so all or nothing. Everything that references the user is
 // deleted with it; the other tables only know the email address or the id.
-export const deleteUser = (id: string) =>
-  transaction(async (client) => {
-    // Subscriptions before the user, as setSaved does, or the two can deadlock.
-    await client.query("SELECT 1 FROM channels WHERE user_id = $1 FOR UPDATE", [id]);
-    await client.query(
-      `WITH gone AS (DELETE FROM "user" WHERE id = $1 RETURNING id, email),
-         cooldown AS (DELETE FROM otp_cooldown USING gone WHERE otp_cooldown.email = gone.email),
-         codes AS (DELETE FROM verification USING gone WHERE identifier = 'sign-in-otp-' || gone.email)
-       DELETE FROM rate_limits USING gone
-       WHERE key IN ('code:' || gone.email, 'add:' || gone.id, 'import:' || gone.id,
-            'move:' || gone.id, 'more:' || gone.id)`,
-      [id]
-    );
-  });
+export const deleteUser = async (id: string) => {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await pool.query(
+        `WITH gone AS (DELETE FROM "user" WHERE id = $1 RETURNING id, email),
+           cooldown AS (DELETE FROM otp_cooldown USING gone WHERE otp_cooldown.email = gone.email),
+           codes AS (DELETE FROM verification USING gone WHERE identifier = 'sign-in-otp-' || gone.email)
+         DELETE FROM rate_limits USING gone
+         WHERE key IN ('code:' || gone.email, 'add:' || gone.id, 'import:' || gone.id,
+           'move:' || gone.id, 'more:' || gone.id)`,
+        [id]
+      );
+      return;
+    } catch (error) {
+      // Saving an article or moving a feed at the same time can deadlock with
+      // this: they lock subscriptions or articles before the user.
+      if ((error as { code?: string }).code !== "40P01" || attempt === 3) throw error;
+      // Lets the other one finish, or this would lock the user first again.
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+  }
+};
