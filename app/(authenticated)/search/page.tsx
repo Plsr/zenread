@@ -5,7 +5,6 @@ import { feedName, ItemDate, itemTitle } from "@/components/blocks/feed";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { getUserId } from "@/lib/auth";
-import { getChannels } from "@/lib/database";
 import { LoadError } from "@/lib/fetchUrl";
 import { MAX_RESULTS, searchItems } from "@/lib/search";
 
@@ -37,7 +36,6 @@ const SearchPage = async ({
 
   const { q } = await searchParams;
   const query = (Array.isArray(q) ? q[0] : (q ?? "")).trim();
-  const channels = await getChannels();
   let items: Awaited<ReturnType<typeof searchItems>> = [];
   let error = "";
   try {
@@ -84,26 +82,23 @@ const SearchPage = async ({
         </p>
       )}
       <ul className="divide-y">
-        {items.map((item) => {
-          const channel = channels.find(({ id }) => id === item.channel_id);
-          return (
-            <li key={item.id}>
-              <Link
-                href={`/channel/${item.channel_id}/${item.id}`}
-                className="-mx-3 block rounded-md px-3 py-4 wrap-anywhere hover:bg-accent/60"
-              >
-                <h2 dir="auto" className="mb-1 text-sm font-medium leading-snug">
-                  {itemTitle(item)}
-                </h2>
-                <div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-                  {channel && <bdi>{feedName(channel)}</bdi>}
-                  <ItemDate item={item} />
-                </div>
-                {item.excerpt && <Excerpt text={item.excerpt} />}
-              </Link>
-            </li>
-          );
-        })}
+        {items.map((item) => (
+          <li key={item.id}>
+            <Link
+              href={`/channel/${item.channel_id ?? "saved"}/${item.id}`}
+              className="-mx-3 block rounded-md px-3 py-4 wrap-anywhere hover:bg-accent/60"
+            >
+              <h2 dir="auto" className="mb-1 text-sm font-medium leading-snug">
+                {itemTitle(item)}
+              </h2>
+              <div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+                <bdi>{feedName(item)}</bdi>
+                <ItemDate item={item} />
+              </div>
+              {item.excerpt && <Excerpt text={item.excerpt} />}
+            </Link>
+          </li>
+        ))}
       </ul>
     </main>
   );

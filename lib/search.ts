@@ -1,14 +1,16 @@
 import { setTimeout } from "node:timers/promises";
 import { getUserId } from "./auth";
 import { LoadError } from "./fetchUrl";
-import type { ListItem } from "./items";
+import { ACCESSIBLE, type ListItem } from "./items";
 import { transaction } from "./refresh";
 import { makeExcerpt, matchPattern, parseQuery } from "./searchQuery";
 
 export const MAX_RESULTS = 50;
 
-type Result = Omit<ListItem, "excerpt"> & {
-  channel_id: number;
+type Result = Pick<ListItem, "id" | "title" | "published_at"> & {
+  channel_id: number | null; // null: saved from a feed no longer followed
+  name: string | null;
+  url: string;
   part: string;
   start: number;
 };
@@ -64,8 +66,8 @@ export const searchItems = async (text: string) => {
            SELECT word, literal,
              to_tsquery('simple', '''' || replace(replace(words(word), '\\', '\\\\'), '''', '''''') || ''':*') AS query
            FROM (
-             SELECT unnest($1::text[]) AS word, true AS literal
-             UNION ALL SELECT unnest($2::text[]), false
+             SELECT unnest($2::text[]) AS word, true AS literal
+             UNION ALL SELECT unnest($3::text[]), false
            ) AS input
          ),
          query AS (
@@ -74,20 +76,19 @@ export const searchItems = async (text: string) => {
            FROM terms WHERE numnode(query) > 0
          ),
          found AS (
-           SELECT items.id, channels.id AS channel_id, title, published_at, sort_at,
-             search_text, excerpt
-           FROM items JOIN channels USING (feed_id), query
-           WHERE user_id = $3 AND search_vector @@ query
+           SELECT items.id, channels.id AS channel_id, items.title, published_at, sort_at,
+             search_text, excerpt, coalesce(channels.name, feeds.title) AS name, feeds.url
+           FROM ${ACCESSIBLE} AND search_vector @@ (SELECT query FROM query)
              AND NOT EXISTS (
-               SELECT 1 FROM unnest($1::text[]) AS word
+               SELECT 1 FROM unnest($2::text[]) AS word
                WHERE CASE WHEN lower(word) = upper(word) -- lower() is slow on long texts
-                 THEN strpos(title || ' ' || coalesce(search_text, excerpt), word)
-                 ELSE strpos(lower(title || ' ' || coalesce(search_text, excerpt)), lower(word))
+                 THEN strpos(items.title || ' ' || coalesce(search_text, excerpt), word)
+                 ELSE strpos(lower(items.title || ' ' || coalesce(search_text, excerpt)), lower(word))
                END = 0
              )
            ORDER BY sort_at DESC, items.id DESC LIMIT $4
          )
-         SELECT id, channel_id, title, published_at, start, substr(text, start, 400) AS part
+         SELECT id, channel_id, title, published_at, name, url, start, substr(text, start, 400) AS part
          FROM found, LATERAL (
            SELECT coalesce(nullif(search_text, ''), excerpt) AS text
          ) AS source, LATERAL (
@@ -95,9 +96,9 @@ export const searchItems = async (text: string) => {
          ) AS match
          ORDER BY sort_at DESC, id DESC`,
         [
+          userId,
           query.literal,
           query.other,
-          userId,
           MAX_RESULTS,
           matchPattern(query),
         ]
