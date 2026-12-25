@@ -12,6 +12,9 @@ const MAX_LINKS = 50;
 // The parser slows down quadratically with depth. Links are never this deep.
 const MAX_DEPTH = 500;
 
+// Parsing blocks the server. Links are near the start, usually in <head>.
+const MAX_SEARCHED = 1_000_000;
+
 // A feed that is too complex to load must not pass for a page.
 const isFeed = (text: string) =>
   /^(rss|feed|rdf:RDF)$/.test(text.match(/<([a-z][\w:]*)/i)?.[1] ?? "");
@@ -32,7 +35,7 @@ export const parseAddress = (input: string) => {
 };
 
 // The feeds a page advertises: <link rel="alternate" type="application/rss+xml">.
-// Looks at the whole page, since some sites put these outside <head>.
+// Not only in <head>, since some sites put these outside it.
 export const findFeedLinks = (html: string, pageUrl: string): FeedLink[] => {
   let base: string | undefined;
   const links: { href: string; title: string }[] = [];
@@ -56,7 +59,7 @@ export const findFeedLinks = (html: string, pageUrl: string): FeedLink[] => {
       depth--;
     },
   });
-  parser.end(html);
+  parser.end(html.slice(0, MAX_SEARCHED));
 
   // Resolved last: <base> also applies to links that come before it.
   const baseUrl = base ? URL.parse(base, pageUrl) : null;
