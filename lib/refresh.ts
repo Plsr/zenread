@@ -223,10 +223,10 @@ const noteMove = (db: Pool | PoolClient, feedId: number, movedTo: string | null)
     [feedId, movedTo]
   );
 
-// The same for http and https, with and without "www." or a final slash. The
-// host alone does not tell the owner: some have a path for each user.
+// The same for http and https, with and without "www.". The host alone does not
+// tell the owner: some have a path for each user.
 const withoutVariants = (url: string) =>
-  new URL(url).href.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
+  new URL(url).href.replace(/^https?:\/\/(www\.)?/, "");
 
 // Follows a permanent redirect that has worked for a day: `feed` was loaded
 // from `url` and has just been stored.
