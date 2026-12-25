@@ -1,6 +1,6 @@
 # zenread
 
-A personal RSS reader: sign in with an emailed one-time code, subscribe to feed URLs, read articles in a three-column layout. It is an early prototype.
+A personal RSS reader: sign in with an emailed one-time code, subscribe to sites or feeds, read articles in a three-column layout. It is an early prototype.
 
 ## Commands
 
@@ -43,6 +43,7 @@ To sign in during development, request a code at `/login` and read it with `curl
 | `lib/items.ts` | Stored articles and their read state |
 | `lib/refresh.ts` | Fetches due feeds in the background and stores their articles |
 | `lib/fetchUrl.ts` | `fetchUrl`: guarded requests to URLs from users and feeds |
+| `lib/discover.ts` | `parseAddress`, `loadFeedOrLinks`: from a typed address to a feed, or the feeds a page advertises |
 | `lib/feed.ts` | `loadFeed`, `parseFeed`: RSS, Atom and RDF to one `Feed` type |
 | `lib/sanitize.ts` | `sanitizeArticle`, `htmlToText` |
 | `components/blocks/` | App components; `ReaderShell.tsx` is the reader layout, `feed.tsx` formats feed and article fields |
@@ -58,6 +59,7 @@ To sign in during development, request a code at `/login` and read it with `curl
 - **Saved articles:** `item_states.saved_at`. They outlive the subscription and the feed's own list, so single articles are looked up with `ACCESSIBLE` in `lib/items.ts` (followed or saved), not through `channels`. Clean-up must lock the feed row before it checks for saved articles, because `setSaved` locks it too.
 - **Articles:** identified within a feed by its own id, then link, then title and date, plus the text if those are not enough (`itemGuids`). An id that differs only in a trailing `#<number>` is the same article if link and date match (the BBC does this); any other new id is a new article. Articles are updated in place, so `items.id` in URLs is permanent. Articles are deleted 90 days after they left the feed (`left_at`), or earlier if more than 1,000 are stored; the last 100, saved ones and any still in the feed stay. Feeds nobody follows are dropped unless someone saved an article.
 - **Outgoing requests:** `fetchUrl` is the only way to request a URL that a user or feed supplied; never pass one to `fetch`. It connects only to the public address it checked, checks again on every redirect, and limits time (8 s in total), size (10 MB decompressed) and redirects. `ALLOW_PRIVATE_FEEDS=true` turns the address check off, for test feeds on localhost. Development only.
+- **Adding a feed:** `addChannel` accepts a site or feed address, with or without `https://`. A page that advertises one feed subscribes to it. For several it returns them as `feeds`, and the form submits the chosen URL to `addChannel` again.
 - **Feed HTML:** `Item.summary`, `Item.content` and the `items.content` column are unsafe HTML as the feed sent it. Pass them through `sanitizeArticle` or `htmlToText` when rendering.
 - **Caching:** nothing is cached between requests. Actions that change what pages show call `revalidatePath("/", "layout")` to clear the browser's copy.
 - **Database schema:** `db/schema.sql` runs on every server start, so every statement must be safe to re-run (`IF NOT EXISTS`). Changing an existing table needs an `ALTER TABLE ... IF NOT EXISTS` style statement. Upgrading better-auth may require schema changes. If it keeps failing, the server exits, and Docker starts it again.

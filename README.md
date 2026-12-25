@@ -1,6 +1,6 @@
 # zenread
 
-A small RSS reader built with Next.js and Postgres. Sign in with an emailed code, subscribe to feeds, and read them in three columns.
+A small RSS reader built with Next.js and Postgres. Sign in with an emailed code, subscribe to feeds by pasting a site's address, and read them in three columns.
 
 ## Local development
 
