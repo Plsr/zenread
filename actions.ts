@@ -30,6 +30,7 @@ type AddChannelState = {
   feedUrl: string;
   channelId?: number;
   feeds?: FeedLink[]; // to choose from
+  site?: string; // the address that listed them
 };
 
 export const addChannel = async (
@@ -38,13 +39,12 @@ export const addChannel = async (
 ): Promise<AddChannelState> => {
   const feedUrl = String(formData.get("feedUrl") ?? "").trim();
   // The URL and any choice go back with every error so the form can keep them.
+  const { feeds, site } = prevState;
   const fail = (message: string) => ({
     status: "error",
     message,
     feedUrl,
-    feeds: prevState.feeds?.some((feed) => feed.url === feedUrl)
-      ? prevState.feeds
-      : undefined,
+    ...(feeds?.some((feed) => feed.url === feedUrl) && { feeds, site }),
   });
   const added = (channelId: number) => ({
     status: "success",
@@ -83,7 +83,13 @@ export const addChannel = async (
           "No feed found at this address. If you know the feed’s own address, paste that instead."
         );
       } else if (result.links.length > 1) {
-        return { status: "choose", message: "", feedUrl, feeds: result.links };
+        return {
+          status: "choose",
+          message: "",
+          feedUrl,
+          feeds: result.links,
+          site: feedUrl,
+        };
       } else {
         url = result.links[0].url;
         channelId = subscribed(url);
