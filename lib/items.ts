@@ -1,7 +1,7 @@
 import { getUserId } from "./auth";
 import { pool } from "./db";
 import type { List } from "./list";
-import { transaction } from "./refresh";
+import { canSave, transaction } from "./refresh";
 
 export type ListItem = {
   id: number;
@@ -127,8 +127,9 @@ export const setSaved = async (
   itemId: number,
   saved: boolean,
   confirmed: boolean
-): Promise<"done" | "gone" | "unconfirmed"> => {
+): Promise<"done" | "gone" | "unconfirmed" | "full"> => {
   const userId = await getUserId();
+  if (!userId) return "gone";
 
   return transaction(async (client) => {
     if (!saved && !confirmed) {
@@ -146,6 +147,7 @@ export const setSaved = async (
       "SELECT 1 FROM feeds WHERE id = (SELECT feed_id FROM items WHERE id = $1) FOR SHARE",
       [itemId]
     );
+    if (saved && !(await canSave(client, userId, itemId))) return "full";
     // Saving twice keeps the place in the list.
     const res = await client.query(
       `INSERT INTO item_states AS state (user_id, item_id, saved_at)

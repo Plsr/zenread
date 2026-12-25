@@ -78,10 +78,34 @@ const jitter = (ms: number) => ms * (1 + Math.random() * 0.1);
 
 // The text stored per feed, without what someone saved: otherwise one reader
 // could fill up a feed for all others.
-const MAX_FEED_BYTES = 10 * 1024 * 1024;
+const MAX_FEED_BYTES = 5 * 1024 * 1024;
+// Of all articles a user saved, which no clean-up may delete.
+const MAX_SAVED_BYTES = 100 * 1024 * 1024;
 
+// The columns of items that hold text from feeds and pages
 const SIZE = `(octet_length(guid) + octet_length(title) + octet_length(link)
   + octet_length(excerpt) + coalesce(octet_length(content), 0))`;
+
+// SQL: whether the saved articles of a user, plus some bytes, are within the limit
+const roomToSave = (user: string, extra: string) => `(
+  SELECT coalesce(sum(${SIZE}), 0) + ${extra} <= ${MAX_SAVED_BYTES}
+  FROM item_states JOIN items ON items.id = item_id
+  WHERE user_id = ${user} AND saved_at IS NOT NULL)`;
+
+// Whether the user has room to save this article, or already has. Locks the user, so that parallel
+// requests cannot exceed the limit. Lock the feed first, as addChannel does.
+export const canSave = async (client: PoolClient, userId: string, itemId: number) => {
+  await client.query(`SELECT 1 FROM "user" WHERE id = $1 FOR NO KEY UPDATE`, [userId]);
+  const res = await client.query(
+    `SELECT 1 FROM (SELECT id, feed_id, ${SIZE} AS size FROM items) AS new
+     WHERE id = $2 AND feed_id IN (SELECT feed_id FROM channels WHERE user_id = $1)
+       AND NOT ${roomToSave("$1", "new.size")}
+       AND NOT EXISTS (SELECT 1 FROM item_states
+         WHERE item_id = $2 AND user_id = $1 AND saved_at IS NOT NULL)`,
+    [userId, itemId]
+  );
+  return !res.rowCount;
+};
 
 // Which articles to store, given their sizes and those of their stored
 // versions, in the feed's order. What does not grow always fits.
@@ -94,8 +118,8 @@ export const fitting = (sizes: number[], stored: number[], room: number) => {
   });
 };
 
-// Saves the articles and marks the feed as fetched. Returns whether there was
-// room for all of them. Needs a transaction.
+// Saves the articles, as far as there is room, and marks the feed as fetched.
+// Needs a transaction.
 export const storeFeed = async (
   client: PoolClient,
   feedId: number,
@@ -159,7 +183,8 @@ export const storeFeed = async (
     [feedId, keys, rows.map((item) => item.link), rows.map((item) => item.date)]
   );
   await client.query(
-    "UPDATE items SET left_at = now() WHERE feed_id = $1 AND left_at IS NULL AND guid <> ALL ($2::text[])",
+    `UPDATE items SET left_at = CASE WHEN left_at IS NULL THEN now() END
+     WHERE feed_id = $1 AND (left_at IS NULL) <> (guid = ANY ($2::text[]))`,
     [feedId, keys]
   );
 
@@ -185,17 +210,35 @@ export const storeFeed = async (
     );
     kept = rows.filter((_row, i) => fits[i]);
   }
+  const leftOut = kept.length < rows.length;
+
+  // A saved article may grow only if someone who saved it has room, or a feed
+  // could get around that limit with updates. Otherwise the old version stays.
+  const frozen = await client.query<{ guid: string }>(
+    `SELECT items.guid FROM unnest($2::text[], $3::int[]) AS new (key, size)
+       JOIN items ON feed_id = $1 AND md5(items.guid) = md5(key)
+     WHERE size > ${SIZE}
+       AND EXISTS (SELECT 1 FROM item_states WHERE item_id = items.id AND saved_at IS NOT NULL)
+       AND NOT EXISTS (
+         SELECT 1 FROM item_states AS saver WHERE item_id = items.id AND saved_at IS NOT NULL
+           AND ${roomToSave("saver.user_id", "0")}
+       )`,
+    [feedId, keys, sizes]
+  );
+  const isFrozen = new Set(frozen.rows.map((row) => row.guid));
+  kept = kept.filter((row) => !isFrozen.has(row.guid));
+
   // Makes room by deleting the articles that left the feed first.
   await client.query(
     `DELETE FROM items USING (
        SELECT id, sum(${SIZE}) OVER (ORDER BY left_at DESC, sort_at DESC, id DESC) AS total
-       FROM items WHERE feed_id = $1 AND left_at IS NOT NULL AND guid <> ALL ($2::text[])
+       FROM items WHERE feed_id = $1 AND left_at IS NOT NULL
          AND NOT EXISTS (
            SELECT 1 FROM item_states WHERE item_id = items.id AND saved_at IS NOT NULL
          )
      ) AS gone
-     WHERE items.id = gone.id AND total > $3`,
-    [feedId, keys, MAX_FEED_BYTES - size]
+     WHERE items.id = gone.id AND total > $2`,
+    [feedId, MAX_FEED_BYTES - size]
   );
 
   // Bottom up, so articles without a date keep the feed's order by id.
@@ -207,10 +250,10 @@ export const storeFeed = async (
      ORDER BY position DESC
      ON CONFLICT (feed_id, md5(guid)) DO UPDATE SET
        title = excluded.title, link = excluded.link, excerpt = excluded.excerpt,
-       content = excluded.content, published_at = excluded.published_at, left_at = NULL
-     WHERE (items.title, items.link, items.excerpt, items.content, items.published_at, items.left_at)
+       content = excluded.content, published_at = excluded.published_at
+     WHERE (items.title, items.link, items.excerpt, items.content, items.published_at)
        IS DISTINCT FROM
-       (excluded.title, excluded.link, excluded.excerpt, excluded.content, excluded.published_at, NULL)`,
+       (excluded.title, excluded.link, excluded.excerpt, excluded.content, excluded.published_at)`,
     [
       feedId,
       kept.map((item) => item.guid),
@@ -238,24 +281,23 @@ export const storeFeed = async (
   );
   await client.query("SELECT start_channels($1)", [feedId]);
 
-  const complete = kept.length === rows.length;
   // Without the ETag the feed sends everything again, and what was left out
   // gets another chance.
   await client.query(
     `UPDATE feeds SET left_out = $2::text,
-       etag = CASE WHEN $2 IS NULL THEN etag END,
-       last_modified = CASE WHEN $2 IS NULL THEN last_modified END
+       etag = CASE WHEN $3 THEN etag END,
+       last_modified = CASE WHEN $3 THEN last_modified END
      WHERE id = $1`,
     [
       feedId,
-      complete
+      !leftOut
         ? null
         : isFull
           ? "zenread has run out of space"
-          : "This feed is larger than the 10 MB zenread stores of it",
+          : "This feed is larger than the 5 MB zenread stores of it",
+      kept.length === rows.length,
     ]
   );
-  return complete;
 };
 
 export const transaction = async <T>(run: (client: PoolClient) => Promise<T>) => {
@@ -334,10 +376,7 @@ const moveFeed = async (
     [url]
   );
   const newId = res.rows[0].id;
-  if (!(await storeFeed(client, newId, feed))) {
-    // Rather stay with the old articles, and try again in a day.
-    throw new LoadError("There is no room to follow this feed to its new address");
-  }
+  await storeFeed(client, newId, feed);
 
   // Who follows both keeps the subscription to the new address, under the name
   // they had for the old one unless they renamed the new one.
@@ -439,7 +478,12 @@ const refreshFeed = async (feed: ClaimedFeed) => {
     await transaction(async (client) => {
       await storeFeed(client, feed.id, parsed);
       await noteMove(client, feed.id, response.movedTo);
-      if (feed.move_due && feed.moved_to && feed.moved_to === response.movedTo) {
+      if (
+        feed.move_due &&
+        feed.moved_to &&
+        feed.moved_to === response.movedTo &&
+        !(await isDatabaseFull(client)) // else the new feed would stay empty
+      ) {
         await moveFeed(client, feed, feed.moved_to, parsed);
       }
     });

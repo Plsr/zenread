@@ -55,15 +55,32 @@ Do these on the live server first, then remove the `ALLOWED_EMAILS` line from `d
 5. **Alert.** Point an uptime monitor outside the server at `https://<your domain>/health`. It answers 503 if the database is down or too large (next step), or feeds have not been refreshed for 5 minutes, otherwise 200. Stop the `db` service briefly to see the alert arrive.
 6. **Disk space.** Above 5 GB of database, no new articles are stored, for anyone, until it is smaller. Reading still works, `/health` answers 503 and the log says why. Set `MAX_DATABASE_MB` to at most a third of the free disk: backups and cleaning up need space too.
 
-   To recover, raise the limit, or find the largest feeds, remove them, and shrink the table. Shrinking blocks the site for minutes and needs free space for a copy of the table:
+   A few hostile accounts together can reach this limit: each can store about 1 GB in feeds and 100 MB in saved articles. Then no one gets new articles until you act, so do set up the alert. Either raise the limit, or find the accounts that use the most, on the database:
 
    ```sql
-   select feed_id, url, count(*), pg_size_pretty(sum(octet_length(content))) from items join feeds on feeds.id = feed_id group by 1, 2 order by sum(octet_length(content)) desc nulls last limit 20;
-   vacuum full items;
+   with readers as (
+     select items.id, user_id from items join channels using (feed_id)
+     union select item_id, user_id from item_states where saved_at is not null
+   ), shares as (
+     select *, count(*) over (partition by id) as sharing from readers
+   )
+   select email, count(distinct feed_id) as feeds,
+     pg_size_pretty(sum(octet_length(content) / sharing)) as stored,
+     (array_agg(distinct url))[1:3] as examples
+   from shares join items using (id) join feeds on feeds.id = feed_id
+     join "user" on "user".id = user_id
+   group by email order by sum(octet_length(content) / sharing) desc nulls last limit 20;
+   ```
+
+   Articles that several people follow or saved are divided between them. If an account is hostile, delete it. Two minutes later its articles are gone too, and you can shrink the table. That blocks the site for minutes and needs free space for a copy of the table:
+
+   ```sql
+   delete from "user" where email = '<address>';
+   vacuum full items; -- two minutes later
    ```
 7. **Email allowance.** At most 100 codes a day go to addresses without an account, and 20 to each account. Set `SIGN_UP_CODES_PER_DAY` to match your email plan; 0 stops new sign-ups, and anything but a whole number counts as 100.
 
-Limits: 10 sign-in codes a day and 20 code attempts an hour per visitor, 200 feeds, 60 new feeds an hour and 10 imports a day per account, 10 MB of articles per feed (saved ones do not count).
+Limits: 10 sign-in codes a day and 20 code attempts an hour per visitor, 200 feeds, 60 new feeds an hour and 10 imports a day per account, 5 MB of articles per feed (without saved ones that left the feed), and 100 MB of saved articles per account.
 
 ## Moving channels from Supabase
 
