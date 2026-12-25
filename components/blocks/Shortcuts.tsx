@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { markRead, markUnread } from "@/actions";
 import {
@@ -22,16 +23,24 @@ const isCovered = () =>
 export const Shortcuts = () => {
   const [help, setHelp] = useState(false);
   const beforeHelp = useRef<Element>(null);
-  // The row opened last. Its page may still be loading.
-  const opened = useRef<Element>(null);
+  const opened = useRef<Element>(null); // the row opened last
+  const loading = useRef(false); // its article is not on screen yet
+  const pathname = usePathname();
+
+  // On small screens the list is hidden while an article is open.
+  useEffect(() => {
+    if (loading.current && !opened.current?.checkVisibility()) {
+      document.querySelector("main")?.focus();
+    }
+    loading.current = false;
+  }, [pathname]);
 
   useEffect(() => {
     const open = (row: HTMLElement) => {
       opened.current = row;
+      loading.current = !row.hasAttribute("aria-current");
       row.focus();
       row.click();
-      // On small screens the list is hidden while an article is open.
-      if (document.activeElement !== row) document.querySelector("main")?.focus();
     };
 
     const move = (step: 1 | -1) => {
@@ -94,7 +103,8 @@ export const Shortcuts = () => {
       }
       if (event.key === "j") move(1);
       else if (event.key === "k") move(-1);
-      else if (event.repeat) return;
+      // Until the new article is there, the buttons belong to the last one.
+      else if (event.repeat || (loading.current && event.key !== "?")) return;
       else if (event.key === "m") toggleRead();
       // With focus, since the row may leave the list of saved articles.
       else if (event.key === "s") press("save-article", true);
