@@ -245,7 +245,10 @@ const noteMove = (db: Pool | PoolClient, feedId: number, movedTo: string | null)
     [feedId, movedTo]
   );
 
-const siteOf = (url: string) => new URL(url).host.replace(/^www\./, "");
+// The same for http and https, with and without "www.". The host alone does not
+// tell the owner: some have a path for each user.
+const withoutVariants = (url: string) =>
+  new URL(url).href.replace(/^https?:\/\/(www\.)?/, "");
 
 // Follows a permanent redirect that has worked for a day: `feed` was loaded
 // from `url` and has just been stored.
@@ -259,7 +262,7 @@ const moveFeed = async (
     "SELECT 1 FROM feeds WHERE md5(url) = md5($1)",
     [url]
   );
-  if (!existing.rowCount && siteOf(url) === siteOf(oldUrl)) {
+  if (!existing.rowCount && withoutVariants(url) === withoutVariants(oldUrl)) {
     await client.query("UPDATE channels SET url = $2 WHERE feed_id = $1", [id, url]);
     await client.query(
       "UPDATE feeds SET url = $2, moved_to = NULL, moved_since = NULL WHERE id = $1",
@@ -268,7 +271,7 @@ const moveFeed = async (
     return;
   }
 
-  // Another site, or a feed we know: only subscriptions and states go over. The
+  // Another address, or a feed we know: only subscriptions and states go over. The
   // old articles must not, or any feed could plant articles in another one by
   // redirecting to it. Saved ones stay behind on the old feed, which is kept.
   const res = await client.query<{ id: number }>(
@@ -300,7 +303,7 @@ const moveFeed = async (
     [id, newId]
   );
   // The same articles by id, else by a link that only one has, together with
-  // the title or date: another article may link to the same page. The old feed
+  // the title and date: another article may link to the same page. The old feed
   // has some twice if ids changed, since it was loaded from here for a day.
   const pairs = await client.query<{ old_id: number; new_id: number }>(
     `WITH same_guid AS (
@@ -320,7 +323,7 @@ const moveFeed = async (
        JOIN items AS old ON old.id = old_link.id
        JOIN items AS new ON new.id = new_link.id
      WHERE old_link.feed_id = $1 AND new_link.feed_id = $2
-       AND (old.title = new.title OR old.published_at = new.published_at)`,
+       AND old.title = new.title AND old.published_at = new.published_at`,
     [id, newId]
   );
   const oldIds = pairs.rows.map((pair) => pair.old_id);

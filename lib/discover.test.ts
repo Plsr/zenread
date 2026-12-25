@@ -18,6 +18,7 @@ test("parseAddress adds https:// when there is no scheme", () => {
     ["localhost:3000/feed", "https://localhost:3000/feed"],
     ["http://example.com", "http://example.com/"],
     ["HTTPS://Example.com/Feed", "https://example.com/Feed"],
+    ["example.com/feed#top", "https://example.com/feed"],
     ["münchen.de", "https://xn--mnchen-3ya.de/"],
   ]) {
     assert.equal(parseAddress(input)?.href, expected, input);
@@ -85,6 +86,14 @@ test("resolves against the first <base>, wherever it is", () => {
   ]);
 });
 
+test("is not slowed down by a deep page", { timeout: 2000 }, () => {
+  assert.deepEqual(urls(link("/a") + "<b>".repeat(500_000) + link("/b")), [
+    "https://example.com/a",
+  ]);
+  // Tags that end by themselves do not count.
+  assert.equal(urls("<br><p>".repeat(1000) + link("/b")).length, 1);
+});
+
 test("limits the number of feeds", () => {
   const html = Array.from({ length: 1000 }, (_, i) => link(`/feed/${i}`)).join("");
   assert.equal(urls(html).length, 50);
@@ -96,6 +105,8 @@ test("loads a feed or a page's links, with the address check on both requests", 
       res.writeHead(302, { location: "/blog/" }).end();
     } else if (req.url === "/blog/") {
       res.end(`<!doctype html><meta charset="utf-8"><br>${link("rss")}`);
+    } else if (req.url === "/complex") {
+      res.end(`<?xml version="1.0"?><rss><channel>${link("/x")}${"<a>".repeat(1000)}`);
     } else {
       res.end("<rss><channel><title>Blog</title></channel></rss>");
     }
@@ -116,6 +127,7 @@ test("loads a feed or a page's links, with the address check on both requests", 
   });
   const direct = await loadFeedOrLinks(feedUrl);
   assert.equal("feed" in direct && direct.feed.title, "Blog");
+  await assert.rejects(loadFeedOrLinks(`${origin}/complex`), /too complex/);
 
   delete process.env.ALLOW_PRIVATE_FEEDS;
   await assert.rejects(loadFeedOrLinks(origin), /not on the public internet/);
