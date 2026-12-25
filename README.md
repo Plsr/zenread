@@ -1,6 +1,6 @@
 # zenread
 
-A small RSS reader built with Next.js and Postgres. Sign in with an emailed code, subscribe to feeds by pasting a site's address, and read them in three columns. Import and export your subscriptions as OPML.
+A small RSS reader built with Next.js and Postgres. Sign in with an emailed code, subscribe to feeds by pasting a site's address, and read them in three columns. Import and export your subscriptions as OPML. Phone apps that support the Google Reader API can sync with it.
 
 ## Local development
 
@@ -80,7 +80,7 @@ Do these on the live server first, then remove the `ALLOWED_EMAILS` line from `d
    ```
 7. **Email allowance.** At most 100 codes a day go to addresses without an account, and 20 to each account. Set `SIGN_UP_CODES_PER_DAY` to match your email plan; 0 stops new sign-ups, and anything but a whole number counts as 100.
 
-Limits: 10 sign-in codes a day and 20 code attempts an hour per visitor, 200 feeds, 60 new feeds an hour and 10 imports a day per account, 5 MB of articles per feed (without saved ones that left the feed), 5 MB of extracted articles per feed, and 100 MB of saved articles per account.
+Limits: 10 sign-in codes a day, 20 code attempts an hour and 20 failed app sign-ins an hour per visitor, 200 feeds, 60 new feeds an hour and 10 imports a day per account, 5 MB of articles per feed (without saved ones that left the feed), 5 MB of extracted articles per feed, and 100 MB of saved articles per account.
 
 Known limit: zenread does not limit page requests. An account with 200 large feeds that sends 40 at a time can slow down lists for everyone to a few seconds. If that happens, limit requests per visitor in the reverse proxy.
 

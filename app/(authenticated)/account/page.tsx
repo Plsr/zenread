@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { setShortcuts, setShowCounts, signOut } from "@/actions";
+import { AppPasswords } from "@/components/blocks/AppPasswords";
 import { DeleteAccountForm } from "@/components/blocks/DeleteAccountForm";
 import { ShortcutKeys } from "@/components/blocks/ShortcutKeys";
 import { Button } from "@/components/ui/button";
+import { getAppPasswords } from "@/lib/appPasswords";
 import { getUser } from "@/lib/auth";
 import { getSettings } from "@/lib/database";
 
@@ -61,6 +63,32 @@ const AccountPage = async () => {
       >
         Muted words
       </Link>
+      <section className="space-y-4 border-t pt-6">
+        <div className="space-y-2">
+          <h2
+            // AppPasswords moves focus here once a password is revoked.
+            id="app-passwords"
+            tabIndex={-1}
+            className="font-semibold"
+          >
+            Phone apps
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Apps that support the Google Reader API or FreshRSS can sync with
+            zenread. Sign in there with your email address, an app password from
+            here and this server address:
+          </p>
+          <p className="font-mono text-sm wrap-anywhere select-all">
+            {process.env.BETTER_AUTH_URL}/api/greader
+          </p>
+          <p className="text-sm text-muted-foreground">
+            Revoking a password signs that app out. Once your saved articles
+            reach 100 MB, an article you star in an app is not saved, and the
+            app may not tell you.
+          </p>
+        </div>
+        <AppPasswords passwords={await getAppPasswords(user.id)} />
+      </section>
       <form action={signOut}>
         <Button variant="outline" className="w-full">
           Sign out

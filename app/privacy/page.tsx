@@ -28,10 +28,15 @@ const PrivacyPage = async () => {
             whether unread counts are shown.
           </li>
           <li>The words you mute.</li>
+          <li>
+            For each phone app you connect, the name you give it and when you
+            added it. Its password is stored only in a form that cannot be read.
+          </li>
           <li>When you created your account, and when you signed in for as long as that sign-in is valid.</li>
           <li>
             Your network address, for up to a day after you ask for or enter a
-            sign-in code, to limit abuse. It is not linked to your account.
+            sign-in code, or an app tries to sign in with a wrong password, to
+            limit abuse. It is not linked to your account.
           </li>
           <li>
             The address a sign-in code was requested for, for up to a day, even
@@ -69,7 +74,7 @@ const PrivacyPage = async () => {
             account page
           </Link>
           . That removes your email address, feeds, folders, read and saved articles,
-          muted words, settings and sign-ins from the database at once. Backups may hold a copy until they are replaced.
+          muted words, app passwords, settings and sign-ins from the database at once. Backups may hold a copy until they are replaced.
         </p>
       </section>
       {(name || email) && (

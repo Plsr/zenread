@@ -11,11 +11,11 @@ const MAX_TOTAL = 1_000;
 
 export type Mute = { id: number; word: string; channel_id: number | null };
 
-export const getMutes = cache(async () => {
+export const getMutes = cache(async (userId?: string) => {
   const res = await pool.query<Mute>(
     `SELECT id, word, channel_id FROM mutes WHERE user_id = $1
      ORDER BY lower(word), id`,
-    [await getUserId()]
+    [userId ?? (await getUserId())]
   );
   return res.rows;
 });
@@ -30,9 +30,12 @@ const limited = limiter({
 
 // The ids of the articles with a muted word, once per page. Throws a LoadError
 // if that takes too long; say so then, rather than show or hide the wrong ones.
-export const getMuted = cache(async () => {
-  const userId = await getUserId();
-  if (!userId || (await getMutes()).length === 0) return [];
+// Pages leave out the user; phone apps have no session to take it from.
+export const getMuted = cache(async (appUserId?: string) => {
+  const userId = appUserId ?? (await getUserId());
+  // Without an argument, the page's own call of getMutes is reused.
+  const mutes = await (appUserId ? getMutes(appUserId) : getMutes());
+  if (!userId || mutes.length === 0) return [];
 
   const res = await limited(userId, (client) =>
     client.query<{ ids: number[] }>(

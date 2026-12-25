@@ -90,26 +90,45 @@ const SIZE = `(octet_length(guid) + octet_length(title) + octet_length(link)
 // Extracted texts have their own limit per feed, but count as saved.
 const SAVED_SIZE = `(${SIZE} + coalesce(octet_length(full_html), 0))`;
 
-// SQL: whether the saved articles of a user, plus some bytes, are within the limit
-export const roomToSave = (user: string, extra: string) => `(
-  SELECT coalesce(sum(${SAVED_SIZE}), 0) + ${extra} <= ${MAX_SAVED_BYTES}
-  FROM item_states JOIN items ON items.id = item_id
+// SQL: how much the saved articles of a user take up
+const savedBytes = (user: string) => `(
+  SELECT coalesce(sum(${SAVED_SIZE}), 0) FROM item_states JOIN items ON items.id = item_id
   WHERE user_id = ${user} AND saved_at IS NOT NULL)`;
 
-// Whether the user has room to save this article, or already has. Locks the user, so that parallel
-// requests cannot exceed the limit. Lock the feed first, as addChannel does.
-export const canSave = async (client: PoolClient, userId: string, itemId: number) => {
+// SQL: whether that, plus some bytes, is within the limit
+export const roomToSave = (user: string, extra: string) =>
+  `(${savedBytes(user)} + ${extra} <= ${MAX_SAVED_BYTES})`;
+
+// Which of these articles the user has no room to save, not counting those that
+// are saved already. Locks the user, so that parallel requests cannot exceed the
+// limit. Lock the feeds first, as addChannel does.
+export const withoutRoom = async (
+  client: PoolClient,
+  userId: string,
+  itemIds: number[]
+) => {
   await client.query(`SELECT 1 FROM "user" WHERE id = $1 FOR NO KEY UPDATE`, [userId]);
-  const res = await client.query(
-    `SELECT 1 FROM (SELECT id, feed_id, ${SAVED_SIZE} AS size FROM items) AS new
-     WHERE id = $2 AND feed_id IN (SELECT feed_id FROM channels WHERE user_id = $1)
-       AND NOT ${roomToSave("$1", "new.size")}
+  const res = await client.query<{ id: number; size: number; used: number }>(
+    `SELECT id, ${SAVED_SIZE} AS size, used
+     FROM items, (SELECT ${savedBytes("$1")}::float8 AS used) AS saved
+     WHERE id = ANY ($2::int[])
+       AND feed_id IN (SELECT feed_id FROM channels WHERE user_id = $1)
        AND NOT EXISTS (SELECT 1 FROM item_states
-         WHERE item_id = $2 AND user_id = $1 AND saved_at IS NOT NULL)`,
-    [userId, itemId]
+         WHERE item_id = items.id AND user_id = $1 AND saved_at IS NOT NULL)
+     ORDER BY id DESC`,
+    [userId, itemIds]
   );
-  return !res.rowCount;
+  const fits = fitting(
+    res.rows.map((item) => item.size),
+    res.rows.map(() => -1),
+    MAX_SAVED_BYTES - (res.rows[0]?.used ?? 0)
+  );
+  return res.rows.filter((_, i) => !fits[i]).map((item) => item.id);
 };
+
+// Whether the user has room to save this article, or already has.
+export const canSave = async (client: PoolClient, userId: string, itemId: number) =>
+  (await withoutRoom(client, userId, [itemId])).length === 0;
 
 // Which articles to store, given their sizes and those of their stored
 // versions, in the feed's order. What does not grow always fits.

@@ -22,6 +22,11 @@ import {
   getSettings,
   setUnreadOnly as setUnreadOnlyDb,
 } from "./lib/database";
+import {
+  createAppPassword as createAppPasswordDb,
+  deleteAppPassword as deleteAppPasswordDb,
+  MAX_PASSWORDS,
+} from "./lib/appPasswords";
 import { type FeedLink, loadFeedOrLinks, parseAddress } from "./lib/discover";
 import { loadFeed } from "./lib/feed";
 import { LoadError } from "./lib/fetchUrl";
@@ -527,6 +532,46 @@ export const unmute = async (id: number) => {
   }
 
   revalidatePath("/", "layout");
+  return "";
+};
+
+export const createAppPassword = async (_prevState: unknown, formData: FormData) => {
+  const userId = await getUserId();
+  const name = String(formData.get("name") ?? "").trim().replaceAll("\0", "");
+  const fail = (error: string) => ({ error, name, password: "" });
+
+  if (!userId) return fail("Please sign in first");
+  if (!name) return fail("Enter a name");
+  if (name.length > 100) return fail("Use at most 100 characters");
+
+  let password;
+  try {
+    password = await createAppPasswordDb(userId, name);
+  } catch (error) {
+    console.error("Failed to create app password", error);
+    return fail("Could not create a password");
+  }
+  if (!password) {
+    return fail(`You have ${MAX_PASSWORDS} app passwords. Revoke one first`);
+  }
+
+  revalidatePath("/account");
+  return { error: "", name, password };
+};
+
+// Returns an error message, if any.
+export const deleteAppPassword = async (id: number) => {
+  const userId = await getUserId();
+  if (!userId) return "Please sign in first";
+
+  try {
+    await deleteAppPasswordDb(userId, id);
+  } catch (error) {
+    console.error("Failed to revoke app password", error);
+    return "Could not revoke the password";
+  }
+
+  revalidatePath("/account");
   return "";
 };
 
