@@ -1,5 +1,5 @@
 import { getUserId } from "./auth";
-import { pool } from "./db";
+import { isDatabaseFull, pool } from "./db";
 import { LoadError } from "./fetchUrl";
 import { loadFullText } from "./fullText";
 import { claim, HOUR } from "./limits";
@@ -244,7 +244,9 @@ export const getFullText = async (itemId: number): Promise<FullText | undefined>
     throw new LoadError("You have loaded 60 articles in an hour. Try again later");
   }
   const { html, url } = await loadFullText(item.link, item.content ?? "");
-  // Beyond the limit the reader still gets the text, but it is not kept.
+  const text = { html, url, fetchedAt: new Date() };
+  // Without room, the reader still gets the text, but it is not kept.
+  if (await isDatabaseFull()) return text;
   await pool.query(
     `UPDATE items SET full_html = $2, full_base_url = $3, full_fetched_at = now()
      WHERE id = $1 AND $4 >= octet_length($2) + (
@@ -253,5 +255,5 @@ export const getFullText = async (itemId: number): Promise<FullText | undefined>
      )`,
     [itemId, html, url, MAX_FULL_TEXTS]
   );
-  return { html, url, fetchedAt: new Date() };
+  return text;
 };
