@@ -94,6 +94,13 @@ test("is not slowed down by a deep page", { timeout: 2000 }, () => {
   assert.equal(urls("<br><p>".repeat(1000) + link("/b")).length, 1);
 });
 
+test("does not search all of a huge page", () => {
+  const link = '<link rel="alternate" type="application/rss+xml" href="/feed">';
+  const text = "word ".repeat(300_000);
+  assert.equal(findFeedLinks(link + text, "https://example.com/").length, 1);
+  assert.equal(findFeedLinks(text + link, "https://example.com/").length, 0);
+});
+
 test("limits the number of feeds", () => {
   const html = Array.from({ length: 1000 }, (_, i) => link(`/feed/${i}`)).join("");
   assert.equal(urls(html).length, 50);
