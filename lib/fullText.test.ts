@@ -16,6 +16,7 @@ const BODY = `<p>${SENTENCE.repeat(5)}</p>`.repeat(4);
 const pages: Record<string, string> = {
   "/article": article(`${BODY}<p><a href="more">More bees</a><img src="/bee.png"></p>`),
   "/based": article(BODY, '<base href="/archive/">'),
+  "/scripted": article(BODY, '<base href="javascript:alert(1)//">'),
   "/minimal": `<!doctype html><title>Bees</title><p>Intro</p>${BODY}`,
   "/empty": article(""),
   "/teaser": article(TEASER),
@@ -69,6 +70,7 @@ test("reads pages that leave out the html and body tags", async () => {
 test("returns the address that links on the page are relative to", async () => {
   const { url } = await loadFullText(`${base}/based`, TEASER);
   assert.equal(url, `${base}/archive/`);
+  assert.equal((await loadFullText(`${base}/scripted`, TEASER)).url, `${base}/scripted`);
 });
 
 test("refuses what is not the whole article", async () => {
