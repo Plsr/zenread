@@ -1,5 +1,5 @@
 import { getUserId } from "./auth";
-import { pool } from "./db";
+import { isDatabaseFull, pool } from "./db";
 import { LoadError } from "./fetchUrl";
 import { loadFullText } from "./fullText";
 import { claim, HOUR } from "./limits";
@@ -189,7 +189,12 @@ export const markAllRead = async (
   await pool.query(
     `INSERT INTO item_states AS state (user_id, item_id, read_at)
      SELECT channels.user_id, items.id, now()
-     FROM unnest($2::int[], $3::int[]) AS seen (channel_id, newest)
+     FROM (
+         -- A feed sent several times would multiply its articles.
+         SELECT channel_id, max(newest) AS newest
+         FROM unnest($2::int[], $3::int[]) AS sent (channel_id, newest)
+         GROUP BY channel_id
+       ) AS seen
        JOIN channels ON channels.id = channel_id AND channels.user_id = $1
        JOIN items ON items.feed_id = channels.feed_id AND items.id <= newest
        LEFT JOIN item_states ON item_id = items.id AND item_states.user_id = channels.user_id
@@ -239,7 +244,9 @@ export const getFullText = async (itemId: number): Promise<FullText | undefined>
     throw new LoadError("You have loaded 60 articles in an hour. Try again later");
   }
   const { html, url } = await loadFullText(item.link, item.content ?? "");
-  // Beyond the limit the reader still gets the text, but it is not kept.
+  const text = { html, url, fetchedAt: new Date() };
+  // Without room, the reader still gets the text, but it is not kept.
+  if (await isDatabaseFull()) return text;
   await pool.query(
     `UPDATE items SET full_html = $2, full_base_url = $3, full_fetched_at = now(),
        search_text = NULL
@@ -249,5 +256,5 @@ export const getFullText = async (itemId: number): Promise<FullText | undefined>
      )`,
     [itemId, html, url, MAX_FULL_TEXTS]
   );
-  return { html, url, fetchedAt: new Date() };
+  return text;
 };
