@@ -82,6 +82,8 @@ Do these on the live server first, then remove the `ALLOWED_EMAILS` line from `d
 
 Limits: 10 sign-in codes a day and 20 code attempts an hour per visitor, 200 feeds, 60 new feeds an hour and 10 imports a day per account, 5 MB of articles per feed (without saved ones that left the feed), and 100 MB of saved articles per account.
 
+Known limit: zenread does not limit page requests. An account with 200 large feeds that sends 40 at a time can slow down lists for everyone to a few seconds. If that happens, limit requests per visitor in the reverse proxy.
+
 ## Moving channels from Supabase
 
 Sign in to the new instance once with the same email address. Then run this in the Supabase SQL editor:
