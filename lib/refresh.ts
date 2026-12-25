@@ -97,8 +97,9 @@ const roomToSave = (user: string, extra: string) => `(
 export const canSave = async (client: PoolClient, userId: string, itemId: number) => {
   await client.query(`SELECT 1 FROM "user" WHERE id = $1 FOR NO KEY UPDATE`, [userId]);
   const res = await client.query(
-    `SELECT 1 FROM (SELECT id, ${SIZE} AS size FROM items) AS new
-     WHERE id = $2 AND NOT ${roomToSave("$1", "new.size")}
+    `SELECT 1 FROM (SELECT id, feed_id, ${SIZE} AS size FROM items) AS new
+     WHERE id = $2 AND feed_id IN (SELECT feed_id FROM channels WHERE user_id = $1)
+       AND NOT ${roomToSave("$1", "new.size")}
        AND NOT EXISTS (SELECT 1 FROM item_states
          WHERE item_id = $2 AND user_id = $1 AND saved_at IS NOT NULL)`,
     [userId, itemId]
@@ -284,8 +285,8 @@ export const storeFeed = async (
   // gets another chance.
   await client.query(
     `UPDATE feeds SET left_out = $2::text,
-       etag = CASE WHEN $2 IS NULL THEN etag END,
-       last_modified = CASE WHEN $2 IS NULL THEN last_modified END
+       etag = CASE WHEN $3 THEN etag END,
+       last_modified = CASE WHEN $3 THEN last_modified END
      WHERE id = $1`,
     [
       feedId,
@@ -294,6 +295,7 @@ export const storeFeed = async (
         : isFull
           ? "zenread has run out of space"
           : "This feed is larger than the 5 MB zenread stores of it",
+      kept.length === rows.length,
     ]
   );
 };
