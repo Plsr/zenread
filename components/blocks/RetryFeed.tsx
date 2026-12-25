@@ -6,7 +6,9 @@ import { Button } from "../ui/button";
 
 export const RetryFeed = ({ channelId }: { channelId: number }) => {
   const [message, formAction, isPending] = useActionState(async () => {
-    const message = await retryFeed(channelId);
+    const message = await retryFeed(channelId).catch(
+      () => "That did not work. Reload the page and try again."
+    );
     // This is about to disappear, and the keyboard focus with it.
     if (!message) document.getElementById("feed-title")?.focus();
     return message;

@@ -14,13 +14,14 @@ export const ImportForm = () => {
     ImportState,
     FormData
   >(
-    async (state, formData) => {
+    async (_state, formData) => {
       // Next refuses larger requests before the action can say why.
       const file = formData.get("file");
       return file instanceof File && file.size > 1_000_000
         ? { error: "This file is too large. The limit is 1 MB" }
         : // Fails in the browser when offline, or if the file changed since.
-          importOpml(state, formData).catch(() => ({
+          // Not with the last result, which may be long: requests have a limit.
+          importOpml({ error: "" }, formData).catch(() => ({
             error: "Could not send the file. Choose it again",
           }));
     },
