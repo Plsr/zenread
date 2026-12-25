@@ -1,7 +1,9 @@
 import { cache } from "react";
 import { getUserId } from "./auth";
 import { pool } from "./db";
+import { parseAddress } from "./discover";
 import type { Feed } from "./feed";
+import type { Subscription } from "./opml";
 import { storeFeed, transaction } from "./refresh";
 
 type Channel = {
@@ -139,4 +141,62 @@ export const setShowCounts = async (show: boolean) => {
      ON CONFLICT (user_id) DO UPDATE SET show_counts = excluded.show_counts`,
     [await getUserId(), show]
   );
+};
+
+// More than anyone follows; keeps one file from occupying the database.
+const MAX_IMPORT = 1_000;
+
+// Row by row and without a transaction: a bad entry stops nothing, and parallel
+// imports cannot deadlock on the feeds they share.
+export const importChannels = async (subscriptions: Subscription[]) => {
+  const userId = await getUserId();
+
+  if (!userId) {
+    throw new Error("Not signed in");
+  }
+
+  const known = new Set((await getChannels()).map(({ url }) => url));
+  const result = { added: 0, skipped: 0, overLimit: 0, invalid: [] as string[] };
+  let full = false;
+
+  for (const { title, url: address } of subscriptions) {
+    const url = parseAddress(address);
+    if (!url) {
+      result.invalid.push(title || address || "Untitled");
+      continue;
+    }
+    if (known.has(url.href)) {
+      result.skipped++;
+      continue;
+    }
+    full ||= result.added >= MAX_IMPORT;
+    if (full) {
+      result.overLimit++;
+      continue;
+    }
+
+    try {
+      const res = await pool.query(
+        `INSERT INTO channels (url, name, user_id) VALUES ($1, $2, $3)
+         ON CONFLICT (user_id, md5(url)) DO NOTHING`,
+        [url.href, title.slice(0, 200) || url.host, userId]
+      );
+      known.add(url.href);
+      if (res.rowCount) result.added++;
+      else result.skipped++;
+    } catch (error) {
+      const code = String((error as { code?: string }).code);
+      if (code === "ZR001") {
+        // Raised by the database when the account has its maximum of feeds.
+        full = true;
+        result.overLimit++;
+      } else if (code.startsWith("22")) {
+        // "Data exception": this entry cannot be stored.
+        result.invalid.push(title || address);
+      } else {
+        throw error;
+      }
+    }
+  }
+  return result;
 };
