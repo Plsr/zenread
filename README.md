@@ -58,12 +58,12 @@ Do these on the live server first, then remove the `ALLOWED_EMAILS` line from `d
    To recover, raise the limit, or find the largest feeds, remove them, and shrink the table. Shrinking blocks the site for minutes and needs free space for a copy of the table:
 
    ```sql
-   select feed_id, url, count(*), pg_size_pretty(sum(octet_length(content))) from items join feeds on feeds.id = feed_id group by 1, 2 order by sum(octet_length(content)) desc nulls last limit 20;
+   select feed_id, url, count(*), pg_size_pretty(sum(octet_length(concat(content, full_html)))) from items join feeds on feeds.id = feed_id group by 1, 2 order by sum(octet_length(concat(content, full_html))) desc nulls last limit 20;
    vacuum full items;
    ```
 7. **Email allowance.** At most 100 codes a day go to addresses without an account, and 20 to each account. Set `SIGN_UP_CODES_PER_DAY` to match your email plan; 0 stops new sign-ups, and anything but a whole number counts as 100.
 
-Limits: 10 sign-in codes a day and 20 code attempts an hour per visitor, 200 feeds, 60 new feeds an hour and 10 imports a day per account, 10 MB of articles per feed (saved ones do not count).
+Limits: 10 sign-in codes a day and 20 code attempts an hour per visitor, 200 feeds, 60 new feeds an hour and 10 imports a day per account, 10 MB of articles per feed (saved ones do not count) and 5 MB of extracted articles per feed.
 
 ## Moving channels from Supabase
 
