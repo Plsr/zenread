@@ -1,7 +1,10 @@
 import { getUserId } from "./auth";
-import { pool } from "./db";
+import { isDatabaseFull, pool } from "./db";
+import { LoadError } from "./fetchUrl";
+import { loadFullText } from "./fullText";
+import { claim, HOUR } from "./limits";
 import type { List } from "./list";
-import { canSave, transaction } from "./refresh";
+import { canSave, roomToSave, transaction } from "./refresh";
 
 export type ListItem = {
   id: number;
@@ -111,9 +114,11 @@ export const getSavedItems = async () => {
   return res.rows;
 };
 
+// Ids come from the browser; Postgres raises an error for anything else.
+const isId = (id: number) => Number.isInteger(id) && Math.abs(id) <= 2 ** 31 - 1;
+
 export const getItem = async (itemId: number) => {
-  // Ids come from the URL; Postgres raises an error for anything else.
-  if (!Number.isInteger(itemId) || Math.abs(itemId) > 2 ** 31 - 1) return;
+  if (!isId(itemId)) return;
 
   const res = await pool.query<FullItem>(
     `SELECT items.id, items.title, link, content, published_at, base_url,
@@ -201,4 +206,62 @@ export const markAllRead = async (
      WHERE state.read_at IS NULL`,
     [await getUserId(), newest.map(([id]) => id), newest.map(([, id]) => id), showHidden]
   );
+};
+
+// Per feed: feeds and their pages may be made up just to fill the disk.
+const MAX_FULL_TEXTS = 5_000_000; // bytes
+
+type FullText = { html: string; url: string; fetchedAt: Date };
+
+// The text from the article's own page: the stored one if any reader has asked
+// before, else extracted now. Throws a LoadError if that fails, and returns
+// nothing if the user can no longer open the article.
+export const getFullText = async (itemId: number): Promise<FullText | undefined> => {
+  const userId = await getUserId();
+  if (!userId || !isId(itemId)) return;
+
+  const res = await pool.query<{
+    link: string;
+    content: string | null;
+    full_html: string | null;
+    full_base_url: string;
+    full_fetched_at: Date;
+  }>(
+    `SELECT link, content, full_html, full_base_url, full_fetched_at
+     FROM ${ACCESSIBLE} AND items.id = $2`,
+    [userId, itemId]
+  );
+  const [item] = res.rows;
+  if (!item?.link) return;
+
+  if (item.full_html !== null) {
+    return {
+      html: item.full_html,
+      url: item.full_base_url,
+      fetchedAt: item.full_fetched_at,
+    };
+  }
+
+  if (!(await claim(`full:${userId}`, 60, HOUR))) {
+    throw new LoadError("You have loaded 60 articles in an hour. Try again later");
+  }
+  const { html, url } = await loadFullText(item.link, item.content ?? "");
+  const text = { html, url, fetchedAt: new Date() };
+  // Without room, the reader still gets the text, but it is not kept.
+  if (await isDatabaseFull()) return text;
+  await pool.query(
+    `UPDATE items SET full_html = $2, full_base_url = $3, full_fetched_at = now()
+     WHERE id = $1 AND $4 >= octet_length($2) + (
+       SELECT coalesce(sum(octet_length(full_html)), 0) FROM items AS others
+       WHERE others.feed_id = items.feed_id
+     ) AND (
+       NOT EXISTS (SELECT 1 FROM item_states WHERE item_id = $1 AND saved_at IS NOT NULL)
+       OR EXISTS (
+         SELECT 1 FROM item_states AS saver WHERE item_id = $1 AND saved_at IS NOT NULL
+           AND ${roomToSave("saver.user_id", "octet_length($2)")}
+       )
+     )`,
+    [itemId, html, url, MAX_FULL_TEXTS]
+  );
+  return text;
 };

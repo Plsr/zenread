@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { FullItem } from "@/lib/items";
 import { withoutOld } from "@/lib/list";
 import { feedName, ItemDate, itemTitle } from "./feed";
+import { FullText } from "./FullText";
 import { ItemContent } from "./ItemContent";
 import { ReadState } from "./ReadState";
 import { SaveButton } from "./SaveButton";
@@ -24,7 +25,7 @@ export const Article = ({ item, list, listName }: Props) => {
           <ChevronLeftIcon className="size-4 shrink-0" />
           <bdi>{listName}</bdi>
         </Link>
-        <header className="mb-8">
+        <header className={item.link ? "mb-2" : "mb-8"}>
           {/* Negative tracking pulls apart the joined letters of Arabic script. */}
           <h1
             dir="auto"
@@ -49,18 +50,25 @@ export const Article = ({ item, list, listName }: Props) => {
             </a>
           )}
         </header>
-        <div className="mb-8 flex flex-wrap items-start gap-2">
-          <SaveButton itemId={item.id} saved={item.saved} />
-          <ReadState
-            itemId={item.id}
-            read={item.read}
-            list={list === "saved" ? undefined : list}
+        <FullText
+          itemId={item.id}
+          link={item.link}
+          actions={
+            <>
+              <SaveButton itemId={item.id} saved={item.saved} />
+              <ReadState
+                itemId={item.id}
+                read={item.read}
+                list={list === "saved" ? undefined : list}
+              />
+            </>
+          }
+        >
+          <ItemContent
+            content={item.content}
+            baseUrl={item.link || item.base_url}
           />
-        </div>
-        <ItemContent
-          content={item.content}
-          baseUrl={item.link || item.base_url}
-        />
+        </FullText>
       </article>
     </div>
   );
