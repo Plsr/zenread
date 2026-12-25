@@ -1,9 +1,10 @@
 import { getUserId } from "./auth";
-import { pool } from "./db";
+import { isDatabaseFull, pool } from "./db";
 import { LoadError } from "./fetchUrl";
 import { loadFullText } from "./fullText";
 import { claim, HOUR } from "./limits";
 import type { List } from "./list";
+import { getMuted } from "./mutes";
 import { transaction } from "./refresh";
 
 export type ListItem = {
@@ -49,11 +50,11 @@ const IN_LIST = `channels.user_id = $1
 const OLD = `(hide_after_days IS NOT NULL AND item_states.item_id IS NULL
   AND sort_at < now() - hide_after_days * interval '1 day')`;
 
-// Articles with a muted word, read or not, unless saved. $1 is the user's id.
-const MUTED = `(saved_at IS NULL AND
-  (items.id, channels.id) IN (SELECT item_id, channel_id FROM muted_items($1)))`;
+// Articles with a muted word, read or not, unless saved. Pass the parameter that
+// holds the result of getMuted.
+const muted = (ids: string) => `(saved_at IS NULL AND items.id = ANY (${ids}::int[]))`;
 
-export const HIDDEN = `(${OLD} OR ${MUTED})`;
+export const hidden = (ids: string) => `(${OLD} OR ${muted(ids)})`;
 
 const PAGE = 100;
 
@@ -72,11 +73,11 @@ export const getItems = async (
        LEFT JOIN item_states ON item_id = items.id AND item_states.user_id = channels.user_id
      WHERE ${IN_LIST}
        AND (NOT $4 OR read_at IS NULL)
-       AND ($7 OR NOT ${HIDDEN})
+       AND ($7 OR NOT ${hidden("$8")})
        AND ($5::bigint IS NULL OR
          (sort_at, items.id) < ('epoch'::timestamptz + $5 * interval '1 microsecond', $6::int))
      ORDER BY sort_at DESC, items.id DESC LIMIT ${PAGE + 1}`,
-    [await getUserId(), channelId, folderId, unreadOnly, after?.sort, after?.id, showHidden]
+    [await getUserId(), channelId, folderId, unreadOnly, after?.sort, after?.id, showHidden, await getMuted()]
   );
   return { items: res.rows.slice(0, PAGE), more: res.rows.length > PAGE };
 };
@@ -101,13 +102,13 @@ export const getNewest = async (
        count(*) FILTER (WHERE muted AND (unread OR NOT $5))::int AS muted
      FROM (
        SELECT channels.id, items.id AS item_id, read_at IS NULL AS unread,
-         ${OLD} AS old, ${MUTED} AS muted
+         ${OLD} AS old, ${muted("$6")} AS muted
        FROM items JOIN channels USING (feed_id)
          LEFT JOIN item_states ON item_id = items.id AND item_states.user_id = channels.user_id
        WHERE ${IN_LIST}
        OFFSET 0 -- so that each condition is evaluated once
      ) AS list GROUP BY id`,
-    [await getUserId(), channelId, folderId, showHidden, unreadOnly]
+    [await getUserId(), channelId, folderId, showHidden, unreadOnly, await getMuted()]
   );
   const sum = (key: "old" | "muted") =>
     res.rows.reduce((total, row) => total + row[key], 0);
@@ -209,17 +210,31 @@ export const markAllRead = async (
   await pool.query(
     `INSERT INTO item_states AS state (user_id, item_id, read_at)
      SELECT channels.user_id, items.id, now()
-     FROM unnest($2::int[], $3::int[]) AS seen (channel_id, newest)
+     FROM (
+         -- A feed sent several times would multiply its articles.
+         SELECT channel_id, max(newest) AS newest
+         FROM unnest($2::int[], $3::int[]) AS sent (channel_id, newest)
+         GROUP BY channel_id
+       ) AS seen
        JOIN channels ON channels.id = channel_id AND channels.user_id = $1
        JOIN items ON items.feed_id = channels.feed_id AND items.id <= newest
        LEFT JOIN item_states ON item_id = items.id AND item_states.user_id = channels.user_id
-     WHERE $4 OR NOT ${HIDDEN}
+     WHERE $4 OR NOT ${hidden("$5")}
      ORDER BY items.id
      ON CONFLICT (user_id, item_id) DO UPDATE SET read_at = excluded.read_at
      WHERE state.read_at IS NULL`,
-    [await getUserId(), newest.map(([id]) => id), newest.map(([, id]) => id), showHidden]
+    [
+      await getUserId(),
+      newest.map(([id]) => id),
+      newest.map(([, id]) => id),
+      showHidden,
+      showHidden ? [] : await getMuted(),
+    ]
   );
 };
+
+// Per feed: feeds and their pages may be made up just to fill the disk.
+const MAX_FULL_TEXTS = 5_000_000; // bytes
 
 type FullText = { html: string; url: string; fetchedAt: Date };
 
@@ -256,11 +271,17 @@ export const getFullText = async (itemId: number): Promise<FullText | undefined>
     throw new LoadError("You have loaded 60 articles in an hour. Try again later");
   }
   const { html, url } = await loadFullText(item.link, item.content ?? "");
+  const text = { html, url, fetchedAt: new Date() };
+  // Without room, the reader still gets the text, but it is not kept.
+  if (await isDatabaseFull()) return text;
   await pool.query(
     `UPDATE items SET full_html = $2, full_base_url = $3, full_fetched_at = now(),
        search_text = NULL
-     WHERE id = $1`,
-    [itemId, html, url]
+     WHERE id = $1 AND $4 >= octet_length($2) + (
+       SELECT coalesce(sum(octet_length(full_html)), 0) FROM items AS others
+       WHERE others.feed_id = items.feed_id
+     )`,
+    [itemId, html, url, MAX_FULL_TEXTS]
   );
-  return { html, url, fetchedAt: new Date() };
+  return text;
 };

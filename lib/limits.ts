@@ -1,5 +1,9 @@
+import { setTimeout } from "node:timers/promises";
 import { headers } from "next/headers";
+import type { PoolClient } from "pg";
 import { pool } from "./db";
+import { LoadError } from "./fetchUrl";
+import { transaction } from "./refresh";
 import { visitorFrom } from "./visitor";
 
 export const HOUR = 60 * 60;
@@ -43,4 +47,44 @@ export const isAvailable = async (key: string, max: number) => {
     [key, max]
   );
   return !res.rowCount;
+};
+
+const TIMEOUT = 3_000;
+
+// For queries that can take seconds, since every page needs one of the 10
+// database connections: few run at once, one per user, each for 3 seconds at
+// most. The others wait, without a connection, for `wait` milliseconds. Throws
+// a LoadError with one of the messages if that is not enough.
+// ponytail: counted per process; use database locks with several app servers.
+export const limiter = (limits: {
+  running: number;
+  wait: number;
+  busy: string; // the user's own query is still running
+  crowded: string; // those of others are
+  slow: string;
+}) => {
+  const running = new Set<string>();
+
+  return async <T>(userId: string, run: (client: PoolClient) => Promise<T>) => {
+    const end = Date.now() + limits.wait;
+    while (running.has(userId) || running.size >= limits.running) {
+      if (Date.now() > end) {
+        throw new LoadError(running.has(userId) ? limits.busy : limits.crowded);
+      }
+      await setTimeout(50);
+    }
+    running.add(userId);
+    try {
+      return await transaction(async (client) => {
+        await client.query(`SET LOCAL statement_timeout = ${TIMEOUT}`);
+        return run(client);
+      });
+    } catch (error) {
+      // Postgres: query_canceled, by the timeout
+      if ((error as { code?: string }).code !== "57014") throw error;
+      throw new LoadError(limits.slow);
+    } finally {
+      running.delete(userId);
+    }
+  };
 };

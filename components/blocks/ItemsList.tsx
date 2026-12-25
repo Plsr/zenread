@@ -100,7 +100,7 @@ export const ItemsList = (props: Props) => {
   const markAll = () =>
     run(async () => {
       setShown((shown) => ({ ...shown, restart: true }));
-      await markAllRead(newest, showHidden);
+      return markAllRead(newest, showHidden);
     });
 
   const showMore = () =>
@@ -111,7 +111,10 @@ export const ItemsList = (props: Props) => {
       const { rows, more } = result;
       startTransition(() =>
         setShown((current) => {
-          if (current.scope !== shown.scope) return current;
+          // Changed meanwhile: these rows may not follow its last one any more.
+          if (current.scope !== shown.scope || current.rows.at(-1)?.id !== id) {
+            return current;
+          }
           const ids = new Set(current.rows.map((row) => row.id));
           const added = rows.filter((row) => !ids.has(row.id));
           focusNext.current = added[0]?.id;

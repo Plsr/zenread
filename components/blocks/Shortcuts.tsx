@@ -29,7 +29,7 @@ export const Shortcuts = () => {
 
   // On small screens the list is hidden while an article is open.
   useEffect(() => {
-    if (loading.current && !opened.current?.checkVisibility()) {
+    if (loading.current && !opened.current?.getClientRects().length) {
       document.querySelector("main")?.focus();
     }
     loading.current = false;

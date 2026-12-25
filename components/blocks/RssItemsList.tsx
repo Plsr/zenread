@@ -1,7 +1,8 @@
 import { formatDistanceToNow } from "date-fns";
 import { getChannels, getFolders, getSettings } from "@/lib/database";
 import { getItems, getNewest } from "@/lib/items";
-import { getMutes } from "@/lib/mutes";
+import { LoadError } from "@/lib/fetchUrl";
+import { getMuted, getMutes } from "@/lib/mutes";
 import { parseList } from "@/lib/list";
 import { feedName } from "./feed";
 import { itemRows } from "./itemRows";
@@ -35,6 +36,13 @@ export const RssItemsList = async ({ listKey }: { listKey: string }) => {
     return <Message>Feed not found.</Message>;
   }
 
+  try {
+    await getMuted();
+  } catch (error) {
+    if (!(error instanceof LoadError)) throw error;
+    return <Message>{error.message}.</Message>;
+  }
+
   const [all, { unreadOnly }, mutes] = await Promise.all([
     getChannels(),
     getSettings(),
@@ -50,8 +58,10 @@ export const RssItemsList = async ({ listKey }: { listKey: string }) => {
   const { newest, hasUnread, old, muted } = await getNewest(list, unreadOnly);
   const { items, more } = await getItems(list, unreadOnly);
 
-  // In a combined list, the sidebar marks the broken feeds.
-  const broken = list.channelId === null ? undefined : channels.find((c) => c.broken);
+  // In a combined list, the sidebar marks the feeds with a problem.
+  const single = list.channelId === null ? undefined : channels[0];
+  const broken = single?.broken ? single : undefined;
+  const leftOut = broken ? null : single?.left_out;
 
   const empty = () => {
     if (newest.length > 0) {
@@ -64,7 +74,7 @@ export const RssItemsList = async ({ listKey }: { listKey: string }) => {
       return "No feeds in this folder. Choose “Move to folder” in the options of a feed.";
     }
     if (list.channelId === null) return "No articles yet.";
-    if (broken) return ""; // the notice says it
+    if (broken || leftOut) return ""; // the notice says it
     const [{ error, fetched }] = channels;
     return error
       ? `Could not load this feed: ${error}.`
@@ -94,7 +104,7 @@ export const RssItemsList = async ({ listKey }: { listKey: string }) => {
       unreadOnly={unreadOnly}
       empty={empty()}
       notice={
-        broken && (
+        broken ? (
           <div className="border-b bg-muted px-4 py-3 text-sm wrap-anywhere">
             <p className="font-medium">This feed is not updating</p>
             <p className="mb-2 text-muted-foreground">
@@ -105,6 +115,13 @@ export const RssItemsList = async ({ listKey }: { listKey: string }) => {
             </p>
             <RetryFeed channelId={broken.id} />
           </div>
+        ) : (
+          leftOut && (
+            <div className="border-b bg-muted px-4 py-3 text-sm">
+              <p className="font-medium">Some new articles are missing</p>
+              <p className="text-muted-foreground">{leftOut}.</p>
+            </div>
+          )
         )
       }
     />

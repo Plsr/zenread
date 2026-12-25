@@ -1,7 +1,8 @@
 import { setTimeout } from "node:timers/promises";
 import type { PoolClient } from "pg";
 import { pool } from "./db";
-import { ACCESSIBLE, HIDDEN } from "./items";
+import { ACCESSIBLE, hidden } from "./items";
+import { getMuted } from "./mutes";
 import { longId, parseItemId, ReaderError } from "./readerIds";
 import { transaction } from "./refresh";
 import { sanitizeArticle } from "./sanitize";
@@ -97,16 +98,16 @@ export const listItemIds = async (
   };
   const condition =
     feedId !== undefined
-      ? "channels.id = $5"
+      ? "channels.id = $6"
       : folderName
-        ? "channels.folder_id = (SELECT id FROM folders WHERE user_id = $1 AND name = $5)"
+        ? "channels.folder_id = (SELECT id FROM folders WHERE user_id = $1 AND name = $6)"
         : kind && Object.hasOwn(conditions, kind) && conditions[kind];
   if (!condition) throw new ReaderError("Unknown stream");
   if (exclude && state(exclude) !== "read") throw new ReaderError("Unknown filter");
 
   const count = Math.min(Math.max(limit, 1), MAX_IDS);
   const res = await pool.query<{ id: number }>(
-    `SELECT items.id FROM ${ACCESSIBLE} AND ${condition} AND NOT ${HIDDEN}
+    `SELECT items.id FROM ${ACCESSIBLE} AND ${condition} AND NOT ${hidden("$5")}
        ${exclude ? "AND read_at IS NULL" : ""}
        AND items.id < $2 AND items.created_at >= to_timestamp($3)
      ORDER BY items.id DESC LIMIT $4`,
@@ -115,6 +116,7 @@ export const listItemIds = async (
       Math.min(after, 2 ** 31 - 1),
       since,
       count + 1,
+      await getMuted(userId),
       ...[feedId ?? folderName].filter((value) => value !== undefined),
     ]
   );
@@ -284,11 +286,11 @@ export const markFeedRead = async (userId: string, stream: string, until: number
      SELECT channels.user_id, items.id, now()
      FROM items JOIN channels USING (feed_id)
        LEFT JOIN item_states ON item_id = items.id AND item_states.user_id = channels.user_id
-     WHERE channels.id = $2 AND channels.user_id = $1 AND NOT ${HIDDEN}
+     WHERE channels.id = $2 AND channels.user_id = $1 AND NOT ${hidden("$4")}
        AND ($3::float8 = 0 OR items.created_at <= to_timestamp($3 / 1000000))
      ORDER BY items.id
      ON CONFLICT (user_id, item_id) DO UPDATE SET read_at = excluded.read_at
      WHERE state.read_at IS NULL`,
-    [userId, feedId, until]
+    [userId, feedId, until, await getMuted(userId)]
   );
 };

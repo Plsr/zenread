@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { getTokenUser, tokenFrom } from "@/lib/appPasswords";
+import { LoadError } from "@/lib/fetchUrl";
 import { claim, getVisitor, HOUR, isAvailable } from "@/lib/limits";
 import {
   editTags,
@@ -144,6 +145,8 @@ const handle = async (request: NextRequest) => {
     if (error instanceof ReaderError || error instanceof URIError) {
       return text(error.message, 400);
     }
+    // Muted words took too long. Apps keep what they have and ask again later.
+    if (error instanceof LoadError) return text(error.message, 503);
     throw error;
   }
 };

@@ -77,6 +77,9 @@ create index if not exists feeds_next_fetch_at_idx on feeds (next_fetch_at);
 alter table feeds add column if not exists moved_to text;
 alter table feeds add column if not exists moved_since timestamptz;
 
+-- Why the last answer was not stored completely, null if it was
+alter table feeds add column if not exists left_out text;
+
 -- Fills in the feed of a new subscription. A trigger, so it also covers the old
 -- version of the app, which knows no feeds and still runs during a deploy.
 alter table channels add column if not exists feed_id integer references feeds (id);
@@ -232,7 +235,7 @@ alter table channels add column if not exists folder_id integer references folde
 create index if not exists channels_folder_id_idx on channels (folder_id);
 alter table user_settings add column if not exists unread_only boolean not null default false;
 
--- Hides unread articles older than this; null never does. See HIDDEN in lib/items.ts.
+-- Hides unread articles older than this; null never does. See hidden in lib/items.ts.
 alter table channels add column if not exists hide_after_days integer;
 -- Whether the feed's articles are part of the "All" list.
 alter table channels add column if not exists in_all boolean not null default true;
@@ -257,7 +260,7 @@ create or replace function spaced(text) returns text language sql immutable stri
     '[\s\u0001-\u002f:-@\[-`{-\u00bf\u060c\u061b\u061f\u2000-\u206f\u3000-\u303f]+', ' ', 'g')
 $$;
 
--- The articles a user muted, per subscription. One combined query for each
+-- The articles a user muted, in the feeds they follow. One combined query for each
 -- scope, so that the index on search_vector finds them all in one go.
 --
 -- In long texts the index stops counting positions (after 16,383 words, or 256
@@ -265,8 +268,8 @@ $$;
 -- each other there. For those that have all the words, strpos looks for the
 -- phrase itself: as typed, then between word boundaries.
 -- ponytail: a phrase that late is missed if punctuation interrupts it.
-create or replace function muted_items(reader text)
-returns table (item_id integer, channel_id integer) language sql stable as $$
+create or replace function muted_ids(reader text)
+returns setof integer language sql stable as $$
   with muted as materialized (
     select mutes.channel_id, word, query, numnode(query) > 1 as is_phrase,
       '(' || regexp_replace(query::text, '<[^>]*>', '&', 'g') || ')' as all_words
@@ -278,7 +281,8 @@ returns table (item_id integer, channel_id integer) language sql stable as $$
   ), found as materialized (
     select items.id, items.feed_id, scopes.channel_id
     from scopes join items on search_vector @@ scopes.all_words
-    where not has_phrase or search_vector @@ scopes.query or exists (
+    where items.feed_id = any (array(select feed_id from channels where user_id = reader))
+      and (not has_phrase or search_vector @@ scopes.query or exists (
       select 1 from muted, lateral (
         select title || ' ' || coalesce(search_text, excerpt) as text
       ) as article
@@ -287,9 +291,9 @@ returns table (item_id integer, channel_id integer) language sql stable as $$
         and search_vector @@ muted.all_words::tsquery
         and strpos(lower(text), lower(word)) > 0
         and strpos(spaced(text), spaced(word)) > 0
-    )
+    ))
   )
-  select found.id, channels.id
+  select distinct found.id
   from found join channels on channels.feed_id = found.feed_id and channels.user_id = reader
   where found.channel_id is null or found.channel_id = channels.id
 $$;
