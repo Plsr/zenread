@@ -148,11 +148,11 @@ const getContents = async (userId: string, ids: number[]) => {
        coalesce(nullif(channels.name, ''), nullif(feeds.title, '')) AS feed_title
      FROM ${ACCESSIBLE} AND items.id IN (
        SELECT id FROM (
-         SELECT id, sum(octet_length(content)) OVER (ORDER BY id DESC)
-           - octet_length(content) AS bytes_before
-         FROM items WHERE id = ANY ($2::int[])
+         SELECT id, sum(bytes) OVER (ORDER BY id DESC) - bytes AS bytes_before
+         FROM items, coalesce(octet_length(content), 0) AS bytes
+         WHERE id = ANY ($2::int[])
        ) AS sized
-       WHERE coalesce(bytes_before, 0) < $3
+       WHERE bytes_before < $3
      )
      ORDER BY items.id DESC`,
     [userId, ids, MAX_BYTES]
