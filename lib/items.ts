@@ -4,7 +4,7 @@ import { LoadError } from "./fetchUrl";
 import { loadFullText } from "./fullText";
 import { claim, HOUR } from "./limits";
 import type { List } from "./list";
-import { indexItems, transaction } from "./refresh";
+import { transaction } from "./refresh";
 
 export type ListItem = {
   id: number;
@@ -242,6 +242,5 @@ export const getFullText = async (itemId: number): Promise<FullText | undefined>
      WHERE id = $1`,
     [itemId, html, url]
   );
-  await indexItems();
   return { html, url, fetchedAt: new Date() };
 };

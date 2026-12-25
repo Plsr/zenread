@@ -201,7 +201,7 @@ export const transaction = async <T>(run: (client: PoolClient) => Promise<T>) =>
 
 // Prepares new and changed articles for the search, one at a time so that it
 // never blocks the server for long.
-export const indexItems = async () => {
+const indexItems = async () => {
   for (let found = true; found; ) {
     found = await transaction(async (client) => {
       const res = await client.query<{ id: number; html: string }>(
