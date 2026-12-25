@@ -5,7 +5,7 @@ import { useSelectedLayoutSegment } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { loadMore, markAllRead, setUnreadOnly } from "@/actions";
 import { focusFirst } from "@/lib/focus";
-import { mergeRows, withoutOld } from "@/lib/list";
+import { mergeRows, withoutHidden } from "@/lib/list";
 import { Button } from "../ui/button";
 import type { ItemRow } from "./itemRows";
 
@@ -21,7 +21,8 @@ type Props = {
   page: Page;
   newest: [number, number][];
   hasUnread: boolean;
-  hidden: number;
+  old: number; // hidden for their age
+  muted: number; // hidden for a word
   showHidden: boolean; // whether the hidden articles are in the rows
   unreadOnly: boolean;
   empty: string;
@@ -40,7 +41,8 @@ const headerButton =
 
 export const ItemsList = (props: Props) => {
   const { list, title, page, newest, hasUnread, unreadOnly, empty, notice } = props;
-  const { hidden, showHidden } = props;
+  const { old, muted, showHidden } = props;
+  const hidden = old + muted;
   const openId = useSelectedLayoutSegment();
   const [shown, setShown] = useState({ ...page, page, restart: false });
   const [pending, startTransition] = useTransition();
@@ -98,7 +100,7 @@ export const ItemsList = (props: Props) => {
   const markAll = () =>
     run(async () => {
       setShown((shown) => ({ ...shown, restart: true }));
-      await markAllRead(newest, showHidden);
+      return markAllRead(newest, showHidden);
     });
 
   const showMore = () =>
@@ -171,11 +173,14 @@ export const ItemsList = (props: Props) => {
       </div>
       {(hidden > 0 || showHidden) && (
         <p className="border-b px-4 py-2 text-xs text-muted-foreground">
-          {hidden || "No"} older {hidden === 1 ? "article" : "articles"}{" "}
-          {showHidden && hidden ? "shown" : "hidden"}{" "}
+          {[old && `${old} older`, muted && `${muted} muted`]
+            .filter(Boolean)
+            .join(" and ") || "No hidden"}{" "}
+          {hidden === 1 ? "article" : "articles"}{" "}
+          {hidden > 0 && (showHidden ? "shown" : "hidden")}{" "}
           <Link
             id="toggle-hidden"
-            href={`/channel/${showHidden ? withoutOld(list) : `${list}-old`}`}
+            href={`/channel/${showHidden ? withoutHidden(list) : `${list}-hidden`}`}
             onClick={() => {
               toggledHidden = true;
             }}
@@ -183,7 +188,7 @@ export const ItemsList = (props: Props) => {
           >
             {!showHidden ? "Show" : hidden ? "Hide" : "Back"}
             <span className="sr-only">
-              {showHidden && !hidden ? " to the list" : " older articles"}
+              {showHidden && !hidden ? " to the list" : " hidden articles"}
             </span>
           </Link>
         </p>

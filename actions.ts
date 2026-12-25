@@ -33,6 +33,7 @@ import {
   setSaved,
 } from "./lib/items";
 import { parseList } from "./lib/list";
+import { addMute, MAX_LENGTH, removeMute as removeMuteDb } from "./lib/mutes";
 import { itemRows } from "./components/blocks/itemRows";
 import { auth, getUser, getUserId, sendOtpEmail } from "./lib/auth";
 import { claim, DAY, getVisitor, HOUR, isAvailable, release } from "./lib/limits";
@@ -351,7 +352,12 @@ export const markAllRead = async (
 ) => {
   if (!(await getUserId())) return;
 
-  await markAllReadDb(newest, showHidden);
+  try {
+    await markAllReadDb(newest, showHidden);
+  } catch (error) {
+    if (error instanceof LoadError) return `${error.message}.`;
+    throw error;
+  }
   revalidatePath("/", "layout");
 };
 
@@ -368,8 +374,13 @@ export const loadMore = async (
   }
 
   const { unreadOnly } = await getSettings();
-  const { items, more } = await getItems(list, unreadOnly, after);
-  return { rows: itemRows(items, list, await getChannels()), more };
+  try {
+    const { items, more } = await getItems(list, unreadOnly, after);
+    return { rows: itemRows(items, list, await getChannels()), more };
+  } catch (error) {
+    if (error instanceof LoadError) return { error: `${error.message}.` };
+    throw error;
+  }
 };
 
 export const setUnreadOnly = async (value: boolean) => {
@@ -479,6 +490,44 @@ export const setShowCounts = async (show: boolean) => {
 
   await setShowCountsDb(show);
   revalidatePath("/", "layout");
+};
+
+// Returns an error message, if any.
+export const mute = async (formData: FormData) => {
+  if (!(await getUserId())) return "Please sign in first";
+
+  // Postgres refuses control characters and halves of characters.
+  const word = String(formData.get("word") ?? "")
+    .toWellFormed()
+    .normalize("NFC")
+    .replace(/[\s\p{Cc}]+/gu, " ")
+    .trim();
+  if (word.length > MAX_LENGTH) return `Enter at most ${MAX_LENGTH} characters`;
+
+  try {
+    const error = await addMute(word, Number(formData.get("feed")) || null);
+    if (error) return error;
+  } catch (error) {
+    console.error("Failed to mute", error);
+    return "Could not mute the word";
+  }
+
+  revalidatePath("/", "layout");
+  return "";
+};
+
+export const unmute = async (id: number) => {
+  if (!(await getUserId())) return "Please sign in first";
+
+  try {
+    await removeMuteDb(id);
+  } catch (error) {
+    console.error("Failed to unmute", error);
+    return "Could not remove the word";
+  }
+
+  revalidatePath("/", "layout");
+  return "";
 };
 
 export const signOut = async () => {

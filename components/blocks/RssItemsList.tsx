@@ -1,6 +1,8 @@
 import { formatDistanceToNow } from "date-fns";
 import { getChannels, getFolders, getSettings } from "@/lib/database";
 import { getItems, getNewest } from "@/lib/items";
+import { LoadError } from "@/lib/fetchUrl";
+import { getMuted, getMutes } from "@/lib/mutes";
 import { parseList } from "@/lib/list";
 import { feedName } from "./feed";
 import { itemRows } from "./itemRows";
@@ -34,7 +36,18 @@ export const RssItemsList = async ({ listKey }: { listKey: string }) => {
     return <Message>Feed not found.</Message>;
   }
 
-  const [all, { unreadOnly }] = await Promise.all([getChannels(), getSettings()]);
+  try {
+    await getMuted();
+  } catch (error) {
+    if (!(error instanceof LoadError)) throw error;
+    return <Message>{error.message}.</Message>;
+  }
+
+  const [all, { unreadOnly }, mutes] = await Promise.all([
+    getChannels(),
+    getSettings(),
+    getMutes(),
+  ]);
   const channels = all.filter(
     ({ id, folder_id, in_all }) =>
       (in_all || list.channelId !== null || list.folderId !== null) &&
@@ -42,7 +55,7 @@ export const RssItemsList = async ({ listKey }: { listKey: string }) => {
       (list.folderId === null || folder_id === list.folderId)
   );
   // Before the articles: what arrives in between must not count as seen.
-  const { newest, hasUnread, hidden } = await getNewest(list);
+  const { newest, hasUnread, old, muted } = await getNewest(list, unreadOnly);
   const { items, more } = await getItems(list, unreadOnly);
 
   // In a combined list, the sidebar marks the feeds with a problem.
@@ -52,7 +65,7 @@ export const RssItemsList = async ({ listKey }: { listKey: string }) => {
 
   const empty = () => {
     if (newest.length > 0) {
-      return unreadOnly ? "No unread articles." : "No recent articles.";
+      return unreadOnly ? "No unread articles." : "All articles are hidden.";
     }
     if (channels.length === 0 && list.folderId === null) {
       return "All your feeds are left out of this list. Choose “Show and hide” in the options of a feed.";
@@ -79,12 +92,14 @@ export const RssItemsList = async ({ listKey }: { listKey: string }) => {
         more,
         scope: [
           unreadOnly,
+          mutes.map(({ id }) => id).join("."),
           ...channels.map((channel) => `${channel.id}:${channel.hide_after_days}`),
         ].join(),
       }}
       newest={newest}
       hasUnread={hasUnread}
-      hidden={hidden}
+      old={old}
+      muted={muted}
       showHidden={list.showHidden}
       unreadOnly={unreadOnly}
       empty={empty()}

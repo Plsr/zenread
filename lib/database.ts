@@ -3,7 +3,9 @@ import { getUserId } from "./auth";
 import { pool } from "./db";
 import { parseAddress } from "./discover";
 import type { Feed } from "./feed";
-import { HIDDEN } from "./items";
+import { LoadError } from "./fetchUrl";
+import { hidden } from "./items";
+import { getMuted } from "./mutes";
 import type { Subscription } from "./opml";
 import { storeFeed, transaction } from "./refresh";
 
@@ -30,6 +32,11 @@ export const getChannels = cache(async () => {
     return [];
   }
 
+  // Without unread counts if the muted words take too long; the lists say why.
+  const muted = await getMuted().catch((error) => {
+    if (error instanceof LoadError) return null;
+    throw error;
+  });
   const res = await pool.query<Channel>(
     // The time matters too: pressing refresh during a short outage quickly
     // adds up failures.
@@ -41,12 +48,12 @@ export const getChannels = cache(async () => {
          SELECT items.feed_id, count(*)::int AS unread
          FROM channels JOIN items USING (feed_id)
            LEFT JOIN item_states ON item_id = items.id AND item_states.user_id = $1
-         WHERE channels.user_id = $1 AND read_at IS NULL AND NOT ${HIDDEN}
+         WHERE channels.user_id = $1 AND read_at IS NULL AND $2::int[] IS NOT NULL AND NOT ${hidden("$2")}
            AND NOT EXISTS (SELECT 1 FROM user_settings WHERE user_id = $1 AND NOT show_counts)
          GROUP BY items.feed_id
        ) AS counts USING (feed_id)
      WHERE user_id = $1 ORDER BY channels.id`,
-    [userId]
+    [userId, muted]
   );
   return res.rows;
 });
