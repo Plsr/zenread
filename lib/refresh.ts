@@ -217,15 +217,21 @@ export const storeFeed = async (
 
   // A saved article may grow only if someone who saved it has room, or a feed
   // could get around that limit with updates. Otherwise the old version stays.
+  // Adds up the saved articles of each saver once, not once per article.
   const frozen = await client.query<{ guid: string }>(
-    `SELECT items.guid FROM unnest($2::text[], $3::int[]) AS new (key, size)
-       JOIN items ON feed_id = $1 AND md5(items.guid) = md5(key)
-     WHERE size > ${SIZE}
-       AND EXISTS (SELECT 1 FROM item_states WHERE item_id = items.id AND saved_at IS NOT NULL)
-       AND NOT EXISTS (
-         SELECT 1 FROM item_states AS saver WHERE item_id = items.id AND saved_at IS NOT NULL
-           AND ${roomToSave("saver.user_id", "0")}
-       )`,
+    `WITH grown AS MATERIALIZED (
+       SELECT items.id, items.guid FROM unnest($2::text[], $3::int[]) AS new (key, size)
+         JOIN items ON feed_id = $1 AND md5(items.guid) = md5(key)
+       WHERE size > ${SIZE}
+     ), saved AS MATERIALIZED (
+       SELECT item_id, user_id FROM grown JOIN item_states ON item_id = id AND saved_at IS NOT NULL
+     ), with_room AS MATERIALIZED (
+       SELECT user_id FROM (SELECT DISTINCT user_id FROM saved) AS saver
+       WHERE ${roomToSave("saver.user_id", "0")}
+     )
+     SELECT guid FROM grown
+     WHERE id IN (SELECT item_id FROM saved)
+       AND id NOT IN (SELECT item_id FROM saved JOIN with_room USING (user_id))`,
     [feedId, keys, sizes]
   );
   const isFrozen = new Set(frozen.rows.map((row) => row.guid));
