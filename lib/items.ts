@@ -184,7 +184,12 @@ export const markAllRead = async (
   await pool.query(
     `INSERT INTO item_states AS state (user_id, item_id, read_at)
      SELECT channels.user_id, items.id, now()
-     FROM unnest($2::int[], $3::int[]) AS seen (channel_id, newest)
+     FROM (
+         -- A feed sent several times would multiply its articles.
+         SELECT channel_id, max(newest) AS newest
+         FROM unnest($2::int[], $3::int[]) AS sent (channel_id, newest)
+         GROUP BY channel_id
+       ) AS seen
        JOIN channels ON channels.id = channel_id AND channels.user_id = $1
        JOIN items ON items.feed_id = channels.feed_id AND items.id <= newest
        LEFT JOIN item_states ON item_id = items.id AND item_states.user_id = channels.user_id
