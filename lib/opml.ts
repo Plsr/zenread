@@ -12,8 +12,9 @@ export type Subscription = {
 // Room for thousands of feeds, and just below what a Server Action accepts.
 export const MAX_OPML_BYTES = 1_000_000;
 
-// The parser slows down quadratically with depth.
-const MAX_DEPTH = 100;
+// The parser slows down quadratically with depth. Not lower, because every
+// outline without its closing tag adds a level.
+const MAX_DEPTH = 1_000;
 
 // Characters that XML cannot contain, not even escaped.
 const INVALID_XML = /[\0-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]|\p{Surrogate}/gu;
@@ -46,7 +47,8 @@ export const parseOpml = (body: Buffer): Subscription[] => {
           subscriptions.push({
             title,
             url,
-            folder: folders.filter((folder) => folder !== null),
+            // Shortened, or a hostile file could fill the memory with them.
+            folder: folders.filter((folder) => folder !== null).slice(0, 10),
           });
         }
         folders.push(isFeed || !title ? null : title);

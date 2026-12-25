@@ -272,7 +272,7 @@ const moveFeed = async (
     [id, newId]
   );
   // The same articles by id, else by a link that only one has, together with
-  // the title or date: another article may link to the same page. The old feed
+  // the title and date: another article may link to the same page. The old feed
   // has some twice if ids changed, since it was loaded from here for a day.
   const pairs = await client.query<{ old_id: number; new_id: number }>(
     `WITH same_guid AS (
@@ -292,7 +292,7 @@ const moveFeed = async (
        JOIN items AS old ON old.id = old_link.id
        JOIN items AS new ON new.id = new_link.id
      WHERE old_link.feed_id = $1 AND new_link.feed_id = $2
-       AND (old.title = new.title OR old.published_at = new.published_at)`,
+       AND old.title = new.title AND old.published_at = new.published_at`,
     [id, newId]
   );
   const oldIds = pairs.rows.map((pair) => pair.old_id);

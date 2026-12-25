@@ -9,6 +9,13 @@ const FEED_TYPE = /^\s*application\/(rss|atom|rdf)\+xml\s*(;|$)/i;
 // Plenty for any real page; keeps a hostile one from flooding the form.
 const MAX_LINKS = 50;
 
+// The parser slows down quadratically with depth. Links are never this deep.
+const MAX_DEPTH = 500;
+
+// A feed that is too complex to load must not pass for a page.
+const isFeed = (text: string) =>
+  /^(rss|feed|rdf:RDF)$/.test(text.match(/<([a-z][\w:]*)/i)?.[1] ?? "");
+
 const isHttp = (url: URL | null): url is URL =>
   url !== null && /^https?:$/.test(url.protocol);
 
@@ -19,7 +26,9 @@ export const parseAddress = (input: string) => {
     /^[a-z][a-z\d+.-]*:\/\//i.test(address) ? address : `https://${address}`
   );
   // A user name means an email address or a login, neither of which can load.
-  return isHttp(url) && !url.username && !url.password ? url : null;
+  if (!isHttp(url) || url.username || url.password) return null;
+  url.hash = ""; // servers never see it, so it is the same feed
+  return url;
 };
 
 // The feeds a page advertises: <link rel="alternate" type="application/rss+xml">.
@@ -27,9 +36,11 @@ export const parseAddress = (input: string) => {
 export const findFeedLinks = (html: string, pageUrl: string): FeedLink[] => {
   let base: string | undefined;
   const links: { href: string; title: string }[] = [];
+  let depth = 0;
 
   const parser = new Parser({
     onopentag(name, { href, rel, type, title }) {
+      if (++depth > MAX_DEPTH) parser.pause(); // ends here
       if (!href) return;
       if (name === "base") base ??= href;
       if (
@@ -40,6 +51,9 @@ export const findFeedLinks = (html: string, pageUrl: string): FeedLink[] => {
       ) {
         links.push({ href, title: title?.trim() ?? "" });
       }
+    },
+    onclosetag() {
+      depth--;
     },
   });
   parser.end(html);
@@ -69,6 +83,8 @@ export const loadFeedOrLinks = async (
   } catch (error) {
     const isPage = response.status >= 200 && response.status < 300;
     if (!isPage || !(error instanceof LoadError)) throw error;
-    return { links: findFeedLinks(decodeBody(response), response.url) };
+    const text = decodeBody(response);
+    if (isFeed(text)) throw error;
+    return { links: findFeedLinks(text, response.url) };
   }
 };
