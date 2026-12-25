@@ -326,6 +326,12 @@ export const saveArticle = async (
     if (result === "gone") {
       return { error: "This article is no longer available" };
     }
+    if (result === "full") {
+      return {
+        error:
+          "Your saved articles have reached the limit of 100 MB. Remove some of them first",
+      };
+    }
   } catch (error) {
     console.error("Failed to save article", error);
     return {

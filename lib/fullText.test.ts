@@ -24,6 +24,7 @@ const pages: Record<string, string> = {
     `<p>We and our partners use cookies to store information on a device, such as identifiers, and to measure the audience. Choose whether you agree. ${"You can change your choice at any time in the settings. ".repeat(4)}</p>`
   ),
   "/menu": article(`<p>${`<a href="/x">${SENTENCE}</a> `.repeat(20)}</p>`),
+  "/markup": article(`<p>${"Bees &amp; wasps. ".repeat(26_000)}</p>`),
   "/paywall": article(
     BODY,
     '<script type="application/ld+json">{"@type":"NewsArticle","isAccessibleForFree": "False"}</script>'
@@ -82,6 +83,7 @@ test("refuses what is not the whole article", async () => {
     ["/teaser", /Could not find/],
     ["/consent", /Could not find/],
     ["/menu", /Could not find/],
+    ["/markup", /Could not find/],
     ["/paywall", /subscribers/],
   ] as const) {
     await assert.rejects(loadFullText(base + path, TEASER), message, path);
