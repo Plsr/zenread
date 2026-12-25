@@ -27,7 +27,13 @@ export const ChannelsList = async () => {
             list={String(channel.id)}
             name={feedName(channel)}
             unread={channel.unread}
-            warning={channel.broken ? "not updating" : undefined}
+            warning={
+              channel.broken
+                ? "not updating"
+                : channel.left_out
+                  ? "new articles are missing"
+                  : undefined
+            }
           />
           <FeedMenu
             id={channel.id}
@@ -95,8 +101,8 @@ export const ChannelsList = async () => {
                 unread={totalUnread(feeds)}
                 // It may be collapsed.
                 warning={
-                  feeds.some(({ broken }) => broken)
-                    ? "has a feed that is not updating"
+                  feeds.some(({ broken, left_out }) => broken || left_out)
+                    ? "has a feed with a problem"
                     : undefined
                 }
               >

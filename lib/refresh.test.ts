@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { itemGuids, retryDelay } from "./refresh.ts";
+import { fitting, itemGuids, retryDelay } from "./refresh.ts";
 
 const item = (id: string, link: string, title = "") => ({
   id, link, title, date: null, summary: "", content: "",
@@ -46,4 +46,11 @@ test("failing feeds are tried less and less often", () => {
   assert.equal(retryDelay(1, "99999999"), 24 * HOUR);
   assert.equal(retryDelay(1, "nonsense"), HOUR);
   assert.ok(Math.abs(retryDelay(1, new Date(Date.now() + 3 * HOUR).toUTCString()) - 3 * HOUR) < 2000);
+});
+
+test("stores what fits, and always what does not grow", () => {
+  assert.deepEqual(fitting([4, 4, 4, 1], [-1, -1, -1, -1], 9), [true, true, false, true]);
+  assert.deepEqual(fitting([4, 9, 3], [-1, 9, 5], 5), [true, true, true]);
+  // Without any room, not even an empty article is new
+  assert.deepEqual(fitting([0, 2, 3], [-1, 2, 2], -1), [false, true, false]);
 });

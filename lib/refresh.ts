@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
-import { pool } from "./db.ts";
+import { isDatabaseFull, pool } from "./db.ts";
 import { type Feed, type Item, parseFeed } from "./feed.ts";
 import { fetchUrl, LoadError } from "./fetchUrl.ts";
 import { htmlToText, MAX_LENGTH } from "./sanitize.ts";
@@ -77,7 +77,26 @@ export const retryDelay = (errorCount: number, retryAfter?: string) => {
 // Up to 10% more, so feeds added together do not stay in step.
 const jitter = (ms: number) => ms * (1 + Math.random() * 0.1);
 
-// Saves the articles and marks the feed as fetched. Needs a transaction.
+// The text stored per feed, without what someone saved: otherwise one reader
+// could fill up a feed for all others.
+const MAX_FEED_BYTES = 10 * 1024 * 1024;
+
+const SIZE = `(octet_length(guid) + octet_length(title) + octet_length(link)
+  + octet_length(excerpt) + coalesce(octet_length(content), 0))`;
+
+// Which articles to store, given their sizes and those of their stored
+// versions, in the feed's order. What does not grow always fits.
+export const fitting = (sizes: number[], stored: number[], room: number) => {
+  let total = 0;
+  return sizes.map((size, i) => {
+    const fits = size <= stored[i] || total + size <= room;
+    if (fits) total += size;
+    return fits;
+  });
+};
+
+// Saves the articles and marks the feed as fetched. Returns whether there was
+// room for all of them. Needs a transaction.
 export const storeFeed = async (
   client: PoolClient,
   feedId: number,
@@ -108,7 +127,15 @@ export const storeFeed = async (
   feed.items.forEach((item, i) => {
     if (!items.has(guids[i])) items.set(guids[i], item);
   });
-  const rows = [...items.values()];
+  const keys = [...items.keys()];
+  const rows = [...items].map(([guid, item]) => ({
+    guid,
+    title: item.title,
+    link: item.link,
+    date: item.date,
+    excerpt: htmlToText(item.summary).slice(0, 300),
+    content: item.content.length > MAX_LENGTH ? null : item.content,
+  }));
 
   // The BBC counts edits in its ids ("...#1", "...#2"). A new number continues
   // the stored article if the link and the date are the same too. The date tells
@@ -130,12 +157,46 @@ export const storeFeed = async (
        ORDER BY stem, old.id DESC
      ) AS renamed
      WHERE items.id = renamed.id`,
-    [
-      feedId,
-      [...items.keys()],
-      rows.map((item) => item.link),
-      rows.map((item) => item.date),
-    ]
+    [feedId, keys, rows.map((item) => item.link), rows.map((item) => item.date)]
+  );
+  await client.query(
+    "UPDATE items SET left_at = now() WHERE feed_id = $1 AND left_at IS NULL AND guid <> ALL ($2::text[])",
+    [feedId, keys]
+  );
+
+  const sizes = rows.map(({ guid, title, link, excerpt, content }) =>
+    [guid, title, link, excerpt, content ?? ""].reduce(
+      (sum, text) => sum + Buffer.byteLength(text),
+      0
+    )
+  );
+  const size = sizes.reduce((sum, size) => sum + size, 0);
+  const isFull = await isDatabaseFull(client);
+  let kept = rows;
+  if (isFull || size > MAX_FEED_BYTES) {
+    const res = await client.query<{ guid: string; size: number }>(
+      `SELECT guid, ${SIZE} AS size FROM items WHERE feed_id = $1 AND guid = ANY ($2::text[])`,
+      [feedId, keys]
+    );
+    const stored = new Map(res.rows.map((row) => [row.guid, row.size]));
+    const fits = fitting(
+      sizes,
+      keys.map((guid) => stored.get(guid) ?? -1),
+      isFull ? -1 : MAX_FEED_BYTES
+    );
+    kept = rows.filter((_row, i) => fits[i]);
+  }
+  // Makes room by deleting the articles that left the feed first.
+  await client.query(
+    `DELETE FROM items USING (
+       SELECT id, sum(${SIZE}) OVER (ORDER BY left_at DESC, sort_at DESC, id DESC) AS total
+       FROM items WHERE feed_id = $1 AND left_at IS NOT NULL AND guid <> ALL ($2::text[])
+         AND NOT EXISTS (
+           SELECT 1 FROM item_states WHERE item_id = items.id AND saved_at IS NOT NULL
+         )
+     ) AS gone
+     WHERE items.id = gone.id AND total > $3`,
+    [feedId, keys, MAX_FEED_BYTES - size]
   );
 
   // Bottom up, so articles without a date keep the feed's order by id.
@@ -154,17 +215,13 @@ export const storeFeed = async (
        (excluded.title, excluded.link, excluded.excerpt, excluded.content, excluded.published_at, NULL)`,
     [
       feedId,
-      [...items.keys()],
-      rows.map((item) => item.title),
-      rows.map((item) => item.link),
-      rows.map((item) => htmlToText(item.summary).slice(0, 300)),
-      rows.map((item) => (item.content.length > MAX_LENGTH ? null : item.content)),
-      rows.map((item) => item.date),
+      kept.map((item) => item.guid),
+      kept.map((item) => item.title),
+      kept.map((item) => item.link),
+      kept.map((item) => item.excerpt),
+      kept.map((item) => item.content),
+      kept.map((item) => item.date),
     ]
-  );
-  await client.query(
-    "UPDATE items SET left_at = now() WHERE feed_id = $1 AND left_at IS NULL AND guid <> ALL ($2::text[])",
-    [feedId, [...items.keys()]]
   );
 
   // Counts from when an article left, not from its date: after one faulty
@@ -182,6 +239,25 @@ export const storeFeed = async (
     [feedId]
   );
   await client.query("SELECT start_channels($1)", [feedId]);
+
+  const complete = kept.length === rows.length;
+  // Without the ETag the feed sends everything again, and what was left out
+  // gets another chance.
+  await client.query(
+    `UPDATE feeds SET left_out = $2::text,
+       etag = CASE WHEN $2 IS NULL THEN etag END,
+       last_modified = CASE WHEN $2 IS NULL THEN last_modified END
+     WHERE id = $1`,
+    [
+      feedId,
+      complete
+        ? null
+        : isFull
+          ? "zenread has run out of space"
+          : "This feed is larger than the 10 MB zenread stores of it",
+    ]
+  );
+  return complete;
 };
 
 export const transaction = async <T>(run: (client: PoolClient) => Promise<T>) => {
@@ -205,7 +281,8 @@ const indexItems = async () => {
   for (let found = true; found; ) {
     found = await transaction(async (client) => {
       const res = await client.query<{ id: number; html: string }>(
-        `SELECT id, concat_ws('<p>', content, full_html) AS html FROM items
+        `SELECT id, concat_ws('<p>', coalesce(content, excerpt), full_html) AS html
+         FROM items
          WHERE search_text IS NULL ORDER BY id DESC LIMIT 1 FOR UPDATE SKIP LOCKED`
       );
       const [item] = res.rows;
@@ -280,7 +357,10 @@ const moveFeed = async (
     [url]
   );
   const newId = res.rows[0].id;
-  await storeFeed(client, newId, feed);
+  if (!(await storeFeed(client, newId, feed))) {
+    // Rather stay with the old articles, and try again in a day.
+    throw new LoadError("There is no room to follow this feed to its new address");
+  }
 
   // Who follows both keeps the subscription to the new address, under the name
   // they had for the old one unless they renamed the new one.
@@ -423,7 +503,8 @@ export const refreshDue = async () => {
     workers.add(worker);
   }
   await Promise.all(workers);
-  await indexItems();
+  // The feeds are stored by now, and the next run tries again.
+  await indexItems().catch((error) => console.error("Failed to index articles", error));
 };
 
 // Keeps addresses and old sign-ins no longer than needed, as /privacy promises.
@@ -455,6 +536,9 @@ const tick = async () => {
       ]);
     });
     await purgeExpired();
+    if (await isDatabaseFull()) {
+      console.error("Database larger than MAX_DATABASE_MB: no new articles are stored");
+    }
   } catch (error) {
     console.error("Refresh loop failed", error);
   }
