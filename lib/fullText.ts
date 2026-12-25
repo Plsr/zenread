@@ -105,5 +105,7 @@ const load = async (articleUrl: string, feedHtml: string) => {
     throw new LoadError("The page has no more text than the feed");
   }
 
-  return { url: URL.parse(base ?? "", response.url)?.href ?? response.url, html };
+  const baseUrl = URL.parse(base ?? "", response.url);
+  const isHttp = /^https?:$/.test(baseUrl?.protocol ?? "");
+  return { url: isHttp && baseUrl ? baseUrl.href : response.url, html };
 };
