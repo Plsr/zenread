@@ -250,7 +250,8 @@ export const getFullText = async (itemId: number): Promise<FullText | undefined>
   // Without room, the reader still gets the text, but it is not kept.
   if (await isDatabaseFull()) return text;
   await pool.query(
-    `UPDATE items SET full_html = $2, full_base_url = $3, full_fetched_at = now()
+    `UPDATE items SET full_html = $2, full_base_url = $3, full_fetched_at = now(),
+       search_text = NULL
      WHERE id = $1 AND $4 >= octet_length($2) + (
        SELECT coalesce(sum(octet_length(full_html)), 0) FROM items AS others
        WHERE others.feed_id = items.feed_id

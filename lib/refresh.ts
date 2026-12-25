@@ -4,6 +4,7 @@ import { isDatabaseFull, pool } from "./db.ts";
 import { type Feed, type Item, parseFeed } from "./feed.ts";
 import { fetchUrl, LoadError } from "./fetchUrl.ts";
 import { htmlToText, MAX_LENGTH } from "./sanitize.ts";
+import { searchText } from "./searchText.ts";
 
 const WORKERS = 8; // fewer than the connections in the pool
 const HOUR = 60 * 60 * 1000;
@@ -259,7 +260,8 @@ export const storeFeed = async (
      ORDER BY position DESC
      ON CONFLICT (feed_id, md5(guid)) DO UPDATE SET
        title = excluded.title, link = excluded.link, excerpt = excluded.excerpt,
-       content = excluded.content, published_at = excluded.published_at
+       content = excluded.content, published_at = excluded.published_at,
+       search_text = NULL
      WHERE (items.title, items.link, items.excerpt, items.content, items.published_at)
        IS DISTINCT FROM
        (excluded.title, excluded.link, excluded.excerpt, excluded.content, excluded.published_at)`,
@@ -321,6 +323,42 @@ export const transaction = async <T>(run: (client: PoolClient) => Promise<T>) =>
     // Closes the connection, which also rolls back.
     client.release(true);
     throw error;
+  }
+};
+
+// Prepares new and changed articles for the search, one at a time so that it
+// never blocks the server for long. One pass runs at a time: each uses one of
+// the few database connections, and it also finds what is added meanwhile.
+let indexing = false;
+const indexItems = async () => {
+  if (indexing) return;
+  indexing = true;
+  try {
+    await indexAll();
+  } catch (error) {
+    // The feeds are stored by now, and the next run tries again.
+    console.error("Failed to index articles", error);
+  } finally {
+    indexing = false;
+  }
+};
+
+const indexAll = async () => {
+  for (let found = true; found; ) {
+    found = await transaction(async (client) => {
+      const res = await client.query<{ id: number; html: string }>(
+        `SELECT id, concat_ws('<p>', coalesce(content, excerpt), full_html) AS html
+         FROM items
+         WHERE search_text IS NULL ORDER BY id DESC LIMIT 1 FOR UPDATE SKIP LOCKED`
+      );
+      const [item] = res.rows;
+      if (!item) return false;
+      await client.query("UPDATE items SET search_text = $2 WHERE id = $1", [
+        item.id,
+        searchText(item.html),
+      ]);
+      return true;
+    });
   }
 };
 
@@ -533,6 +571,7 @@ export const refreshDue = async () => {
     workers.add(worker);
   }
   await Promise.all(workers);
+  void indexItems();
 };
 
 // Keeps addresses and old sign-ins no longer than needed, as /privacy promises.
