@@ -134,9 +134,11 @@ const handle = async (request: NextRequest) => {
     if (!userId) return text("Unauthorized", 401);
 
     const form = isPost && (await readForm(request));
-    const response = await inTurn(userId, () =>
-      form ? post(path, form, userId) : get(path, searchParams, userId)
-    );
+    const response = await inTurn(userId, async () => {
+      // Nobody waits for this answer anymore. Changes are still carried out.
+      if (path.includes("/stream/") && request.signal.aborted) return text("Cancelled", 499);
+      return form ? post(path, form, userId) : get(path, searchParams, userId);
+    });
     return response ?? text("Not implemented", 501);
   } catch (error) {
     if (error instanceof ReaderError || error instanceof URIError) {

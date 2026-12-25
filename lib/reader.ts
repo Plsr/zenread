@@ -271,10 +271,13 @@ export const editTags = async (
 };
 
 // Hidden articles stay unread, as with "Mark all as read" on the web. So do those
-// that arrived after until, in microseconds, if the app says when it last synced.
+// that arrived after until, if the app says when it last synced (0: it does not).
 export const markFeedRead = async (userId: string, stream: string, until: number) => {
   const feedId = parseFeedId(stream);
   if (feedId === undefined) throw new ReaderError("Unknown stream");
+
+  // In microseconds, but some apps send milliseconds or seconds.
+  while (until > 0 && until < 1e15) until *= 1000;
 
   await pool.query(
     `INSERT INTO item_states AS state (user_id, item_id, read_at)
