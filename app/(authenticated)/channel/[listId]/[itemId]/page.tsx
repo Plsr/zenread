@@ -1,6 +1,7 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Article } from "@/components/blocks/Article";
 import { listTitle } from "@/components/blocks/RssItemsList";
+import { getUserId } from "@/lib/auth";
 import { getItem } from "@/lib/items";
 
 export default async function Page({
@@ -8,6 +9,10 @@ export default async function Page({
 }: {
   params: Promise<{ listId: string; itemId: string }>;
 }) {
+  // Layouts do not run again when a link is followed, so each page checks.
+  if (!(await getUserId())) {
+    redirect("/login");
+  }
   const { listId, itemId } = await params;
   const title = await listTitle(listId);
 
