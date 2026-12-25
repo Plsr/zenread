@@ -50,9 +50,9 @@ const signIn = async (request: Request) => {
   return text(`SID=${token}\nLSID=null\nAuth=${token}\n`);
 };
 
-const number = (value: string | null) => {
+const number = (value: string | null, maxDigits = 10) => {
   if (value === null || value === "") return undefined;
-  if (!/^\d{1,10}$/.test(value)) throw new ReaderError("Invalid number");
+  if (!/^\d+$/.test(value) || value.length > maxDigits) throw new ReaderError("Invalid number");
   return Number(value);
 };
 
@@ -96,8 +96,28 @@ const post = async (path: string, form: URLSearchParams, userId: string) => {
       await editTags(userId, form.getAll("i"), form.getAll("a"), form.getAll("r"));
       return text("OK");
     case "reader/api/0/mark-all-as-read":
-      await markFeedRead(userId, form.get("s") ?? "");
+      await markFeedRead(userId, form.get("s") ?? "", number(form.get("ts"), 17) ?? 0);
       return text("OK");
+  }
+};
+
+// One request at a time per account, so that nobody can take up the server or
+// all database connections. The others wait: Capy Reader sends eight at once.
+// ponytail: counted per process; use database locks with several app servers.
+const MAX_WAITING = 50;
+const queues = new Map<string, { last: Promise<unknown>; length: number }>();
+
+const inTurn = async <T,>(userId: string, run: () => Promise<T>) => {
+  const queue = queues.get(userId) ?? { last: Promise.resolve(), length: 0 };
+  if (queue.length >= MAX_WAITING) return text("Too many requests at once", 429);
+  queues.set(userId, queue);
+  queue.length++;
+  const result = queue.last.then(run);
+  queue.last = result.catch(() => {});
+  try {
+    return await result;
+  } finally {
+    if (--queue.length === 0) queues.delete(userId);
   }
 };
 
@@ -113,9 +133,10 @@ const handle = async (request: NextRequest) => {
     const userId = token && (await getTokenUser(token));
     if (!userId) return text("Unauthorized", 401);
 
-    const response = isPost
-      ? await post(path, await readForm(request), userId)
-      : await get(path, searchParams, userId);
+    const form = isPost && (await readForm(request));
+    const response = await inTurn(userId, () =>
+      form ? post(path, form, userId) : get(path, searchParams, userId)
+    );
     return response ?? text("Not implemented", 501);
   } catch (error) {
     if (error instanceof ReaderError || error instanceof URIError) {

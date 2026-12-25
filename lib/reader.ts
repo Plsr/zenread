@@ -1,3 +1,4 @@
+import { setTimeout } from "node:timers/promises";
 import type { PoolClient } from "pg";
 import { pool } from "./db";
 import { ACCESSIBLE, HIDDEN } from "./items";
@@ -140,6 +141,31 @@ type ContentRow = {
 
 const TOO_LONG = "<p>This article is too long to show here. Open the original to read it.</p>";
 
+// Sanitizing blocks the server for everyone. So articles wait for each other,
+// and other requests regularly get as much time as they took.
+let busy = 0;
+let turn: Promise<unknown> = Promise.resolve();
+
+const sanitizeInTurn = (html: string, baseUrl: string) => {
+  const result = turn.then(() => {
+    const start = performance.now();
+    try {
+      return sanitizeArticle(html, baseUrl);
+    } finally {
+      busy += performance.now() - start;
+    }
+  });
+  turn = result
+    .catch(() => {})
+    .then(async () => {
+      if (busy < 20) return;
+      const pause = busy;
+      busy = 0;
+      await setTimeout(pause);
+    });
+  return result;
+};
+
 const getContents = async (userId: string, ids: number[]) => {
   const res = await pool.query<ContentRow>(
     `SELECT items.id, items.title, link, content, sort_at,
@@ -157,29 +183,32 @@ const getContents = async (userId: string, ids: number[]) => {
      ORDER BY items.id DESC`,
     [userId, ids, MAX_BYTES]
   );
-  return res.rows.map((item) => ({
-    id: longId(item.id),
-    title: item.title || "Untitled",
-    published: Math.floor(item.sort_at.getTime() / 1000),
-    canonical: item.link ? [{ href: item.link }] : [],
-    summary: {
-      content:
-        item.content === null
-          ? TOO_LONG
-          : (sanitizeArticle(item.content, item.link || item.base_url) ?? TOO_LONG),
-    },
-    categories: [
-      `${STATE}reading-list`,
-      ...(item.read ? [`${STATE}read`] : []),
-      ...(item.saved ? [`${STATE}starred`] : []),
-    ],
-    origin: {
-      // Saved from a feed the user no longer follows: 0 is no feed.
-      streamId: `feed/${item.channel_id ?? 0}`,
-      title: item.feed_title ?? new URL(item.feed_url).hostname,
-      htmlUrl: new URL(item.feed_url).origin,
-    },
-  }));
+  const contents = [];
+  for (const item of res.rows) {
+    const html =
+      item.content === null
+        ? null
+        : await sanitizeInTurn(item.content, item.link || item.base_url);
+    contents.push({
+      id: longId(item.id),
+      title: item.title || "Untitled",
+      published: Math.floor(item.sort_at.getTime() / 1000),
+      canonical: item.link ? [{ href: item.link }] : [],
+      summary: { content: html ?? TOO_LONG },
+      categories: [
+        `${STATE}reading-list`,
+        ...(item.read ? [`${STATE}read`] : []),
+        ...(item.saved ? [`${STATE}starred`] : []),
+      ],
+      origin: {
+        // Saved from a feed the user no longer follows: 0 is no feed.
+        streamId: `feed/${item.channel_id ?? 0}`,
+        title: item.feed_title ?? new URL(item.feed_url).hostname,
+        htmlUrl: new URL(item.feed_url).origin,
+      },
+    });
+  }
+  return contents;
 };
 
 export const getItemsContents = (userId: string, ids: string[]) =>
@@ -241,8 +270,9 @@ export const editTags = async (
   });
 };
 
-// Hidden articles stay unread, as with "Mark all as read" on the web.
-export const markFeedRead = async (userId: string, stream: string) => {
+// Hidden articles stay unread, as with "Mark all as read" on the web. So do those
+// that arrived after until, in microseconds, if the app says when it last synced.
+export const markFeedRead = async (userId: string, stream: string, until: number) => {
   const feedId = parseFeedId(stream);
   if (feedId === undefined) throw new ReaderError("Unknown stream");
 
@@ -252,9 +282,10 @@ export const markFeedRead = async (userId: string, stream: string) => {
      FROM items JOIN channels USING (feed_id)
        LEFT JOIN item_states ON item_id = items.id AND item_states.user_id = channels.user_id
      WHERE channels.id = $2 AND channels.user_id = $1 AND NOT ${HIDDEN}
+       AND ($3::float8 = 0 OR items.created_at <= to_timestamp($3 / 1000000))
      ORDER BY items.id
      ON CONFLICT (user_id, item_id) DO UPDATE SET read_at = excluded.read_at
      WHERE state.read_at IS NULL`,
-    [userId, feedId]
+    [userId, feedId, until]
   );
 };
