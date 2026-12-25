@@ -4,7 +4,7 @@ import { pool } from "./db";
 import { ACCESSIBLE, hidden } from "./items";
 import { getMuted } from "./mutes";
 import { longId, parseItemId, ReaderError } from "./readerIds";
-import { transaction } from "./refresh";
+import { transaction, withoutRoom } from "./refresh";
 import { sanitizeArticle } from "./sanitize";
 
 // The parts of the Google Reader API that Newsboat and Capy Reader use, served
@@ -242,7 +242,9 @@ const lockFeeds = (client: PoolClient, ids: number[]) =>
   );
 
 // Marks articles as read or saved, or not. Other tags are ignored: Newsboat
-// also sends "kept-unread".
+// also sends "kept-unread". So are stars for which the user has no room: after an
+// error, Capy Reader would send all waiting stars again with every refresh, and
+// one that does not fit would block the others.
 export const editTags = async (
   userId: string,
   itemIds: string[],
@@ -255,6 +257,9 @@ export const editTags = async (
 
   await transaction(async (client) => {
     await lockFeeds(client, ids);
+    const tooLarge = new Set(
+      adds.includes("starred") ? await withoutRoom(client, userId, ids) : []
+    );
     for (const [name, column] of [["read", "read_at"], ["starred", "saved_at"]]) {
       if (!adds.includes(name) && !removes.includes(name)) continue;
       // Unread keeps the row, so that start_channels does not mark it read
@@ -266,7 +271,11 @@ export const editTags = async (
          ORDER BY items.id
          ON CONFLICT (user_id, item_id) DO UPDATE
            SET ${column} = CASE WHEN $3 THEN coalesce(state.${column}, now()) END`,
-        [userId, ids, adds.includes(name)]
+        [
+          userId,
+          name === "starred" ? ids.filter((id) => !tooLarge.has(id)) : ids,
+          adds.includes(name),
+        ]
       );
     }
   });

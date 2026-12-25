@@ -82,7 +82,9 @@ const AccountPage = async () => {
             {process.env.BETTER_AUTH_URL}/api/greader
           </p>
           <p className="text-sm text-muted-foreground">
-            Revoking a password signs that app out.
+            Revoking a password signs that app out. Once your saved articles
+            reach 100 MB, an article you star in an app is not saved, and the
+            app may not tell you.
           </p>
         </div>
         <AppPasswords passwords={await getAppPasswords(user.id)} />

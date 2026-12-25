@@ -74,6 +74,9 @@ test("makes links absolute", () => {
 
 test("refuses articles that would block the server", () => {
   assert.equal(sanitizeArticle("<p>".repeat(400_000), base), null);
+  assert.equal(sanitizeArticle("<b>x</b>".repeat(13_000), base), null);
+  assert.equal(sanitizeArticle("&amp;".repeat(26_000), base), null);
+  assert.ok(sanitizeArticle("<b>x</b>".repeat(12_000) + "word ".repeat(100_000), base));
 });
 
 test("excerpts skip large tags at the start", () => {

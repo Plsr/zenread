@@ -12,8 +12,9 @@ const MAX_LINKS = 50;
 // The parser slows down quadratically with depth. Links are never this deep.
 const MAX_DEPTH = 500;
 
-// Parsing blocks the server. Links are near the start, usually in <head>.
-const MAX_SEARCHED = 1_000_000;
+// Parsing blocks the server. Links are usually in <head>, but on YouTube they
+// come after about 880,000 characters.
+const MAX_SEARCHED = 2_000_000;
 
 // A feed that is too complex to load must not pass for a page.
 const isFeed = (text: string) =>

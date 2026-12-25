@@ -14,14 +14,29 @@ const videoHosts = [
   "player.vimeo.com",
 ];
 
-// Sanitizing blocks the server: about half a second at this length in the worst
-// case. The longest article in 505 from long-form blogs had 570,000 characters.
+// Sanitizing blocks the server, on every view. The longest article in 505 from
+// long-form blogs had 570,000 characters.
 export const MAX_LENGTH = 1_000_000;
+
+// Tags and entities cost far more time than text. At this number most articles
+// take 20 to 40 ms, and about 110 ms if all of it is images. The most in 1,072
+// articles from long-form blogs was 18,276, for a post with highlighted code.
+const MAX_MARKUP = 25_000;
+
+// Whether sanitizeArticle would return null
+export const isTooLong = (html: string) => {
+  if (html.length > MAX_LENGTH) return true;
+  let count = 0;
+  for (let i = 0; i < html.length; i++) {
+    if ((html[i] === "<" || html[i] === "&") && ++count > MAX_MARKUP) return true;
+  }
+  return false;
+};
 
 // For anything a feed or web page provides. Links and media become absolute.
 // Returns null if the article is too long to show.
 export const sanitizeArticle = (html: string, baseUrl: string) => {
-  if (html.length > MAX_LENGTH) return null;
+  if (isTooLong(html)) return null;
 
   const absolute = (tagName: string, attribs: sanitizeHtml.Attributes) => {
     for (const name of ["href", "src", "poster"]) {
