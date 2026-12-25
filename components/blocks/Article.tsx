@@ -8,10 +8,11 @@ import { SaveButton } from "./SaveButton";
 
 type Props = {
   item: FullItem;
-  list: number | "saved"; // where it was opened from, a channel id or "saved"
+  list: string; // where it was opened from: "saved", or see lib/list.ts
+  listName: string;
 };
 
-export const Article = ({ item, list }: Props) => {
+export const Article = ({ item, list, listName }: Props) => {
   return (
     <div key={item.id} data-article className="h-full overflow-y-auto overscroll-contain">
       <article className="mx-auto max-w-[calc(52ch+2rem)] px-4 py-6 wrap-anywhere lg:max-w-[calc(52ch+4rem)] lg:px-8 lg:py-10">
@@ -20,7 +21,7 @@ export const Article = ({ item, list }: Props) => {
           className="mb-4 flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground lg:hidden"
         >
           <ChevronLeftIcon className="size-4 shrink-0" />
-          <bdi>{list === "saved" ? "Saved" : feedName(item)}</bdi>
+          <bdi>{listName}</bdi>
         </Link>
         <header className="mb-8">
           {/* Negative tracking pulls apart the joined letters of Arabic script. */}
@@ -32,12 +33,10 @@ export const Article = ({ item, list }: Props) => {
           >
             {itemTitle(item)}
           </h1>
-          {list === "saved" && (
-            <p className="mb-1 text-sm text-muted-foreground">
-              <bdi>{feedName(item)}</bdi>
-            </p>
-          )}
-          <ItemDate item={item} />
+          <div className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+            {list !== String(item.channel_id) && <bdi>{feedName(item)}</bdi>}
+            <ItemDate item={item} />
+          </div>
           {item.link && (
             <a
               href={item.link}
@@ -54,7 +53,7 @@ export const Article = ({ item, list }: Props) => {
           <ReadState
             itemId={item.id}
             read={item.read}
-            channelId={list === "saved" ? undefined : list}
+            list={list === "saved" ? undefined : list}
           />
         </div>
         <ItemContent

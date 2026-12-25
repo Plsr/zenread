@@ -1,16 +1,19 @@
 import { getUserId } from "./auth";
 import { pool } from "./db";
+import type { List } from "./list";
 import { canSave, transaction } from "./refresh";
 
 export type ListItem = {
   id: number;
+  channel_id: number;
   title: string; // may be empty
   excerpt: string; // plain text
   published_at: Date | null;
   read: boolean;
+  sort: number; // the date it is sorted by, in microseconds
 };
 
-export type FullItem = Omit<ListItem, "excerpt"> & {
+export type FullItem = Omit<ListItem, "channel_id" | "excerpt" | "sort"> & {
   link: string; // may be empty
   base_url: string; // of the feed, for articles without a link
   content: string | null; // unsafe HTML, null if too long to show
@@ -20,7 +23,8 @@ export type FullItem = Omit<ListItem, "excerpt"> & {
   url: string; // of the feed
 };
 
-export type SavedItem = Omit<ListItem, "read"> & Pick<FullItem, "name" | "url">;
+export type SavedItem = Omit<ListItem, "channel_id" | "read" | "sort"> &
+  Pick<FullItem, "name" | "url">;
 
 // Items are shared by all users: every query must go through a subscription or
 // the user's own item_states. This one is for single items, with the user's id
@@ -31,17 +35,50 @@ export const ACCESSIBLE = `
     LEFT JOIN item_states ON item_id = items.id AND item_states.user_id = $1
   WHERE (channels.id IS NOT NULL OR saved_at IS NOT NULL)`;
 
-// There is no limit here because storeFeed caps how many a feed keeps.
-export const getItems = async (channelId: number) => {
+// The one condition that says which articles a list of followed feeds has.
+const IN_LIST = `channels.user_id = $1
+  AND ($2::int IS NULL OR channels.id = $2)
+  AND ($3::int IS NULL OR folder_id = $3)`;
+
+const PAGE = 100;
+
+// Newest first, by a date that is never missing or in the future (sort_at).
+// Pass the last article shown to get the ones after it.
+export const getItems = async (
+  { channelId, folderId }: List,
+  unreadOnly: boolean,
+  after?: { id: number; sort: number }
+) => {
   const res = await pool.query<ListItem>(
-    `SELECT items.id, title, excerpt, published_at, read_at IS NOT NULL AS read
+    `SELECT items.id, channels.id AS channel_id, title, excerpt, published_at,
+       read_at IS NOT NULL AS read,
+       (extract(epoch FROM sort_at) * 1000000)::float8 AS sort
      FROM items JOIN channels USING (feed_id)
        LEFT JOIN item_states ON item_id = items.id AND item_states.user_id = channels.user_id
-     WHERE channels.id = $1 AND channels.user_id = $2
-     ORDER BY sort_at DESC, items.id DESC`,
-    [channelId, await getUserId()]
+     WHERE ${IN_LIST}
+       AND (NOT $4 OR read_at IS NULL)
+       AND ($5::bigint IS NULL OR
+         (sort_at, items.id) < ('epoch'::timestamptz + $5 * interval '1 microsecond', $6::int))
+     ORDER BY sort_at DESC, items.id DESC LIMIT ${PAGE + 1}`,
+    [await getUserId(), channelId, folderId, unreadOnly, after?.sort, after?.id]
   );
-  return res.rows;
+  return { items: res.rows.slice(0, PAGE), more: res.rows.length > PAGE };
+};
+
+// For "Mark all as read": the highest article id of each subscription in the
+// list, and whether anything is unread.
+export const getNewest = async ({ channelId, folderId }: List) => {
+  const res = await pool.query<{ id: number; newest: number; unread: boolean }>(
+    `SELECT channels.id, max(items.id) AS newest, bool_or(read_at IS NULL) AS unread
+     FROM items JOIN channels USING (feed_id)
+       LEFT JOIN item_states ON item_id = items.id AND item_states.user_id = channels.user_id
+     WHERE ${IN_LIST} GROUP BY channels.id`,
+    [await getUserId(), channelId, folderId]
+  );
+  return {
+    newest: res.rows.map((row): [number, number] => [row.id, row.newest]),
+    hasUnread: res.rows.some((row) => row.unread),
+  };
 };
 
 // Newest saved first, also those of feeds the user no longer follows.
@@ -124,17 +161,23 @@ export const setSaved = async (
   });
 };
 
-// Pass the highest id in the list the user saw: ids only grow within a feed, so
-// articles that arrived since stay unread, whatever their date.
-export const markAllRead = async (channelId: number, lastId: number) => {
+// Pass what getNewest returned with the list the user saw: ids only grow within
+// a feed, so articles that arrived since stay unread, whatever their date.
+export const markAllRead = async (newest: [number, number][]) => {
   await pool.query(
     `INSERT INTO item_states AS state (user_id, item_id, read_at)
      SELECT user_id, items.id, now()
-     FROM items JOIN channels USING (feed_id)
-     WHERE channels.id = $1 AND user_id = $2 AND items.id <= $3
+     FROM (
+         -- A feed sent several times would multiply its articles.
+         SELECT channel_id, max(newest) AS newest
+         FROM unnest($2::int[], $3::int[]) AS sent (channel_id, newest)
+         GROUP BY channel_id
+       ) AS seen
+       JOIN channels ON channels.id = channel_id AND user_id = $1
+       JOIN items ON items.feed_id = channels.feed_id AND items.id <= newest
      ORDER BY items.id
      ON CONFLICT (user_id, item_id) DO UPDATE SET read_at = excluded.read_at
      WHERE state.read_at IS NULL`,
-    [channelId, await getUserId(), lastId]
+    [await getUserId(), newest.map(([id]) => id), newest.map(([, id]) => id)]
   );
 };

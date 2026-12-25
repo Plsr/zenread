@@ -1,0 +1,48 @@
+// A list of articles, named by the first part of its address: "all",
+// "folder-7", or "42" for the subscription with that id.
+export type List = { channelId: number | null; folderId: number | null };
+
+export const parseList = (key: string): List | undefined => {
+  if (key === "all") return { channelId: null, folderId: null };
+
+  const [, folder, digits] = key.match(/^(folder-)?([1-9]\d{0,9})$/) ?? [];
+  const id = Number(digits);
+  // Postgres raises an error for larger ids.
+  if (!digits || id > 2 ** 31 - 1) return;
+  return folder
+    ? { channelId: null, folderId: id }
+    : { channelId: id, folderId: null };
+};
+
+type Row = { id: number; sort: number; read: boolean };
+type Page<T> = { rows: T[]; more: boolean };
+
+const compare = (a: Row, b: Row) => b.sort - a.sort || b.id - a.id;
+
+// Brings a list on screen up to date with its newly loaded first page. Rows
+// from further pages stay. With keepRead, so do rows missing from the page:
+// "Unread only" leaves out what was just read, but it must not vanish under
+// the reader.
+export const mergeRows = <T extends Row>(
+  shown: Page<T>,
+  page: Page<T>,
+  keepRead: boolean
+): Page<T> => {
+  const ids = new Set(page.rows.map(({ id }) => id));
+  const last = page.more ? page.rows.at(-1) : undefined;
+  // Nothing in common: articles in between would be missing.
+  if (last && !shown.rows.some(({ id }) => ids.has(id))) return page;
+
+  const missing = shown.rows.filter(({ id }) => !ids.has(id));
+  const further = missing.filter((row) => last && compare(last, row) < 0);
+  const read = keepRead
+    ? missing
+        .filter((row) => !further.includes(row))
+        .map((row) => ({ ...row, read: true }))
+    : [];
+
+  return {
+    rows: [...page.rows, ...read, ...further].sort(compare),
+    more: further.length > 0 ? shown.more : page.more,
+  };
+};

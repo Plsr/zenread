@@ -10,12 +10,21 @@ import {
   markFeedsDue,
   removeChannel as removeChannelDb,
   renameChannel as renameChannelDb,
+  moveChannel as moveChannelDb,
+  moveToNewFolder,
+  removeFolder as removeFolderDb,
+  renameFolder as renameFolderDb,
+  setFolderCollapsed as setFolderCollapsedDb,
   setShowCounts as setShowCountsDb,
+  getSettings,
+  setUnreadOnly as setUnreadOnlyDb,
 } from "./lib/database";
 import { type FeedLink, loadFeedOrLinks, parseAddress } from "./lib/discover";
 import { loadFeed } from "./lib/feed";
 import { LoadError } from "./lib/fetchUrl";
-import { markAllRead as markAllReadDb, setRead, setSaved } from "./lib/items";
+import { getItems, markAllRead as markAllReadDb, setRead, setSaved } from "./lib/items";
+import { parseList } from "./lib/list";
+import { itemRows } from "./components/blocks/itemRows";
 import { auth, getUser, getUserId, sendOtpEmail } from "./lib/auth";
 import { claim, DAY, getVisitor, HOUR, isAvailable, release } from "./lib/limits";
 import { pool } from "./lib/db";
@@ -185,7 +194,6 @@ export const importOpml = async (
   }
 };
 
-// Waits for new articles, but not for the slowest servers.
 export const refreshFeeds = async () => {
   if (!(await getUserId())) return;
 
@@ -207,6 +215,9 @@ export const retryFeed = async (channelId: number) => {
     : "This takes longer than usual. Reload the page in a minute.";
 };
 
+const nameError = (name: string) =>
+  !name ? "Enter a name" : name.length > 200 ? "Use at most 200 characters" : "";
+
 export const renameChannel = async (
   id: number,
   _prevState: unknown,
@@ -216,11 +227,8 @@ export const renameChannel = async (
   // The name goes back with every error so the form can keep it.
   const fail = (message: string) => ({ status: "error", message, name });
 
-  if (!name) {
-    return fail("Enter a name");
-  }
-  if (name.length > 200) {
-    return fail("Use at most 200 characters");
+  if (nameError(name)) {
+    return fail(nameError(name));
   }
 
   try {
@@ -260,12 +268,15 @@ export const markRead = async (itemId: number) => {
 };
 
 // Back to the list, because an open article counts as read.
-export const markUnread = async (channelId: number, itemId: number) => {
+export const markUnread = async (
+  listKey: string,
+  itemId: number
+) => {
   if (!(await getUserId())) return;
 
   await setRead(itemId, false);
   revalidatePath("/", "layout");
-  redirect(`/channel/${Number(channelId)}`, RedirectType.replace);
+  redirect(`/channel/${parseList(listKey) ? listKey : ""}`, RedirectType.replace);
 };
 
 // Returns an error message, if any. With confirm, nothing changed yet: ask the
@@ -301,11 +312,104 @@ export const saveArticle = async (
   return { error: "" };
 };
 
-export const markAllRead = async (channelId: number, lastId: number) => {
+export const markAllRead = async (newest: [number, number][]) => {
   if (!(await getUserId())) return;
 
-  await markAllReadDb(channelId, lastId);
+  await markAllReadDb(newest);
   revalidatePath("/", "layout");
+};
+
+// Reads only, but a lot. The first page comes with the list itself.
+export const loadMore = async (
+  listKey: string,
+  after: { id: number; sort: number }
+) => {
+  const list = parseList(listKey);
+  const userId = await getUserId();
+  if (!userId || !list) return { rows: [], more: false };
+  if (!(await claim(`more:${userId}`, 600, HOUR))) {
+    return { error: "You are loading articles very fast. Try again in an hour" };
+  }
+
+  const { unreadOnly } = await getSettings();
+  const { items, more } = await getItems(list, unreadOnly, after);
+  return { rows: itemRows(items, list, await getChannels()), more };
+};
+
+export const setUnreadOnly = async (value: boolean) => {
+  if (!(await getUserId())) return;
+
+  await setUnreadOnlyDb(value);
+  revalidatePath("/", "layout");
+};
+
+// folder is the id of a folder, "new" for one called name, or "" for none.
+export const moveChannel = async (id: number, formData: FormData) => {
+  const userId = await getUserId();
+  if (!userId) return "Please sign in first";
+
+  const folder = String(formData.get("folder") ?? "");
+  const name = String(formData.get("name") ?? "").trim();
+  const error = folder === "new" && nameError(name);
+  if (error) return error;
+
+  try {
+    if (!(await claim(`move:${userId}`, 600, HOUR))) {
+      return "You are moving feeds very fast. Try again in an hour";
+    }
+    if (folder === "new") await moveToNewFolder(id, name);
+    else await moveChannelDb(id, Number(folder) || null);
+  } catch (error) {
+    console.error("Failed to move feed", error);
+    return "Could not move the feed";
+  }
+
+  revalidatePath("/", "layout");
+  return "";
+};
+
+export const renameFolder = async (
+  id: number,
+  _prevState: unknown,
+  formData: FormData
+) => {
+  const name = String(formData.get("name") ?? "").trim();
+  const fail = (message: string) => ({ status: "error", message, name });
+
+  if (!(await getUserId())) return fail("Please sign in first");
+  if (nameError(name)) return fail(nameError(name));
+
+  try {
+    if (!(await renameFolderDb(id, name))) {
+      return fail("You already have a folder with this name");
+    }
+  } catch (error) {
+    console.error("Failed to rename folder", error);
+    return fail("Could not rename the folder");
+  }
+
+  revalidatePath("/", "layout");
+  return { status: "success", message: "", name };
+};
+
+export const removeFolder = async (id: number, isOpen: boolean) => {
+  if (!(await getUserId())) return "Please sign in first";
+
+  try {
+    await removeFolderDb(id);
+  } catch (error) {
+    console.error("Failed to delete folder", error);
+    return "Could not delete the folder";
+  }
+
+  revalidatePath("/", "layout");
+  if (isOpen) redirect("/channel/all", RedirectType.replace);
+  return "";
+};
+
+// Nothing to revalidate: the browser already shows it.
+export const setFolderCollapsed = async (id: number, collapsed: boolean) => {
+  if (await getUserId()) await setFolderCollapsedDb(id, collapsed);
 };
 
 export const setShowCounts = async (show: boolean) => {

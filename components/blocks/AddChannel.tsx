@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { closeFeeds, focusFirst } from "@/lib/focus";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -17,13 +18,14 @@ import { AddChannelForm } from "./AddChannelForm";
 export const AddChannel = () => {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  // Opening the added feed replaces this component, button included, so focus
+  // With the first feed the empty page goes away, button included, so focus
   // moves to the new feed list instead of getting lost.
   const wasOpened = useRef(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   useEffect(
     () => () => {
       if (wasOpened.current && document.activeElement === document.body) {
-        document.getElementById("feeds")?.focus();
+        focusFirst("feeds", "feeds-button");
       }
     },
     []
@@ -41,13 +43,23 @@ export const AddChannel = () => {
       open={open}
       onOpenChange={(next) => {
         wasOpened.current = next;
+        if (next) closeFeeds();
         setOpen(next);
       }}
     >
       <DialogTrigger asChild>
-        <Button>Add feed</Button>
+        <Button ref={trigger}>Add feed</Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent
+        onCloseAutoFocus={(event) => {
+          // The button is out of sight if the feeds were a popover.
+          event.preventDefault();
+          trigger.current?.focus();
+          if (document.activeElement !== trigger.current) {
+            focusFirst("feeds-button");
+          }
+        }}
+      >
         <DialogHeader>
           <DialogTitle>Add feed</DialogTitle>
           <DialogDescription>

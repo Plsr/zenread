@@ -69,11 +69,25 @@ export const parseOpml = (body: Buffer): Subscription[] => {
   return subscriptions;
 };
 
-export const toOpml = (channels: { name: string; url: string }[]) => {
+// Feeds of one folder must follow each other.
+export const toOpml = (
+  channels: { name: string; url: string; folder?: string }[]
+) => {
   const attribute = (value: string) => escape(value.replace(INVALID_XML, ""));
-  const outlines = channels.map(({ name, url }) => {
+  const outlines = channels.map(({ name, url, folder }, i) => {
     const title = attribute(name);
-    return `    <outline type="rss" text="${title}" title="${title}" xmlUrl="${attribute(url)}"/>\n`;
+    const feed = `    <outline type="rss" text="${title}" title="${title}" xmlUrl="${attribute(url)}"/>\n`;
+    if (!folder) return feed;
+
+    const label = attribute(folder);
+    return [
+      channels[i - 1]?.folder !== folder &&
+        `    <outline text="${label}" title="${label}">\n`,
+      `  ${feed}`,
+      channels[i + 1]?.folder !== folder && "    </outline>\n",
+    ]
+      .filter(Boolean)
+      .join("");
   });
 
   return `<?xml version="1.0" encoding="UTF-8"?>

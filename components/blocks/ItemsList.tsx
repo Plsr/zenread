@@ -1,0 +1,207 @@
+"use client";
+
+import Link from "next/link";
+import { useSelectedLayoutSegment } from "next/navigation";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { loadMore, markAllRead, setUnreadOnly } from "@/actions";
+import { mergeRows } from "@/lib/list";
+import { Button } from "../ui/button";
+import type { ItemRow } from "./itemRows";
+
+type Page = {
+  rows: ItemRow[];
+  more: boolean;
+  scope: string; // what the rows were chosen by; if it changes, start over
+};
+
+type Props = {
+  list: string;
+  title: string;
+  page: Page;
+  newest: [number, number][];
+  hasUnread: boolean;
+  unreadOnly: boolean;
+  empty: string;
+  notice?: React.ReactNode; // above the articles
+};
+
+// ReadState reports here, since the server only sends the first page again.
+export const READ_EVENT = "zenread:read";
+export type ReadEvent = CustomEvent<{ id: number; read: boolean }>;
+
+const headerButton =
+  "px-2 text-xs aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:bg-transparent";
+
+export const ItemsList = (props: Props) => {
+  const { list, title, page, newest, hasUnread, unreadOnly, empty, notice } = props;
+  const openId = useSelectedLayoutSegment();
+  const [shown, setShown] = useState({ ...page, page, restart: false });
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState("");
+  const focusNext = useRef<number>(undefined);
+
+  // The server sent the list again, for example because an article was read.
+  if (shown.page !== page) {
+    const restart = shown.restart || shown.scope !== page.scope;
+    setShown({
+      ...(restart ? page : mergeRows(shown, page, unreadOnly)),
+      scope: page.scope,
+      page,
+      restart: false,
+    });
+  }
+
+  useEffect(() => {
+    const update = (event: Event) => {
+      const { id, read } = (event as ReadEvent).detail;
+      setShown((shown) => ({
+        ...shown,
+        rows: shown.rows.map((row) => (row.id === id ? { ...row, read } : row)),
+      }));
+    };
+    window.addEventListener(READ_EVENT, update);
+    return () => window.removeEventListener(READ_EVENT, update);
+  }, []);
+
+  // "Show more" disappears at the end of the list, so focus moves on.
+  useEffect(() => {
+    if (focusNext.current === undefined) return;
+    document.getElementById(`item-${focusNext.current}`)?.focus();
+    focusNext.current = undefined;
+  }, [shown.rows]);
+
+  // The action may return an error message.
+  const run = (action: () => Promise<string | void>) => {
+    if (pending) return;
+    setError("");
+    startTransition(async () => {
+      try {
+        setError((await action()) ?? "");
+      } catch {
+        setError("That did not work. Try again");
+      }
+    });
+  };
+
+  const markAll = () =>
+    run(async () => {
+      setShown((shown) => ({ ...shown, restart: true }));
+      await markAllRead(newest);
+    });
+
+  const showMore = () =>
+    run(async () => {
+      const { id, sort } = shown.rows[shown.rows.length - 1];
+      const result = await loadMore(list, { id, sort });
+      if ("error" in result) return result.error;
+      const { rows, more } = result;
+      startTransition(() =>
+        setShown((current) => {
+          // Changed meanwhile: these rows may not follow its last one any more.
+          if (current.scope !== shown.scope || current.rows.at(-1)?.id !== id) {
+            return current;
+          }
+          const ids = new Set(current.rows.map((row) => row.id));
+          const added = rows.filter((row) => !ids.has(row.id));
+          focusNext.current = added[0]?.id;
+          return { ...current, rows: [...current.rows, ...added], more };
+        })
+      );
+    });
+
+  return (
+    <>
+      <div className="border-b px-4 pt-3 pb-1">
+        <h2
+          // RetryFeed moves focus here once the feed works again.
+          id="feed-title"
+          tabIndex={-1}
+          title={title}
+          className="truncate text-sm font-semibold"
+        >
+          <bdi>{title}</bdi>
+        </h2>
+        <div className="-mx-2 flex justify-between">
+          <Button
+            variant="ghost"
+            size="sm"
+            role="switch"
+            aria-checked={unreadOnly}
+            aria-disabled={pending}
+            className={`${headerButton} gap-2`}
+            onClick={() => run(() => setUnreadOnly(!unreadOnly))}
+          >
+            <span
+              aria-hidden
+              className={`flex h-4 w-7 items-center rounded-full border border-foreground/60 px-0.5 ${
+                unreadOnly ? "justify-end bg-foreground" : ""
+              }`}
+            >
+              <span
+                className={`size-2.5 rounded-full ${
+                  unreadOnly ? "bg-background" : "bg-foreground/60"
+                }`}
+              />
+            </span>
+            Unread only
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className={headerButton}
+            aria-disabled={pending || !hasUnread}
+            onClick={() => hasUnread && markAll()}
+          >
+            Mark all as read
+          </Button>
+        </div>
+      </div>
+      {error && (
+        <p role="alert" className="px-4 py-2 text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      {notice}
+      {shown.rows.length === 0 && empty && (
+        <p className="p-4 text-sm text-muted-foreground">{empty}</p>
+      )}
+      <ul className="min-h-0 flex-1 divide-y overflow-y-auto overscroll-contain">
+        {shown.rows.map(({ id, read, content }) => (
+          <li key={id}>
+            <Link
+              id={`item-${id}`}
+              href={`/channel/${list}/${id}`}
+              aria-current={openId === String(id) ? "page" : undefined}
+              data-read={read || undefined}
+              className="group/item relative block px-4 py-3 wrap-anywhere -outline-offset-2 hover:bg-accent/60 aria-[current]:bg-accent"
+            >
+              {!read && (
+                <>
+                  <span
+                    aria-hidden
+                    className="absolute top-[1.125rem] left-1.5 size-1.5 rounded-full bg-foreground"
+                  />
+                  <span className="sr-only">Unread</span>
+                </>
+              )}
+              {content}
+            </Link>
+          </li>
+        ))}
+        {shown.more && (
+          <li className="p-3">
+            <Button
+              variant="outline"
+              size="sm"
+              className="w-full aria-disabled:opacity-50"
+              aria-disabled={pending}
+              onClick={showMore}
+            >
+              {pending ? "Loading…" : "Show more"}
+            </Button>
+          </li>
+        )}
+      </ul>
+    </>
+  );
+};

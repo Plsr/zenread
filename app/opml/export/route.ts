@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { feedName } from "@/components/blocks/feed";
 import { getUserId } from "@/lib/auth";
-import { getChannels } from "@/lib/database";
+import { getChannels, getFolders } from "@/lib/database";
 import { toOpml } from "@/lib/opml";
 
 export const GET = async () => {
@@ -9,9 +9,17 @@ export const GET = async () => {
     redirect("/login");
   }
 
-  const channels = await getChannels();
+  const [channels, folders] = await Promise.all([getChannels(), getFolders()]);
   const file = toOpml(
-    channels.map((channel) => ({ name: feedName(channel), url: channel.url }))
+    [...folders, { id: null, name: undefined }].flatMap((folder) =>
+      channels
+        .filter((channel) => channel.folder_id === folder.id)
+        .map((channel) => ({
+          name: feedName(channel),
+          url: channel.url,
+          folder: folder.name,
+        }))
+    )
   );
   return new Response(file, {
     headers: {
