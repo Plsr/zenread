@@ -86,9 +86,12 @@ const MAX_SAVED_BYTES = 100 * 1024 * 1024;
 const SIZE = `(octet_length(guid) + octet_length(title) + octet_length(link)
   + octet_length(excerpt) + coalesce(octet_length(content), 0))`;
 
+// Extracted texts have their own limit per feed, but count as saved.
+const SAVED_SIZE = `(${SIZE} + coalesce(octet_length(full_html), 0))`;
+
 // SQL: whether the saved articles of a user, plus some bytes, are within the limit
-const roomToSave = (user: string, extra: string) => `(
-  SELECT coalesce(sum(${SIZE}), 0) + ${extra} <= ${MAX_SAVED_BYTES}
+export const roomToSave = (user: string, extra: string) => `(
+  SELECT coalesce(sum(${SAVED_SIZE}), 0) + ${extra} <= ${MAX_SAVED_BYTES}
   FROM item_states JOIN items ON items.id = item_id
   WHERE user_id = ${user} AND saved_at IS NOT NULL)`;
 
@@ -97,7 +100,7 @@ const roomToSave = (user: string, extra: string) => `(
 export const canSave = async (client: PoolClient, userId: string, itemId: number) => {
   await client.query(`SELECT 1 FROM "user" WHERE id = $1 FOR NO KEY UPDATE`, [userId]);
   const res = await client.query(
-    `SELECT 1 FROM (SELECT id, feed_id, ${SIZE} AS size FROM items) AS new
+    `SELECT 1 FROM (SELECT id, feed_id, ${SAVED_SIZE} AS size FROM items) AS new
      WHERE id = $2 AND feed_id IN (SELECT feed_id FROM channels WHERE user_id = $1)
        AND NOT ${roomToSave("$1", "new.size")}
        AND NOT EXISTS (SELECT 1 FROM item_states

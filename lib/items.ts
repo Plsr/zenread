@@ -4,7 +4,7 @@ import { LoadError } from "./fetchUrl";
 import { loadFullText } from "./fullText";
 import { claim, HOUR } from "./limits";
 import type { List } from "./list";
-import { canSave, transaction } from "./refresh";
+import { canSave, roomToSave, transaction } from "./refresh";
 
 export type ListItem = {
   id: number;
@@ -254,6 +254,12 @@ export const getFullText = async (itemId: number): Promise<FullText | undefined>
      WHERE id = $1 AND $4 >= octet_length($2) + (
        SELECT coalesce(sum(octet_length(full_html)), 0) FROM items AS others
        WHERE others.feed_id = items.feed_id
+     ) AND (
+       NOT EXISTS (SELECT 1 FROM item_states WHERE item_id = $1 AND saved_at IS NOT NULL)
+       OR EXISTS (
+         SELECT 1 FROM item_states AS saver WHERE item_id = $1 AND saved_at IS NOT NULL
+           AND ${roomToSave("saver.user_id", "octet_length($2)")}
+       )
      )`,
     [itemId, html, url, MAX_FULL_TEXTS]
   );
