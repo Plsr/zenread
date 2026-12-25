@@ -74,6 +74,16 @@ test("refuses other and hostile files", () => {
   assert.throws(() => parse('<outline text="a">'.repeat(50_000)), /too many nested/);
 });
 
+test("reads a long list without closing tags", () => {
+  const list = Array.from(
+    { length: 900 },
+    (_, i) => `<outline text="${i}" xmlUrl="https://a.example/${i}">`
+  );
+  const found = parse(list.join(""));
+  assert.equal(found.length, 900);
+  assert.deepEqual(found[899].folder, []);
+});
+
 test("does not expand entities or load external ones", () => {
   const file = opml(
     '<outline text="&b;&x;" xmlUrl="https://a.example/feed"/>',
