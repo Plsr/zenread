@@ -205,7 +205,8 @@ const indexItems = async () => {
   for (let found = true; found; ) {
     found = await transaction(async (client) => {
       const res = await client.query<{ id: number; html: string }>(
-        `SELECT id, concat_ws('<p>', content, full_html) AS html FROM items
+        `SELECT id, concat_ws('<p>', coalesce(content, excerpt), full_html) AS html
+         FROM items
          WHERE search_text IS NULL ORDER BY id DESC LIMIT 1 FOR UPDATE SKIP LOCKED`
       );
       const [item] = res.rows;
@@ -423,7 +424,8 @@ export const refreshDue = async () => {
     workers.add(worker);
   }
   await Promise.all(workers);
-  await indexItems();
+  // The feeds are stored by now, and the next run tries again.
+  await indexItems().catch((error) => console.error("Failed to index articles", error));
 };
 
 // Keeps addresses and old sign-ins no longer than needed, as /privacy promises.
