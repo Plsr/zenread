@@ -6,11 +6,11 @@ import { MAX_LENGTH } from "./sanitize.ts";
 import type { Extracted, Request } from "./fullText.worker.ts";
 
 // Extraction can take minutes on a page built for it, and one process serves
-// everyone. So it runs in a thread that can be stopped, and one at a time: the
-// whole process can reach about 470 MB during one.
+// everyone. So it runs in a thread that can be stopped, and one page
+// at a time, download included: the whole process can reach about 470 MB.
 const TIMEOUT = 5_000;
 const MAX_MEMORY_MB = 256;
-const MAX_WAIT = 3_000;
+const MAX_WAIT = 10_000;
 let busy = false;
 
 // Shorter than this is a caption or an error, not an article.
@@ -20,14 +20,21 @@ const SHORT_TEXT = 1_500;
 const NOT_AN_ARTICLE =
   /\b(cookies|consent|captcha|javascript|ad ?blocker|are you a robot|not a robot|you are human|subscribe to (read|continue)|subscribers only|already a subscriber|(sign|log) in to|create (a free|an) account|access denied)\b/i;
 
-const extract = async (request: Request) => {
+const oneAtATime = async <T>(run: () => Promise<T>) => {
   for (const end = Date.now() + MAX_WAIT; busy; await setTimeout(50)) {
     if (Date.now() > end) {
       throw new LoadError("Another article is being loaded. Try again in a moment");
     }
   }
   busy = true;
+  try {
+    return await run();
+  } finally {
+    busy = false;
+  }
+};
 
+const extract = async (request: Request) => {
   const worker = new Worker(new URL("./fullText.worker.ts", import.meta.url), {
     resourceLimits: { maxOldGenerationSizeMb: MAX_MEMORY_MB },
   });
@@ -45,14 +52,16 @@ const extract = async (request: Request) => {
   } finally {
     clearTimeout(timer);
     await worker.terminate();
-    busy = false;
   }
 };
 
 // The text of an article's own page, for feeds that only send a teaser. The
 // result is unsafe HTML: render it with sanitizeArticle(html, url). Throws a
 // LoadError when there is no page or its text looks incomplete.
-export const loadFullText = async (articleUrl: string, feedHtml: string) => {
+export const loadFullText = (articleUrl: string, feedHtml: string) =>
+  oneAtATime(() => load(articleUrl, feedHtml));
+
+const load = async (articleUrl: string, feedHtml: string) => {
   const response = await fetchUrl(articleUrl, {
     accept: "text/html, application/xhtml+xml",
   });
