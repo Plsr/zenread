@@ -53,7 +53,7 @@ Do these on the live server first, then remove the `ALLOWED_EMAILS` line from `d
 
    For a plain SQL backup, use `psql -U zenread -d restore_test` instead of `pg_restore`.
 5. **Alert.** Point an uptime monitor outside the server at `https://<your domain>/health`. It answers 503 if the database is down or feeds have not been refreshed for 5 minutes, otherwise 200. Stop the `db` service briefly to see the alert arrive.
-6. **Email allowance.** At most 100 codes a day go to addresses without an account, and 20 to each account. Set `SIGN_UP_CODES_PER_DAY` to match your email plan; 0 stops new sign-ups.
+6. **Email allowance.** At most 100 codes a day go to addresses without an account, and 20 to each account. Set `SIGN_UP_CODES_PER_DAY` to match your email plan; 0 stops new sign-ups, and anything but a whole number counts as 100.
 
 Limits: 10 sign-in codes a day and 20 code attempts an hour per visitor, 200 feeds, 60 new feeds an hour and 10 imports a day per account.
 
