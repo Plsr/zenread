@@ -44,7 +44,11 @@ export default async function ListLayout({
           {listId === "saved" ? <SavedItemsList /> : <RssItemsList listKey={listId} />}
         </Suspense>
       </section>
-      <main className="min-h-0 min-w-0 flex-1 max-lg:not-has-[[data-article]]:hidden">
+      <main
+        // Shortcuts moves focus here on small screens.
+        tabIndex={-1}
+        className="outline-hidden min-h-0 min-w-0 flex-1 max-lg:not-has-[[data-article]]:hidden"
+      >
         {children}
       </main>
     </>

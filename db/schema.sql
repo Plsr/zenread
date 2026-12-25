@@ -239,3 +239,4 @@ alter table user_settings add column if not exists unread_only boolean not null 
 alter table channels add column if not exists hide_after_days integer;
 -- Whether the feed's articles are part of the "All" list.
 alter table channels add column if not exists in_all boolean not null default true;
+alter table user_settings add column if not exists shortcuts boolean not null default true;

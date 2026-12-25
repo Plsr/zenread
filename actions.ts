@@ -17,6 +17,7 @@ import {
   renameFolder as renameFolderDb,
   setDisplay as setDisplayDb,
   setFolderCollapsed as setFolderCollapsedDb,
+  setShortcuts as setShortcutsDb,
   setShowCounts as setShowCountsDb,
   getSettings,
   setUnreadOnly as setUnreadOnlyDb,
@@ -297,15 +298,17 @@ export const markRead = async (itemId: number) => {
   revalidatePath("/", "layout");
 };
 
-// Back to the list, because an open article counts as read.
+// Back to the list, because an open article counts as read. Pass null as the
+// list if the article is not open.
 export const markUnread = async (
-  listKey: string,
+  listKey: string | null,
   itemId: number
 ) => {
   if (!(await getUserId())) return;
 
   await setRead(itemId, false);
   revalidatePath("/", "layout");
+  if (listKey === null) return;
   redirect(`/channel/${parseList(listKey) ? listKey : ""}`, RedirectType.replace);
 };
 
@@ -462,6 +465,13 @@ export const removeFolder = async (id: number, isOpen: boolean) => {
 // Nothing to revalidate: the browser already shows it.
 export const setFolderCollapsed = async (id: number, collapsed: boolean) => {
   if (await getUserId()) await setFolderCollapsedDb(id, collapsed);
+};
+
+export const setShortcuts = async (value: boolean) => {
+  if (!(await getUserId())) return;
+
+  await setShortcutsDb(value);
+  revalidatePath("/", "layout");
 };
 
 export const setShowCounts = async (show: boolean) => {

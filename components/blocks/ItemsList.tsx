@@ -223,6 +223,7 @@ export const ItemsList = (props: Props) => {
         {shown.more && (
           <li className="p-3">
             <Button
+              id="show-more"
               variant="outline"
               size="sm"
               className="w-full aria-disabled:opacity-50"

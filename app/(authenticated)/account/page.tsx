@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { setShowCounts, signOut } from "@/actions";
+import { setShortcuts, setShowCounts, signOut } from "@/actions";
 import { DeleteAccountForm } from "@/components/blocks/DeleteAccountForm";
+import { ShortcutKeys } from "@/components/blocks/ShortcutKeys";
 import { Button } from "@/components/ui/button";
 import { getUser } from "@/lib/auth";
 import { getSettings } from "@/lib/database";
@@ -16,7 +17,7 @@ const AccountPage = async () => {
     redirect("/login");
   }
 
-  const { showCounts } = await getSettings();
+  const { showCounts, shortcuts } = await getSettings();
 
   return (
     <main className="mx-auto flex w-full max-w-sm flex-col gap-8 p-6 lg:pt-16">
@@ -41,6 +42,17 @@ const AccountPage = async () => {
         </p>
         <Button variant="outline" className="w-full">
           {showCounts ? "Hide unread counts" : "Show unread counts"}
+        </Button>
+      </form>
+      <form action={setShortcuts.bind(null, !shortcuts)} className="space-y-3">
+        <p className="text-sm">
+          {shortcuts
+            ? "Keyboard shortcuts while reading:"
+            : "Keyboard shortcuts are off."}
+        </p>
+        {shortcuts && <ShortcutKeys />}
+        <Button variant="outline" className="w-full">
+          {shortcuts ? "Turn off shortcuts" : "Turn on shortcuts"}
         </Button>
       </form>
       <form action={signOut}>
