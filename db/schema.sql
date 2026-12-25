@@ -77,6 +77,9 @@ create index if not exists feeds_next_fetch_at_idx on feeds (next_fetch_at);
 alter table feeds add column if not exists moved_to text;
 alter table feeds add column if not exists moved_since timestamptz;
 
+-- Why the last answer was not stored completely, null if it was
+alter table feeds add column if not exists left_out text;
+
 -- Fills in the feed of a new subscription. A trigger, so it also covers the old
 -- version of the app, which knows no feeds and still runs during a deploy.
 alter table channels add column if not exists feed_id integer references feeds (id);

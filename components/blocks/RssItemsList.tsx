@@ -56,7 +56,13 @@ export const RssItemsList = async ({ channelId }: Props) => {
           <RetryFeed channelId={channelId} />
         </div>
       )}
-      {items.length === 0 && !channel.broken && (
+      {channel.left_out && !channel.broken && (
+        <div className="border-b bg-muted px-4 py-3 text-sm">
+          <p className="font-medium">Some new articles are missing</p>
+          <p className="text-muted-foreground">{channel.left_out}.</p>
+        </div>
+      )}
+      {items.length === 0 && !channel.broken && !channel.left_out && (
         <Message>
           {channel.error
             ? `Could not load this feed: ${channel.error}.`
