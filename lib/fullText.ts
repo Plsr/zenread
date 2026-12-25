@@ -2,7 +2,7 @@ import { setTimeout } from "node:timers/promises";
 import { Worker } from "node:worker_threads";
 import { decodeBody } from "./feed.ts";
 import { fetchUrl, LoadError } from "./fetchUrl.ts";
-import { MAX_LENGTH } from "./sanitize.ts";
+import { isTooLong } from "./sanitize.ts";
 import type { Extracted, Request } from "./fullText.worker.ts";
 
 // Extraction can take minutes on a page built for it, and one process serves
@@ -95,7 +95,7 @@ const load = async (articleUrl: string, feedHtml: string) => {
 
   if (
     text.length < MIN_TEXT ||
-    html.length > MAX_LENGTH || // sanitizeArticle would show nothing
+    isTooLong(html) ||
     linkText.length > text.length / 2 || // a menu or a list of other articles
     (text.length < SHORT_TEXT && NOT_AN_ARTICLE.test(text))
   ) {

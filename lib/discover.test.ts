@@ -96,7 +96,7 @@ test("is not slowed down by a deep page", { timeout: 2000 }, () => {
 
 test("does not search all of a huge page", () => {
   const link = '<link rel="alternate" type="application/rss+xml" href="/feed">';
-  const text = "word ".repeat(300_000);
+  const text = "word ".repeat(500_000);
   assert.equal(findFeedLinks(link + text, "https://example.com/").length, 1);
   assert.equal(findFeedLinks(text + link, "https://example.com/").length, 0);
 });
