@@ -321,8 +321,23 @@ export const transaction = async <T>(run: (client: PoolClient) => Promise<T>) =>
 };
 
 // Prepares new and changed articles for the search, one at a time so that it
-// never blocks the server for long.
+// never blocks the server for long. One pass runs at a time: each uses one of
+// the few database connections, and it also finds what is added meanwhile.
+let indexing = false;
 const indexItems = async () => {
+  if (indexing) return;
+  indexing = true;
+  try {
+    await indexAll();
+  } catch (error) {
+    // The feeds are stored by now, and the next run tries again.
+    console.error("Failed to index articles", error);
+  } finally {
+    indexing = false;
+  }
+};
+
+const indexAll = async () => {
   for (let found = true; found; ) {
     found = await transaction(async (client) => {
       const res = await client.query<{ id: number; html: string }>(
@@ -550,8 +565,7 @@ export const refreshDue = async () => {
     workers.add(worker);
   }
   await Promise.all(workers);
-  // The feeds are stored by now, and the next run tries again.
-  await indexItems().catch((error) => console.error("Failed to index articles", error));
+  void indexItems();
 };
 
 // Keeps addresses and old sign-ins no longer than needed, as /privacy promises.
@@ -589,7 +603,7 @@ const tick = async () => {
   } catch (error) {
     console.error("Refresh loop failed", error);
   }
-  refreshDue().catch((error) => console.error("Indexing failed", error));
+  void refreshDue();
 };
 
 export const startRefreshLoop = () => {
