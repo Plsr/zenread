@@ -94,8 +94,8 @@ export const fitting = (sizes: number[], stored: number[], room: number) => {
   });
 };
 
-// Saves the articles and marks the feed as fetched. Returns whether there was
-// room for all of them. Needs a transaction.
+// Saves the articles, as far as there is room, and marks the feed as fetched.
+// Needs a transaction.
 export const storeFeed = async (
   client: PoolClient,
   feedId: number,
@@ -159,7 +159,8 @@ export const storeFeed = async (
     [feedId, keys, rows.map((item) => item.link), rows.map((item) => item.date)]
   );
   await client.query(
-    "UPDATE items SET left_at = now() WHERE feed_id = $1 AND left_at IS NULL AND guid <> ALL ($2::text[])",
+    `UPDATE items SET left_at = CASE WHEN left_at IS NULL THEN now() END
+     WHERE feed_id = $1 AND (left_at IS NULL) <> (guid = ANY ($2::text[]))`,
     [feedId, keys]
   );
 
@@ -189,13 +190,13 @@ export const storeFeed = async (
   await client.query(
     `DELETE FROM items USING (
        SELECT id, sum(${SIZE}) OVER (ORDER BY left_at DESC, sort_at DESC, id DESC) AS total
-       FROM items WHERE feed_id = $1 AND left_at IS NOT NULL AND guid <> ALL ($2::text[])
+       FROM items WHERE feed_id = $1 AND left_at IS NOT NULL
          AND NOT EXISTS (
            SELECT 1 FROM item_states WHERE item_id = items.id AND saved_at IS NOT NULL
          )
      ) AS gone
-     WHERE items.id = gone.id AND total > $3`,
-    [feedId, keys, MAX_FEED_BYTES - size]
+     WHERE items.id = gone.id AND total > $2`,
+    [feedId, MAX_FEED_BYTES - size]
   );
 
   // Bottom up, so articles without a date keep the feed's order by id.
@@ -207,10 +208,10 @@ export const storeFeed = async (
      ORDER BY position DESC
      ON CONFLICT (feed_id, md5(guid)) DO UPDATE SET
        title = excluded.title, link = excluded.link, excerpt = excluded.excerpt,
-       content = excluded.content, published_at = excluded.published_at, left_at = NULL
-     WHERE (items.title, items.link, items.excerpt, items.content, items.published_at, items.left_at)
+       content = excluded.content, published_at = excluded.published_at
+     WHERE (items.title, items.link, items.excerpt, items.content, items.published_at)
        IS DISTINCT FROM
-       (excluded.title, excluded.link, excluded.excerpt, excluded.content, excluded.published_at, NULL)`,
+       (excluded.title, excluded.link, excluded.excerpt, excluded.content, excluded.published_at)`,
     [
       feedId,
       kept.map((item) => item.guid),
@@ -238,7 +239,6 @@ export const storeFeed = async (
   );
   await client.query("SELECT start_channels($1)", [feedId]);
 
-  const complete = kept.length === rows.length;
   // Without the ETag the feed sends everything again, and what was left out
   // gets another chance.
   await client.query(
@@ -248,14 +248,13 @@ export const storeFeed = async (
      WHERE id = $1`,
     [
       feedId,
-      complete
+      kept.length === rows.length
         ? null
         : isFull
           ? "zenread has run out of space"
           : "This feed is larger than the 10 MB zenread stores of it",
     ]
   );
-  return complete;
 };
 
 export const transaction = async <T>(run: (client: PoolClient) => Promise<T>) => {
@@ -334,10 +333,7 @@ const moveFeed = async (
     [url]
   );
   const newId = res.rows[0].id;
-  if (!(await storeFeed(client, newId, feed))) {
-    // Rather stay with the old articles, and try again in a day.
-    throw new LoadError("There is no room to follow this feed to its new address");
-  }
+  await storeFeed(client, newId, feed);
 
   // Who follows both keeps the subscription to the new address, under the name
   // they had for the old one unless they renamed the new one.
@@ -433,7 +429,12 @@ const refreshFeed = async (feed: ClaimedFeed) => {
     await transaction(async (client) => {
       await storeFeed(client, feed.id, parsed);
       await noteMove(client, feed.id, response.movedTo);
-      if (feed.move_due && feed.moved_to && feed.moved_to === response.movedTo) {
+      if (
+        feed.move_due &&
+        feed.moved_to &&
+        feed.moved_to === response.movedTo &&
+        !(await isDatabaseFull(client)) // else the new feed would stay empty
+      ) {
         await moveFeed(client, feed, feed.moved_to, parsed);
       }
     });
