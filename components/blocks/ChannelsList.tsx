@@ -44,14 +44,12 @@ export const ChannelsList = async () => {
     <aside className="flex shrink-0 items-center gap-2 border-b p-3 lg:min-h-0 lg:flex-col lg:items-stretch lg:border-r lg:border-b-0">
       <div className="flex flex-1 flex-wrap items-center gap-1 lg:flex-none lg:justify-between">
         <span className="px-1 font-semibold lg:px-3">zenread</span>
-        <div className="flex">
-          <Button variant="ghost" size="icon" className="size-9" asChild>
-            <Link href="/search" aria-label="Search" title="Search">
-              <MagnifyingGlassIcon className="size-4" />
-            </Link>
-          </Button>
-          <RefreshButton />
-        </div>
+        <Button variant="ghost" size="icon" className="size-9 lg:ml-auto" asChild>
+          <Link href="/search" aria-label="Search" title="Search">
+            <MagnifyingGlassIcon className="size-4" />
+          </Link>
+        </Button>
+        <RefreshButton />
       </div>
       <Button
         id="feeds-button"
