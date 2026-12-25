@@ -223,7 +223,10 @@ const noteMove = (db: Pool | PoolClient, feedId: number, movedTo: string | null)
     [feedId, movedTo]
   );
 
-const siteOf = (url: string) => new URL(url).host.replace(/^www\./, "");
+// The same for http and https, with and without "www." or a final slash. The
+// host alone does not tell the owner: some have a path for each user.
+const withoutVariants = (url: string) =>
+  new URL(url).href.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
 
 // Follows a permanent redirect that has worked for a day: `feed` was loaded
 // from `url` and has just been stored.
@@ -237,7 +240,7 @@ const moveFeed = async (
     "SELECT 1 FROM feeds WHERE md5(url) = md5($1)",
     [url]
   );
-  if (!existing.rowCount && siteOf(url) === siteOf(oldUrl)) {
+  if (!existing.rowCount && withoutVariants(url) === withoutVariants(oldUrl)) {
     await client.query("UPDATE channels SET url = $2 WHERE feed_id = $1", [id, url]);
     await client.query(
       "UPDATE feeds SET url = $2, moved_to = NULL, moved_since = NULL WHERE id = $1",
@@ -246,7 +249,7 @@ const moveFeed = async (
     return;
   }
 
-  // Another site, or a feed we know: only subscriptions and states go over. The
+  // Another address, or a feed we know: only subscriptions and states go over. The
   // old articles must not, or any feed could plant articles in another one by
   // redirecting to it. Saved ones stay behind on the old feed, which is kept.
   const res = await client.query<{ id: number }>(
