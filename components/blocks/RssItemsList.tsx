@@ -1,8 +1,10 @@
+import { formatDistanceToNow } from "date-fns";
 import { getChannels } from "@/lib/database";
 import { getItems } from "@/lib/items";
 import { feedName, ItemDate, itemTitle } from "./feed";
 import { ItemLink } from "./ItemLink";
 import { MarkAllRead } from "./MarkAllRead";
+import { RetryFeed } from "./RetryFeed";
 
 type Props = {
   channelId: number;
@@ -26,6 +28,9 @@ export const RssItemsList = async ({ channelId }: Props) => {
     <>
       <div className="flex items-center gap-2 border-b py-1 pr-1 pl-4">
         <h2
+          // RetryFeed moves focus here once the feed works again.
+          id="feed-title"
+          tabIndex={-1}
           title={feedName(channel)}
           className="min-w-0 flex-1 truncate py-2 text-sm font-semibold"
         >
@@ -39,7 +44,19 @@ export const RssItemsList = async ({ channelId }: Props) => {
           />
         )}
       </div>
-      {items.length === 0 && (
+      {channel.broken && (
+        <div className="border-b bg-muted px-4 py-3 text-sm wrap-anywhere">
+          <p className="font-medium">This feed is not updating</p>
+          <p className="mb-2 text-muted-foreground">
+            {channel.error}.{" "}
+            {channel.succeeded_at
+              ? `It last worked ${formatDistanceToNow(channel.succeeded_at, { addSuffix: true })}.`
+              : "It has never worked."}
+          </p>
+          <RetryFeed channelId={channelId} />
+        </div>
+      )}
+      {items.length === 0 && !channel.broken && (
         <Message>
           {channel.error
             ? `Could not load this feed: ${channel.error}.`
