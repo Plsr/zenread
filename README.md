@@ -33,6 +33,22 @@ The database schema (`db/schema.sql`) is applied when the app starts.
 
 Only the addresses in `ALLOWED_EMAILS` can sign in. If you remove that limit, anyone who can reach the site and receive email can sign up and make the server load feeds. Feeds are only loaded from public internet addresses, so feeds on your own network do not work.
 
+### Pull request previews
+
+Coolify can deploy each pull request to its own URL, with its own empty database, and remove it when the pull request is closed. This repository is public and a preview runs the pull request's code on the server, so only branches pushed to this repository may deploy, never forks.
+
+1. Update Coolify to v4.5.0 or newer. Older versions decide partly by the author's GitHub association, and v4.1.1 and older let some outside contributors deploy from forks.
+2. Under **Sources**, the GitHub App needs **Pull requests: Read and write** and the **Pull request** event. An application without a GitHub App needs a webhook for pull request events instead (**Webhooks** in Coolify), and gets no comments on pull requests.
+3. Add a wildcard DNS record that points to the server, e.g. `*.preview.example.com`.
+4. In the application, open **Preview Deployments**:
+   - Turn on **Enable preview deployments**.
+   - Keep **PR deployment access** on **Repository members only**. Never choose **Public (fork PRs allowed)**.
+   - Set the URL template, e.g. `{{pr_id}}.preview.example.com`.
+5. Under **Environment Variables**, check that the preview group has `SMTP_URL`, `EMAIL_FROM` and `ALLOWED_EMAILS`. Do not add `DATABASE_URL`.
+6. Under **Persistent Storage**, keep **Add suffix for PR deployments** on for `db-data`. Without it, previews use the production database volume.
+
+Everyone with write access to the repository can deploy, including bots that push branches. **Load Pull Requests** in Coolify also lists forks; deploying one from there runs its code on the server.
+
 ## Moving channels from Supabase
 
 Sign in to the new instance once with the same email address. Then run this in the Supabase SQL editor:
