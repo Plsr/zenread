@@ -23,7 +23,8 @@ To sign in during development, request a code at `/login` and read it with `curl
 
 - Next.js 16 (App Router, Server Components, Server Actions, Turbopack), React 19
 - Postgres via `pg` (no ORM), better-auth with the email OTP plugin, nodemailer over SMTP
-- Deployed on Coolify from `docker-compose.yml` (standalone Next.js image from `Dockerfile`)
+- Deployed on Coolify from `docker-compose.yml` (standalone Next.js image from `Dockerfile`). Production Postgres is a separate Coolify database, reached through `DATABASE_URL` over the external `coolify` Docker network
+- GitHub Actions (`.github/workflows/ci.yml`) checks pull requests and `main`, then asks Coolify to deploy `main`. A new required variable in `docker-compose.yml` also needs a value in its `stack` job
 - Tailwind CSS 4 (configured in `app/globals.css`, there is no `tailwind.config`), shadcn/ui components on Radix
 - `htmlparser2` (feeds), `sanitize-html` (article HTML), `he` (HTML entities), `date-fns`
 - TypeScript 6, ESLint 9 (flat config)
@@ -34,6 +35,7 @@ To sign in during development, request a code at `/login` and read it with `curl
 | --- | --- |
 | `app/(public)/` | `/login`, `/verify-otp` |
 | `app/(authenticated)/channel/` | Reader: `/channel`, `/channel/[channelId]`, `/channel/[channelId]/[itemId]`, `/channel/saved`, `/channel/saved/[itemId]` |
+| `app/manifest.ts`, `app/icon*.png`, `app/apple-icon.png` | Home-screen install. There is no `public/`; the Docker image would not include it |
 | `app/(authenticated)/account/` | `/account`: unread counts setting, sign out |
 | `actions.ts` | Server Actions: `addChannel`, `refreshFeeds`, `renameChannel`, `removeChannel`, `markRead`, `markUnread`, `markAllRead`, `saveArticle`, `setShowCounts`, `signOut`, `sendOtp`, `verifyOtp`, `navigate` |
 | `lib/auth.ts` | better-auth setup, `getUser`, `getUserId`, the OTP email |
@@ -59,7 +61,7 @@ To sign in during development, request a code at `/login` and read it with `curl
 - **Outgoing requests:** `fetchUrl` is the only way to request a URL that a user or feed supplied; never pass one to `fetch`. It connects only to the public address it checked, checks again on every redirect, and limits time (8 s in total), size (10 MB decompressed) and redirects. `ALLOW_PRIVATE_FEEDS=true` turns the address check off, for test feeds on localhost. Development only.
 - **Feed HTML:** `Item.summary`, `Item.content` and the `items.content` column are unsafe HTML as the feed sent it. Pass them through `sanitizeArticle` or `htmlToText` when rendering.
 - **Caching:** nothing is cached between requests. Actions that change what pages show call `revalidatePath("/", "layout")` to clear the browser's copy.
-- **Database schema:** `db/schema.sql` runs on every server start, so every statement must be safe to re-run (`IF NOT EXISTS`). Changing an existing table needs an `ALTER TABLE ... IF NOT EXISTS` style statement. Upgrading better-auth may require schema changes. If it keeps failing, the server exits, and Docker starts it again.
+- **Database schema:** `db/schema.sql` runs on every server start and is retried until it succeeds, so requests wait while the database is down. Every statement must be safe to re-run (`IF NOT EXISTS`). Changing an existing table needs an `ALTER TABLE ... IF NOT EXISTS` style statement. Upgrading better-auth may require schema changes.
 - **Authorization:** there is no Row Level Security. Every query on user data must filter by the signed-in user's id; queries on `feeds` and `items` must go through that user's `channels` or `item_states`.
 
 ## Conventions
@@ -68,7 +70,7 @@ To sign in during development, request a code at `/login` and read it with `curl
 - `cookies()` and `params` are async; await them.
 - Import with the `@/` alias. Modules under test import each other as `./name.ts` instead, because Node runs them directly.
 - Get the signed-in user with `await getUserId()` from `lib/auth`.
-- Dark styles are keyed on a `.dark` class, which nothing sets yet.
+- Dark mode follows the OS setting (`prefers-color-scheme`); there is no theme switch. Use the colour tokens in `app/globals.css`, which meet WCAG AA in both themes.
 
 ## Known problems
 

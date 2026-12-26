@@ -1,6 +1,6 @@
 # zenread
 
-A small RSS reader built with Next.js and Postgres. Sign in with an emailed code, subscribe to feeds, and read them in three columns.
+A small RSS reader built with Next.js and Postgres. Sign in with an emailed code, subscribe to feeds, and read them in three columns. It follows the system's light or dark setting and can be added to a phone's home screen.
 
 ## Local development
 
@@ -23,13 +23,30 @@ The database schema (`db/schema.sql`) is applied when the app starts.
 
 ## Deploying on Coolify
 
-1. Create a resource from this repository and pick the **Docker Compose** build pack, with Compose location `/docker-compose.yml`.
-2. Set the domain of the `app` service.
-3. Set the three variables Coolify cannot generate:
+1. Create a PostgreSQL 17 database (`postgres:17-alpine`) on the same server and destination the app will use, with `zenread` as user and database name. Start it, and set up scheduled backups for it.
+2. Create a resource from this repository and pick the **Docker Compose** build pack, with Compose location `/docker-compose.yml`.
+3. Set the domain of the `app` service.
+4. Set the four variables Coolify cannot generate:
+   - `DATABASE_URL`, the database's internal **Postgres URL**
    - `SMTP_URL`, e.g. `smtps://user:password@smtp.example.com:465` (URL-encode special characters)
    - `EMAIL_FROM`, e.g. `zenread <login@example.com>`
    - `ALLOWED_EMAILS`, the addresses that may sign in, comma-separated
-4. Deploy. Coolify generates the database password, auth secret and public URL. The database lives in the `db-data` volume; set up backups for it.
+5. Deploy. Coolify generates the auth secret and public URL.
+
+The app reaches the database over Coolify's `coolify` Docker network, so the database needs no public port. If your destination uses another network, change the name in `docker-compose.yml`.
+
+### Deploying automatically
+
+Every pull request and every push to `main` runs `.github/workflows/ci.yml`: lint, types, tests, and a start of the production stack. When a push to `main` passes, the workflow asks Coolify to deploy. To connect it:
+
+1. In Coolify, open the application's **Advanced > Deployment** settings and set **Auto deploy** to manual deployments only. Otherwise Coolify deploys every push without waiting for the checks.
+2. On a self-hosted Coolify, enable **API access** under **Settings > Advanced**. GitHub's runners must be able to reach it.
+3. Under **Keys & Tokens > API Tokens**, create a token with only the **Deploy** permission. Deployments fail once it expires.
+4. In the GitHub repository, under **Settings > Secrets and variables > Actions**, add `COOLIFY_TOKEN` (the token) and `COOLIFY_WEBHOOK` (the **Deploy webhook URL** from the application's **Webhooks** page).
+
+Until both secrets exist, the deploy job only prints a warning. A green deploy job means Coolify queued the deployment; whether it succeeded is shown in Coolify.
+
+### Who can sign in
 
 Only the addresses in `ALLOWED_EMAILS` can sign in. If you remove that limit, anyone who can reach the site and receive email can sign up and make the server load feeds. Feeds are only loaded from public internet addresses, so feeds on your own network do not work.
 
@@ -45,6 +62,6 @@ from channels c
 join auth.users u on u.id::text = c.user_id::text;
 ```
 
-Run the resulting statements on the new database: in Coolify, open a terminal on the `db` container and start `psql -U zenread zenread`. Channels of users who have not signed in yet are skipped. Their articles appear within a minute or two.
+Run the resulting statements on the new database: in Coolify, open the database's terminal and start `psql -U zenread zenread`. Channels of users who have not signed in yet are skipped. Their articles appear within a minute or two.
 
 See [AGENTS.md](AGENTS.md) for architecture, commands and known problems.
