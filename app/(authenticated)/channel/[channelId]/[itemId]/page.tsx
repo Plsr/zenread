@@ -1,14 +1,11 @@
 import { ChevronLeftIcon } from "@heroicons/react/16/solid";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import {
-  feedName,
-  getFeed,
-  ItemDate,
-  itemTitle,
-} from "@/components/blocks/feed";
+import { feedName, ItemDate, itemTitle } from "@/components/blocks/feed";
 import { ItemContent } from "@/components/blocks/ItemContent";
 import { getChannels } from "@/lib/database";
+import { getItem } from "@/lib/items";
+import { ReadState } from "@/components/blocks/ReadState";
 
 export default async function Page({
   params,
@@ -26,10 +23,9 @@ export default async function Page({
     return null;
   }
 
-  const feed = await getFeed(channel.url);
-  const item = feed?.items[Number(itemId)];
+  const item = await getItem(channel.id, Number(itemId));
 
-  if (feed && !item) {
+  if (!item) {
     notFound();
   }
 
@@ -43,40 +39,33 @@ export default async function Page({
           <ChevronLeftIcon className="size-4 shrink-0" />
           <bdi>{feedName(channel)}</bdi>
         </Link>
-        {feed && item ? (
-          <>
-            <header className="mb-8">
-              {/* Negative tracking pulls apart the joined letters of Arabic script. */}
-              <h1
-                dir="auto"
-                className={`mb-2 text-2xl font-bold leading-tight lg:text-3xl ${
-                  /\p{Script=Arabic}/u.test(itemTitle(item)) ? "" : "tracking-tight"
-                }`}
-              >
-                {itemTitle(item)}
-              </h1>
-              <ItemDate item={item} />
-              {item.link && (
-                <a
-                  href={item.link}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-2 inline-block text-sm underline underline-offset-4"
-                >
-                  Open original
-                </a>
-              )}
-            </header>
-            <ItemContent
-              content={item.content}
-              baseUrl={item.link || feed.url}
-            />
-          </>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            Could not load this feed. Try refreshing.
-          </p>
-        )}
+        <header className="mb-8">
+          {/* Negative tracking pulls apart the joined letters of Arabic script. */}
+          <h1
+            dir="auto"
+            className={`mb-2 text-2xl font-bold leading-tight lg:text-3xl ${
+              /\p{Script=Arabic}/u.test(itemTitle(item)) ? "" : "tracking-tight"
+            }`}
+          >
+            {itemTitle(item)}
+          </h1>
+          <ItemDate item={item} />
+          {item.link && (
+            <a
+              href={item.link}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-2 inline-block text-sm underline underline-offset-4"
+            >
+              Open original
+            </a>
+          )}
+        </header>
+        <ReadState channelId={channel.id} itemId={item.id} read={item.read} />
+        <ItemContent
+          content={item.content}
+          baseUrl={item.link || item.base_url}
+        />
       </article>
     </div>
   );

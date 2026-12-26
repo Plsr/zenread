@@ -12,7 +12,13 @@ export type Item = {
   content: string; // unsafe HTML, the summary if there is nothing longer
 };
 
-export type Feed = { url: string; title: string; items: Item[] };
+export type Feed = {
+  url: string;
+  title: string;
+  etag: string | null;
+  lastModified: string | null;
+  items: Item[];
+};
 
 type Element = ReturnType<typeof DomUtils.getElementsByTagName>[number];
 
@@ -130,7 +136,9 @@ const link = (item: Element, feedUrl: string) => {
 
 const date = (item: Element) => {
   const value = new Date(text(item, "pubDate", "published", "updated", "dc:date"));
-  return isNaN(value.getTime()) ? null : value;
+  const year = value.getUTCFullYear();
+  // Also drops placeholders such as year 1, and years Postgres cannot store.
+  return year >= 1900 && year < 10_000 ? value : null;
 };
 
 // Some feeds list the oldest article first, so this goes by date and keeps the
@@ -154,6 +162,10 @@ const newest = (items: Element[]) => {
 // RSS 0.9x and 2.0, RSS 1.0 (RDF) and Atom, whatever the content type says:
 // many feeds are served as text/html or text/plain.
 export const parseFeed = (response: Response): Feed => {
+  if (response.status < 200 || response.status >= 300) {
+    throw new LoadError(`The server responded with an error (${response.status})`);
+  }
+
   const root = parseXml(decodeBody(response)).find(({ name }) =>
     ["rss", "rdf:RDF", "feed"].includes(name)
   );
@@ -173,6 +185,8 @@ export const parseFeed = (response: Response): Feed => {
   return {
     url: response.url,
     title: title(channel),
+    etag: response.headers.etag ?? null,
+    lastModified: response.headers["last-modified"] ?? null,
     items: newest(items).map((item) => ({
       id: text(item, "guid", "id") || item.attribs["rdf:about"] || "",
       title: title(item),
@@ -184,10 +198,4 @@ export const parseFeed = (response: Response): Feed => {
   };
 };
 
-export const loadFeed = async (url: string) => {
-  const response = await fetchUrl(url);
-  if (response.status < 200 || response.status >= 300) {
-    throw new LoadError(`The server responded with an error (${response.status})`);
-  }
-  return parseFeed(response);
-};
+export const loadFeed = async (url: string) => parseFeed(await fetchUrl(url));

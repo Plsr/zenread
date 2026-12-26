@@ -27,7 +27,9 @@ export const auth = betterAuth({
   ],
 });
 
-export const getUserId = cache(async () => {
+export const getUser = cache(async () => {
   const session = await auth.api.getSession({ headers: await headers() });
-  return session?.user.id;
+  return session?.user;
 });
+
+export const getUserId = async () => (await getUser())?.id;

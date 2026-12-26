@@ -3,7 +3,7 @@ import { sanitizeArticle } from "@/lib/sanitize";
 import styles from "./ItemContent.module.css";
 
 type Props = {
-  content: string; // as the feed sent it
+  content: string | null; // as the feed sent it, null if too long
   baseUrl: string; // for relative links and images
 };
 
@@ -23,7 +23,7 @@ const direction = (html: string) => {
 };
 
 export const ItemContent = ({ content, baseUrl }: Props) => {
-  const html = sanitizeArticle(content, baseUrl);
+  const html = content === null ? null : sanitizeArticle(content, baseUrl);
 
   if (html === null) {
     return (

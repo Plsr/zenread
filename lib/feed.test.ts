@@ -152,6 +152,13 @@ test("keeps the newest 500 articles, whatever the order", () => {
   assert.deepEqual(ids(days.map((day, i) => (i < 50 ? null : day))), range(100));
 });
 
+test("ignores impossible dates", () => {
+  const { items } = parse(
+    "<rss><channel><item><dc:date>0001-01-01T00:00:00Z</dc:date></item></channel></rss>"
+  );
+  assert.equal(items[0].date, null);
+});
+
 test("hostile documents neither expand nor block", () => {
   const start = Date.now();
   assert.throws(() => parse("<rss>".repeat(1_000_000)), /too complex/);

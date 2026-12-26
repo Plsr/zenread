@@ -1,12 +1,23 @@
 "use server";
 
-import { addChannel as addChannelDb } from "./lib/database";
+import {
+  addChannel as addChannelDb,
+  getChannels,
+  getFeedTitle,
+  markFeedsDue,
+  removeChannel as removeChannelDb,
+  renameChannel as renameChannelDb,
+  setShowCounts as setShowCountsDb,
+} from "./lib/database";
 import { loadFeed } from "./lib/feed";
 import { LoadError } from "./lib/fetchUrl";
+import { markAllRead as markAllReadDb, setRead } from "./lib/items";
 import { auth, getUserId, sendOtpEmail } from "./lib/auth";
 import { pool } from "./lib/db";
+import { refreshDue } from "./lib/refresh";
+import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
-import { redirect } from "next/navigation";
+import { redirect, RedirectType } from "next/navigation";
 import { COOKIE_NAME } from "./lib/util/constants";
 
 export const addChannel = async (_prevState: unknown, formData: FormData) => {
@@ -23,26 +34,125 @@ export const addChannel = async (_prevState: unknown, formData: FormData) => {
     return fail("Enter a full URL starting with http:// or https://");
   }
 
-  let feed;
-  try {
-    feed = await loadFeed(url.href);
-  } catch (error) {
-    console.error("Failed to load feed", error);
-    return fail(
-      error instanceof LoadError
-        ? error.message
-        : "Could not load a feed from this URL"
-    );
+  // Opens the feed even if its server is down right now.
+  const existing = (await getChannels()).find((c) => c.url === url.href);
+  if (existing) {
+    return { status: "success", message: "", feedUrl: "", channelId: existing.id };
   }
 
+  let feed;
+  let title = await getFeedTitle(url.href);
+  if (title === undefined) {
+    try {
+      feed = await loadFeed(url.href);
+      title = feed.title;
+    } catch (error) {
+      console.error("Failed to load feed", error);
+      return fail(
+        error instanceof LoadError
+          ? error.message
+          : "Could not load a feed from this URL"
+      );
+    }
+  }
+
+  let channelId;
   try {
-    await addChannelDb(url.href, feed.title.slice(0, 200) || url.host);
+    channelId = await addChannelDb(url.href, title.slice(0, 200) || url.host, feed);
   } catch (error) {
     console.error("Failed to save feed", error);
     return fail("Could not save the feed");
   }
 
-  return { status: "success", message: "", feedUrl: "" };
+  revalidatePath("/", "layout");
+  return { status: "success", message: "", feedUrl: "", channelId };
+};
+
+// Waits for new articles, but not for the slowest servers.
+export const refreshFeeds = async () => {
+  if (!(await getUserId())) return;
+
+  await markFeedsDue();
+  await Promise.race([
+    refreshDue(),
+    new Promise((resolve) => setTimeout(resolve, 10_000)),
+  ]);
+  revalidatePath("/", "layout");
+};
+
+export const renameChannel = async (
+  id: number,
+  _prevState: unknown,
+  formData: FormData
+) => {
+  const name = String(formData.get("name") ?? "").trim();
+  // The name goes back with every error so the form can keep it.
+  const fail = (message: string) => ({ status: "error", message, name });
+
+  if (!name) {
+    return fail("Enter a name");
+  }
+  if (name.length > 200) {
+    return fail("Use at most 200 characters");
+  }
+
+  try {
+    await renameChannelDb(id, name);
+  } catch (error) {
+    console.error("Failed to rename feed", error);
+    return fail("Could not rename the feed");
+  }
+
+  revalidatePath("/", "layout");
+  return { status: "success", message: "", name };
+};
+
+export const removeChannel = async (id: number, isOpen: boolean) => {
+  try {
+    await removeChannelDb(id);
+  } catch (error) {
+    console.error("Failed to remove feed", error);
+    return "Could not remove the feed";
+  }
+
+  revalidatePath("/", "layout");
+  // Replaces the history entry: going back to a removed feed is a dead end.
+  if (isOpen) {
+    redirect("/channel", RedirectType.replace);
+  }
+  return "";
+};
+
+// Called by the opened article, not by its page: a GET must not change
+// anything, since links are prefetched and feed images can point at our URLs.
+export const markRead = async (channelId: number, itemId: number) => {
+  if (!(await getUserId())) return;
+
+  await setRead(channelId, itemId, true);
+  revalidatePath("/", "layout");
+};
+
+// Back to the list, because an open article counts as read.
+export const markUnread = async (channelId: number, itemId: number) => {
+  if (!(await getUserId())) return;
+
+  await setRead(channelId, itemId, false);
+  revalidatePath("/", "layout");
+  redirect(`/channel/${Number(channelId)}`, RedirectType.replace);
+};
+
+export const markAllRead = async (channelId: number, lastId: number) => {
+  if (!(await getUserId())) return;
+
+  await markAllReadDb(channelId, lastId);
+  revalidatePath("/", "layout");
+};
+
+export const setShowCounts = async (show: boolean) => {
+  if (!(await getUserId())) return;
+
+  await setShowCountsDb(show);
+  revalidatePath("/", "layout");
 };
 
 export const signOut = async () => {

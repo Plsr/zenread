@@ -11,11 +11,14 @@ export async function register() {
     for (;;) {
       try {
         await pool.query(schema);
-        return;
+        break;
       } catch (error) {
         console.error("Could not apply the database schema, retrying", error);
         await new Promise((resolve) => setTimeout(resolve, 2000));
       }
     }
+
+    const { startRefreshLoop } = await import("./lib/refresh");
+    startRefreshLoop();
   }
 }
