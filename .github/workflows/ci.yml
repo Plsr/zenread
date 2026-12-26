@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main, claude/serene-lamport-fxpjmc]
+    branches: [main]
 
 permissions:
   contents: read
