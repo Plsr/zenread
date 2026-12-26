@@ -31,6 +31,19 @@ The database schema (`db/schema.sql`) is applied when the app starts.
    - `ALLOWED_EMAILS`, the addresses that may sign in, comma-separated
 4. Deploy. Coolify generates the database password, auth secret and public URL. The database lives in the `db-data` volume; set up backups for it.
 
+### Deploying automatically
+
+Every pull request and every push to `main` runs `.github/workflows/ci.yml`: lint, types, tests, and a start of the production stack. When a push to `main` passes, the workflow asks Coolify to deploy. To connect it:
+
+1. In Coolify, open the application's **Advanced > Deployment** settings and set **Auto deploy** to manual deployments only. Otherwise Coolify deploys every push without waiting for the checks.
+2. On a self-hosted Coolify, enable **API access** under **Settings > Advanced**. GitHub's runners must be able to reach it.
+3. Under **Keys & Tokens > API Tokens**, create a token with only the **Deploy** permission. Deployments fail once it expires.
+4. In the GitHub repository, under **Settings > Secrets and variables > Actions**, add `COOLIFY_TOKEN` (the token) and `COOLIFY_WEBHOOK` (the **Deploy webhook URL** from the application's **Webhooks** page).
+
+Until both secrets exist, the deploy job only prints a warning. A green deploy job means Coolify queued the deployment; whether it succeeded is shown in Coolify.
+
+### Who can sign in
+
 Only the addresses in `ALLOWED_EMAILS` can sign in. If you remove that limit, anyone who can reach the site and receive email can sign up and make the server load feeds. Feeds are only loaded from public internet addresses, so feeds on your own network do not work.
 
 ## Moving channels from Supabase
