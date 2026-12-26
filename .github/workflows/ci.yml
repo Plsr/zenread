@@ -30,14 +30,15 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
-  # Builds the production image and starts the production stack, as Coolify does.
+  # Builds the production image and starts it from docker-compose.yml, as Coolify does,
+  # with a throwaway database in place of Coolify's.
   # It passes once the schema is applied and /login answers.
   stack:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
       SERVICE_URL_APP: http://localhost:3000
-      SERVICE_PASSWORD_POSTGRES: ci
+      DATABASE_URL: postgres://zenread:ci@zenread-db:5432/zenread
       SERVICE_BASE64_64_AUTH: ci-secret-that-is-not-used-anywhere-else
       SMTP_URL: smtp://localhost:1025
       EMAIL_FROM: zenread <ci@example.com>
@@ -46,6 +47,11 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - run: |
+          docker network create coolify
+          docker run --detach --name zenread-db --network coolify \
+            --env POSTGRES_USER=zenread --env POSTGRES_PASSWORD=ci --env POSTGRES_DB=zenread \
+            postgres:17-alpine
       - run: docker compose up --build --wait --wait-timeout 180
       - if: failure()
         run: docker compose logs

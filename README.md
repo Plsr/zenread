@@ -23,13 +23,17 @@ The database schema (`db/schema.sql`) is applied when the app starts.
 
 ## Deploying on Coolify
 
-1. Create a resource from this repository and pick the **Docker Compose** build pack, with Compose location `/docker-compose.yml`.
-2. Set the domain of the `app` service.
-3. Set the three variables Coolify cannot generate:
+1. Create a PostgreSQL 17 database (`postgres:17-alpine`) on the same server and destination the app will use, with `zenread` as user and database name. Start it, and set up scheduled backups for it.
+2. Create a resource from this repository and pick the **Docker Compose** build pack, with Compose location `/docker-compose.yml`.
+3. Set the domain of the `app` service.
+4. Set the four variables Coolify cannot generate:
+   - `DATABASE_URL`, the database's internal **Postgres URL**
    - `SMTP_URL`, e.g. `smtps://user:password@smtp.example.com:465` (URL-encode special characters)
    - `EMAIL_FROM`, e.g. `zenread <login@example.com>`
    - `ALLOWED_EMAILS`, the addresses that may sign in, comma-separated
-4. Deploy. Coolify generates the database password, auth secret and public URL. The database lives in the `db-data` volume; set up backups for it.
+5. Deploy. Coolify generates the auth secret and public URL.
+
+The app reaches the database over Coolify's `coolify` Docker network, so the database needs no public port. If your destination uses another network, change the name in `docker-compose.yml`.
 
 ### Deploying automatically
 
@@ -58,6 +62,6 @@ from channels c
 join auth.users u on u.id::text = c.user_id::text;
 ```
 
-Run the resulting statements on the new database: in Coolify, open a terminal on the `db` container and start `psql -U zenread zenread`. Channels of users who have not signed in yet are skipped. Redeploy the app afterwards: the channel list is cached, and direct database inserts do not show until the cache is gone.
+Run the resulting statements on the new database: in Coolify, open the database's terminal and start `psql -U zenread zenread`. Channels of users who have not signed in yet are skipped. Redeploy the app afterwards: the channel list is cached, and direct database inserts do not show until the cache is gone.
 
 See [AGENTS.md](AGENTS.md) for architecture, commands and known problems.

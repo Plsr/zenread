@@ -4,9 +4,18 @@ export async function register() {
     const { join } = await import("node:path");
     const { pool } = await import("./lib/db");
 
-    // Idempotent, so it runs on every server start.
-    await pool.query(
-      await readFile(join(process.cwd(), "db/schema.sql"), "utf8")
-    );
+    const schema = await readFile(join(process.cwd(), "db/schema.sql"), "utf8");
+
+    // Idempotent, so it runs on every server start. The database may start after
+    // the app, and Next.js never calls this again if it throws: retry until it works.
+    for (;;) {
+      try {
+        await pool.query(schema);
+        return;
+      } catch (error) {
+        console.error("Could not apply the database schema, retrying", error);
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+      }
+    }
   }
 }
