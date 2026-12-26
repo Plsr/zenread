@@ -1,0 +1,289 @@
+import { createHash } from "node:crypto";
+import type { PoolClient } from "pg";
+import { pool } from "./db.ts";
+import { type Feed, type Item, parseFeed } from "./feed.ts";
+import { fetchUrl, LoadError } from "./fetchUrl.ts";
+import { htmlToText, MAX_LENGTH } from "./sanitize.ts";
+
+const WORKERS = 8; // fewer than the connections in the pool
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+
+type ClaimedFeed = {
+  id: number;
+  url: string;
+  etag: string | null;
+  last_modified: string | null;
+  error_count: number;
+};
+
+const titleAndDate = (item: Item) => JSON.stringify([item.title, item.date]);
+
+const hash = (text: string) => createHash("sha256").update(text).digest("hex");
+
+// Ids or links that different articles have in common
+const shared = (items: Item[], field: "id" | "link") => {
+  const first = new Map<string, Item>();
+  const result = new Set<string>();
+  for (const item of items) {
+    const other = first.get(item[field]);
+    if (!other) first.set(item[field], item);
+    else if (
+      other.link !== item.link ||
+      other.title !== item.title ||
+      other.content !== item.content ||
+      other.date?.getTime() !== item.date?.getTime()
+    ) {
+      result.add(item[field]);
+    }
+  }
+  return result;
+};
+
+// What identifies each article within its feed: the feed's own id, else the
+// link, else its title and date. An id or link that the feed repeats for
+// different articles identifies none of them. Without a date, or if several
+// have the same title and date, the text counts too: a duplicate after an edit
+// is better than a lost article.
+export const itemGuids = (items: Item[]) => {
+  const ids = shared(items, "id");
+  const links = shared(items, "link");
+  const counts = new Map<string, number>();
+  for (const item of items) {
+    counts.set(titleAndDate(item), (counts.get(titleAndDate(item)) ?? 0) + 1);
+  }
+  return items.map(
+    (item) =>
+      (!ids.has(item.id) && item.id) ||
+      (!links.has(item.link) && item.link) ||
+      hash(
+        item.date && counts.get(titleAndDate(item)) === 1
+          ? titleAndDate(item)
+          : titleAndDate(item) + item.content
+      )
+  );
+};
+
+// Milliseconds until a failing feed is tried again: 1, 2, 4 ... 24 hours.
+export const retryDelay = (errorCount: number, retryAfter?: string) => {
+  const seconds = Number(retryAfter);
+  const asked = isNaN(seconds) ? Date.parse(retryAfter!) - Date.now() : seconds * 1000;
+  return Math.min(Math.max(HOUR * 2 ** (errorCount - 1), asked || 0), DAY);
+};
+
+// Up to 10% more, so feeds added together do not stay in step.
+const jitter = (ms: number) => ms * (1 + Math.random() * 0.1);
+
+// Saves the articles and marks the feed as fetched. Needs a transaction.
+export const storeFeed = async (
+  client: PoolClient,
+  feedId: number,
+  feed: Feed
+) => {
+  // First, because it also locks the feed against a parallel store.
+  await client.query(
+    `UPDATE feeds SET title = $2, etag = $3, last_modified = $4,
+       fetched_at = now(), succeeded_at = now(), error = NULL, error_count = 0,
+       next_fetch_at = now() + $5 * interval '1 ms', base_url = $6
+     WHERE id = $1`,
+    [
+      feedId,
+      feed.title,
+      feed.etag,
+      feed.lastModified,
+      jitter(HOUR),
+      feed.url,
+    ]
+  );
+
+  // The first of equal ones wins; one statement cannot update a row twice.
+  const guids = itemGuids(feed.items);
+  const items = new Map<string, Item>();
+  feed.items.forEach((item, i) => {
+    if (!items.has(guids[i])) items.set(guids[i], item);
+  });
+  const rows = [...items.values()];
+
+  // The BBC counts edits in its ids ("...#1", "...#2"). A new number continues
+  // the stored article if the link and the date are the same too. The date tells
+  // edits from a page whose separate entries are numbered the same way.
+  await client.query(
+    `UPDATE items SET guid = renamed.guid
+     FROM (
+       SELECT DISTINCT ON (stem) old.id, new.guid
+       FROM (
+         SELECT *, regexp_replace(guid, '#[0-9]+$', '') AS stem
+         FROM unnest($2::text[], $3::text[], $4::timestamptz[]) AS t (guid, link, published_at)
+       ) AS new
+       JOIN items AS old ON old.feed_id = $1 AND old.link = new.link
+         AND old.published_at = new.published_at
+         AND regexp_replace(old.guid, '#[0-9]+$', '') = stem
+       WHERE old.guid <> ALL ($2::text[]) AND NOT EXISTS (
+         SELECT 1 FROM items WHERE feed_id = $1 AND md5(guid) = md5(new.guid)
+       )
+       ORDER BY stem, old.id DESC
+     ) AS renamed
+     WHERE items.id = renamed.id`,
+    [
+      feedId,
+      [...items.keys()],
+      rows.map((item) => item.link),
+      rows.map((item) => item.date),
+    ]
+  );
+
+  // Bottom up, so articles without a date keep the feed's order by id.
+  await client.query(
+    `INSERT INTO items (feed_id, guid, title, link, excerpt, content, published_at)
+     SELECT $1, guid, title, link, excerpt, content, published_at
+     FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::timestamptz[])
+       WITH ORDINALITY AS t (guid, title, link, excerpt, content, published_at, position)
+     ORDER BY position DESC
+     ON CONFLICT (feed_id, md5(guid)) DO UPDATE SET
+       title = excluded.title, link = excluded.link, excerpt = excluded.excerpt,
+       content = excluded.content, published_at = excluded.published_at, left_at = NULL
+     WHERE (items.title, items.link, items.excerpt, items.content, items.published_at, items.left_at)
+       IS DISTINCT FROM
+       (excluded.title, excluded.link, excluded.excerpt, excluded.content, excluded.published_at, NULL)`,
+    [
+      feedId,
+      [...items.keys()],
+      rows.map((item) => item.title),
+      rows.map((item) => item.link),
+      rows.map((item) => htmlToText(item.summary).slice(0, 300)),
+      rows.map((item) => (item.content.length > MAX_LENGTH ? null : item.content)),
+      rows.map((item) => item.date),
+    ]
+  );
+  await client.query(
+    "UPDATE items SET left_at = now() WHERE feed_id = $1 AND left_at IS NULL AND guid <> ALL ($2::text[])",
+    [feedId, [...items.keys()]]
+  );
+
+  // Counts from when an article left, not from its date: after one faulty
+  // response an old one would be deleted, and come back as unread.
+  await client.query(
+    `DELETE FROM items USING (
+       SELECT id, row_number() OVER (ORDER BY left_at DESC NULLS FIRST, sort_at DESC, id DESC) AS rank
+       FROM items WHERE feed_id = $1
+     ) AS ranked
+     WHERE items.id = ranked.id AND left_at IS NOT NULL
+       AND (rank > 1000 OR (rank > 100 AND left_at < now() - interval '90 days'))
+       AND NOT EXISTS (
+         SELECT 1 FROM item_states WHERE item_id = items.id AND saved_at IS NOT NULL
+       )`,
+    [feedId]
+  );
+};
+
+export const transaction = async <T>(run: (client: PoolClient) => Promise<T>) => {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const result = await run(client);
+    await client.query("COMMIT");
+    client.release();
+    return result;
+  } catch (error) {
+    // Closes the connection, which also rolls back.
+    client.release(true);
+    throw error;
+  }
+};
+
+// Takes the next due feed. Moving next_fetch_at reserves it: no other process
+// gets it, and if this one dies the feed is due again ten minutes later.
+const claimFeed = async () => {
+  const res = await pool.query<ClaimedFeed>(
+    `UPDATE feeds SET fetched_at = now(), next_fetch_at = now() + interval '10 minutes'
+     WHERE id = (
+       SELECT id FROM feeds WHERE next_fetch_at <= now()
+         AND EXISTS (SELECT 1 FROM channels WHERE feed_id = feeds.id)
+       ORDER BY next_fetch_at LIMIT 1 FOR UPDATE SKIP LOCKED
+     )
+     RETURNING id, url, etag, last_modified, error_count`
+  );
+  return res.rows[0];
+};
+
+const refreshFeed = async (feed: ClaimedFeed) => {
+  let retryAfter;
+  try {
+    const response = await fetchUrl(feed.url, {
+      ...(feed.etag && { "if-none-match": feed.etag }),
+      ...(feed.last_modified && { "if-modified-since": feed.last_modified }),
+    });
+    if (response.status === 304) {
+      await pool.query(
+        `UPDATE feeds SET succeeded_at = now(), error = NULL, error_count = 0,
+           next_fetch_at = now() + $2 * interval '1 ms' WHERE id = $1`,
+        [feed.id, jitter(HOUR)]
+      );
+      return;
+    }
+    retryAfter = response.headers["retry-after"];
+    const parsed = parseFeed(response);
+    await transaction((client) => storeFeed(client, feed.id, parsed));
+  } catch (error) {
+    if (!(error instanceof LoadError)) {
+      console.error("Failed to refresh feed", feed.id, error);
+    }
+    // Unless someone added the feed in the meantime, which loaded it.
+    await pool.query(
+      `UPDATE feeds SET error = $2, error_count = $3,
+         next_fetch_at = now() + $4 * interval '1 ms'
+       WHERE id = $1 AND (succeeded_at IS NULL OR succeeded_at < fetched_at)`,
+      [
+        feed.id,
+        error instanceof LoadError ? error.message : "Could not read this feed",
+        feed.error_count + 1,
+        jitter(retryDelay(feed.error_count + 1, retryAfter)),
+      ]
+    );
+  }
+};
+
+const workers = new Set<Promise<void>>();
+
+const work = async () => {
+  for (let feed; (feed = await claimFeed()); ) {
+    await refreshFeed(feed);
+  }
+};
+
+// Fetches every due feed, a few at a time. Slow feeds hold up only their own
+// worker, since a call while others are busy adds the missing workers.
+export const refreshDue = async () => {
+  while (workers.size < WORKERS) {
+    const worker = work()
+      .catch((error) => console.error("Refresh worker failed", error))
+      .finally(() => workers.delete(worker));
+    workers.add(worker);
+  }
+  await Promise.all(workers);
+};
+
+const tick = async () => {
+  try {
+    await pool.query(
+      `INSERT INTO heartbeat DEFAULT VALUES
+       ON CONFLICT (id) DO UPDATE SET beat_at = now()`
+    );
+    await pool.query(
+      `DELETE FROM feeds
+       WHERE NOT EXISTS (SELECT 1 FROM channels WHERE feed_id = feeds.id)
+         AND NOT EXISTS (
+           SELECT 1 FROM items JOIN item_states ON item_id = items.id
+           WHERE items.feed_id = feeds.id AND saved_at IS NOT NULL
+         )`
+    );
+  } catch (error) {
+    console.error("Refresh loop failed", error);
+  }
+  void refreshDue();
+};
+
+export const startRefreshLoop = () => {
+  setInterval(tick, 60_000);
+  void tick();
+};

@@ -16,7 +16,7 @@ const videoHosts = [
 
 // Sanitizing blocks the server: about half a second at this length in the worst
 // case. The longest article in 505 from long-form blogs had 570,000 characters.
-const MAX_LENGTH = 1_000_000;
+export const MAX_LENGTH = 1_000_000;
 
 // For anything a feed or web page provides. Links and media become absolute.
 // Returns null if the article is too long to show.

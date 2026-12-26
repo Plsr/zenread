@@ -8,5 +8,8 @@ export async function register() {
     await pool.query(
       await readFile(join(process.cwd(), "db/schema.sql"), "utf8")
     );
+
+    const { startRefreshLoop } = await import("./lib/refresh");
+    startRefreshLoop();
   }
 }
