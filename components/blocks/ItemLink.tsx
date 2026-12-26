@@ -4,11 +4,11 @@ import Link from "next/link";
 import { useSelectedLayoutSegment } from "next/navigation";
 
 export const ItemLink = ({
-  channelId,
+  list,
   itemId,
   children,
 }: {
-  channelId: number;
+  list: number | "saved"; // the channel id
   itemId: number;
   children: React.ReactNode;
 }) => {
@@ -17,7 +17,7 @@ export const ItemLink = ({
   return (
     <Link
       id={`item-${itemId}`}
-      href={`/channel/${channelId}/${itemId}`}
+      href={`/channel/${list}/${itemId}`}
       aria-current={open ? "page" : undefined}
       className="relative block px-4 py-3 wrap-anywhere -outline-offset-2 hover:bg-accent/60 aria-[current]:bg-accent"
     >

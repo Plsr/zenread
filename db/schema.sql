@@ -166,3 +166,6 @@ create table if not exists user_settings (
   user_id text primary key references "user" ("id") on delete cascade,
   show_counts boolean not null default true
 );
+
+create index if not exists item_states_saved_idx on item_states (user_id, saved_at desc)
+where saved_at is not null;
