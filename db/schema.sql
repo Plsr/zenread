@@ -122,3 +122,47 @@ create table if not exists heartbeat (
   id boolean primary key default true check (id),
   beat_at timestamptz not null default now()
 );
+
+-- Whether the articles that were there before the subscription are marked read.
+alter table channels add column if not exists started boolean not null default false;
+
+-- Marks all but the newest few articles as read for new subscriptions, so a new
+-- feed does not bring hundreds of unread ones. A subscription has started once
+-- the feed loads fine and is not empty; until then, articles that arrive may
+-- still be old ones.
+create or replace function start_channels(only_feed integer) returns void language plpgsql as $$
+begin
+  insert into item_states (user_id, item_id, read_at)
+  select channels.user_id, old.id, now()
+  from channels cross join (
+    select id from items where feed_id = only_feed
+    order by sort_at desc, id desc offset 5
+  ) as old
+  where channels.feed_id = only_feed and not started
+  on conflict do nothing;
+
+  update channels set started = true from feeds
+  where feeds.id = only_feed and feed_id = only_feed and not started
+    and succeeded_at is not null and error is null
+    and exists (select 1 from items where feed_id = only_feed);
+end $$;
+
+create or replace function start_channel() returns trigger language plpgsql as $$
+begin
+  perform start_channels(new.feed_id);
+  return null;
+end $$;
+
+-- For feeds that already have articles; storeFeed in lib/refresh.ts does the rest.
+create or replace trigger start_channel after insert on channels
+for each row execute function start_channel();
+
+-- Subscriptions from before read state existed
+select start_channels(id) from feeds
+where exists (select 1 from channels where feed_id = feeds.id and not started);
+
+-- No row means the defaults.
+create table if not exists user_settings (
+  user_id text primary key references "user" ("id") on delete cascade,
+  show_counts boolean not null default true
+);

@@ -80,7 +80,10 @@ export const storeFeed = async (
   feedId: number,
   feed: Feed
 ) => {
-  // First, because it also locks the feed against a parallel store.
+  // Transactions lock channels before feeds; start_channels needs it below.
+  await client.query("LOCK TABLE channels IN ROW EXCLUSIVE MODE");
+
+  // Early, because it also locks the feed against a parallel store.
   await client.query(
     `UPDATE feeds SET title = $2, etag = $3, last_modified = $4,
        fetched_at = now(), succeeded_at = now(), error = NULL, error_count = 0,
@@ -174,6 +177,7 @@ export const storeFeed = async (
        )`,
     [feedId]
   );
+  await client.query("SELECT start_channels($1)", [feedId]);
 };
 
 export const transaction = async <T>(run: (client: PoolClient) => Promise<T>) => {
@@ -219,6 +223,8 @@ const refreshFeed = async (feed: ClaimedFeed) => {
            next_fetch_at = now() + $2 * interval '1 ms' WHERE id = $1`,
         [feed.id, jitter(HOUR)]
       );
+      // For subscriptions made while the feed was failing.
+      await pool.query("SELECT start_channels($1)", [feed.id]);
       return;
     }
     retryAfter = response.headers["retry-after"];

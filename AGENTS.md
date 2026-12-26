@@ -34,12 +34,13 @@ To sign in during development, request a code at `/login` and read it with `curl
 | --- | --- |
 | `app/(public)/` | `/login`, `/verify-otp` |
 | `app/(authenticated)/channel/` | Reader: `/channel`, `/channel/[channelId]`, `/channel/[channelId]/[itemId]` |
-| `actions.ts` | Server Actions: `addChannel`, `refreshFeeds`, `renameChannel`, `removeChannel`, `signOut`, `sendOtp`, `verifyOtp`, `navigate` |
-| `lib/auth.ts` | better-auth setup, `getUserId`, the OTP email |
+| `app/(authenticated)/account/` | `/account`: unread counts setting, sign out |
+| `actions.ts` | Server Actions: `addChannel`, `refreshFeeds`, `renameChannel`, `removeChannel`, `markRead`, `markUnread`, `markAllRead`, `setShowCounts`, `signOut`, `sendOtp`, `verifyOtp`, `navigate` |
+| `lib/auth.ts` | better-auth setup, `getUser`, `getUserId`, the OTP email |
 | `lib/db.ts` | Postgres pool |
 | `db/schema.sql`, `instrumentation.ts` | Database schema, applied on server start; then the refresh loop starts |
 | `lib/database.ts` | Reads and writes of the `channels` table |
-| `lib/items.ts` | Reads of stored articles |
+| `lib/items.ts` | Stored articles and their read state |
 | `lib/refresh.ts` | Fetches due feeds in the background and stores their articles |
 | `lib/fetchUrl.ts` | `fetchUrl`: guarded requests to URLs from users and feeds |
 | `lib/feed.ts` | `loadFeed`, `parseFeed`: RSS, Atom and RDF to one `Feed` type |
@@ -50,13 +51,14 @@ To sign in during development, request a code at `/login` and read it with `curl
 ## How it works
 
 - **Auth:** `sendOtp` emails a code (at most one a minute per address) and stores the address in the `zenread.otp.email` cookie; `verifyOtp` exchanges the code for a session, creating the user if new. Sessions are rows in Postgres. There is no auth API route: everything goes through Server Actions, which skip better-auth's rate limiter. `/channel` and the `[channelId]` layout redirect signed-out users to `/login`.
-- **Data:** `feeds` and `items` are stored once and shared by all users. `channels` is a user's subscription to a feed, unique per user and URL; a trigger sets its `feed_id` and creates the feed. `item_states` holds read and saved times per user; no row means unread. Plus `otp_cooldown` and better-auth's tables.
+- **Data:** `feeds` and `items` are stored once and shared by all users. `channels` is a user's subscription to a feed, unique per user and URL; a trigger sets its `feed_id` and creates the feed. `item_states` holds read and saved times per user; an article is unread without a `read_at`. Plus `otp_cooldown` and better-auth's tables.
 - **Refreshing:** a loop in the app process looks for due feeds (`next_fetch_at`) every minute and writes `heartbeat`. Feeds are due hourly, failing ones less often (up to a day). `claimFeed` reserves a feed, so several processes can run at once. Pages only read the database.
+- **Read state:** changed only by Server Actions, never while rendering: links are prefetched, and feed images can point at our URLs. `start_channels` (SQL) marks all but the newest 5 articles as read for a new subscription. It runs from a trigger on `channels` and from `storeFeed`, because articles may arrive before or after the subscription; `channels.started` says it is done. With `user_settings.show_counts` off, no unread number may appear anywhere.
 - **Articles:** identified within a feed by its own id, then link, then title and date, plus the text if those are not enough (`itemGuids`). An id that differs only in a trailing `#<number>` is the same article if link and date match (the BBC does this); any other new id is a new article. Articles are updated in place, so `items.id` in URLs is permanent. Articles are deleted 90 days after they left the feed (`left_at`), or earlier if more than 1,000 are stored; the last 100, saved ones and any still in the feed stay. Feeds nobody follows are dropped unless someone saved an article.
 - **Outgoing requests:** `fetchUrl` is the only way to request a URL that a user or feed supplied; never pass one to `fetch`. It connects only to the public address it checked, checks again on every redirect, and limits time (8 s in total), size (10 MB decompressed) and redirects. `ALLOW_PRIVATE_FEEDS=true` turns the address check off, for test feeds on localhost. Development only.
 - **Feed HTML:** `Item.summary`, `Item.content` and the `items.content` column are unsafe HTML as the feed sent it. Pass them through `sanitizeArticle` or `htmlToText` when rendering.
 - **Caching:** nothing is cached between requests. Actions that change what pages show call `revalidatePath("/", "layout")` to clear the browser's copy.
-- **Database schema:** `db/schema.sql` runs on every server start, so every statement must be safe to re-run (`IF NOT EXISTS`). Changing an existing table needs an `ALTER TABLE ... IF NOT EXISTS` style statement. Upgrading better-auth may require schema changes.
+- **Database schema:** `db/schema.sql` runs on every server start, so every statement must be safe to re-run (`IF NOT EXISTS`). Changing an existing table needs an `ALTER TABLE ... IF NOT EXISTS` style statement. Upgrading better-auth may require schema changes. If it keeps failing, the server exits, and Docker starts it again.
 - **Authorization:** there is no Row Level Security. Every query on user data must filter by the signed-in user's id; queries on `feeds` and `items` must go through that user's `channels` or `item_states`.
 
 ## Conventions

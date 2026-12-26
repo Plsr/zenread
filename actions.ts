@@ -7,9 +7,11 @@ import {
   markFeedsDue,
   removeChannel as removeChannelDb,
   renameChannel as renameChannelDb,
+  setShowCounts as setShowCountsDb,
 } from "./lib/database";
 import { loadFeed } from "./lib/feed";
 import { LoadError } from "./lib/fetchUrl";
+import { markAllRead as markAllReadDb, setRead } from "./lib/items";
 import { auth, getUserId, sendOtpEmail } from "./lib/auth";
 import { pool } from "./lib/db";
 import { refreshDue } from "./lib/refresh";
@@ -119,6 +121,38 @@ export const removeChannel = async (id: number, isOpen: boolean) => {
     redirect("/channel", RedirectType.replace);
   }
   return "";
+};
+
+// Called by the opened article, not by its page: a GET must not change
+// anything, since links are prefetched and feed images can point at our URLs.
+export const markRead = async (channelId: number, itemId: number) => {
+  if (!(await getUserId())) return;
+
+  await setRead(channelId, itemId, true);
+  revalidatePath("/", "layout");
+};
+
+// Back to the list, because an open article counts as read.
+export const markUnread = async (channelId: number, itemId: number) => {
+  if (!(await getUserId())) return;
+
+  await setRead(channelId, itemId, false);
+  revalidatePath("/", "layout");
+  redirect(`/channel/${Number(channelId)}`, RedirectType.replace);
+};
+
+export const markAllRead = async (channelId: number, lastId: number) => {
+  if (!(await getUserId())) return;
+
+  await markAllReadDb(channelId, lastId);
+  revalidatePath("/", "layout");
+};
+
+export const setShowCounts = async (show: boolean) => {
+  if (!(await getUserId())) return;
+
+  await setShowCountsDb(show);
+  revalidatePath("/", "layout");
 };
 
 export const signOut = async () => {
