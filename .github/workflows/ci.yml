@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  # A new push to a pull request replaces its running checks. Every commit on main is checked.
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+
+  # Builds the production image and starts the production stack, as Coolify does.
+  # It passes once the schema is applied and /login answers.
+  stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SERVICE_URL_APP: http://localhost:3000
+      SERVICE_PASSWORD_POSTGRES: ci
+      SERVICE_BASE64_64_AUTH: ci-secret-that-is-not-used-anywhere-else
+      SMTP_URL: smtp://localhost:1025
+      EMAIL_FROM: zenread <ci@example.com>
+      ALLOWED_EMAILS: ci@example.com
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: docker compose up --build --wait --wait-timeout 180
+      - if: failure()
+        run: docker compose logs
+
+  deploy:
+    needs: [check, stack]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency: deploy
+    steps:
+      - name: Ask Coolify to deploy
+        env:
+          COOLIFY_WEBHOOK: ${{ secrets.COOLIFY_WEBHOOK }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$COOLIFY_WEBHOOK" ] || [ -z "$COOLIFY_TOKEN" ]; then
+            echo "::warning::Not deployed: the secrets COOLIFY_WEBHOOK and COOLIFY_TOKEN are not set."
+            exit 0
+          fi
+
+          # Coolify deploys the newest commit on main, which may not have passed yet.
+          # In that case leave the deployment to that commit's own run.
+          newest=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$newest" != "$GITHUB_SHA" ]; then
+            echo "::notice::Not deployed: main has moved on to $newest."
+            exit 0
+          fi
+
+          # force: otherwise Coolify skips this request while an earlier deployment is running,
+          # and the newer commit is never deployed. The last "force" in the URL counts.
+          response=$(curl --silent --show-error --fail-with-body --max-time 60 \
+            --request POST "$COOLIFY_WEBHOOK&force=true" \
+            --header "Authorization: Bearer $COOLIFY_TOKEN") || {
+            echo "::error::Coolify refused the request: $response"
+            exit 1
+          }
+          # Coolify can answer 200 without starting a deployment.
+          jq -e '.deployments[0].deployment_uuid' <<<"$response" >/dev/null || {
+            echo "::error::Coolify did not queue a deployment: $response"
+            exit 1
+          }
+          jq -r '.deployments[0].message' <<<"$response"

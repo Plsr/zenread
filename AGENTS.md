@@ -24,6 +24,7 @@ To sign in during development, request a code at `/login` and read it with `curl
 - Next.js 16 (App Router, Server Components, Server Actions, Turbopack), React 19
 - Postgres via `pg` (no ORM), better-auth with the email OTP plugin, nodemailer over SMTP
 - Deployed on Coolify from `docker-compose.yml` (standalone Next.js image from `Dockerfile`)
+- GitHub Actions (`.github/workflows/ci.yml`) checks pull requests and `main`, then asks Coolify to deploy `main`. A new required variable in `docker-compose.yml` also needs a value in its `stack` job
 - Tailwind CSS 4 (configured in `app/globals.css`, there is no `tailwind.config`), shadcn/ui components on Radix
 - `htmlparser2` (feeds), `sanitize-html` (article HTML), `he` (HTML entities), `date-fns`
 - TypeScript 6, ESLint 9 (flat config)
