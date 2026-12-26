@@ -32,4 +32,15 @@ create table if not exists channels (
   created_at timestamptz not null default now()
 );
 
-create index if not exists channels_user_id_idx on channels (user_id);
+-- One subscription per user and URL. Duplicates from before this rule would make
+-- the index, and so the server start, fail: keep only the oldest.
+delete from channels newer using channels older
+where newer.user_id = older.user_id
+  and newer.url = older.url
+  and (newer.created_at, newer.id) > (older.created_at, older.id);
+
+-- md5, because an index entry cannot hold a very long URL.
+create unique index if not exists channels_user_id_url_key on channels (user_id, md5(url));
+
+-- Covered by the index above.
+drop index if exists channels_user_id_idx;
