@@ -1,15 +1,17 @@
 import { decode } from "he";
+import { sanitizeArticle } from "@/lib/sanitize";
 import styles from "./ItemContent.module.css";
 
 type Props = {
-  content?: string;
+  content: string; // as the feed sent it
+  baseUrl: string; // for relative links and images
 };
 
 // By majority, not dir="auto": that goes by the first letter, so a Latin byline
 // would flip a whole Hebrew or Arabic article.
 const direction = (html: string) => {
   const text = decode(
-    html.replace(/<(pre|code|script|style|template)\b[\s\S]*?<\/\1>|<[^>]*>/gi, "")
+    html.replace(/<(pre|code)\b[\s\S]*?<\/\1>|<[^>]*>/gi, "")
   );
   const letters = text.match(/\p{L}/gu)?.length ?? 0;
   const rtl =
@@ -20,16 +22,22 @@ const direction = (html: string) => {
   return rtl > letters / 2 ? "rtl" : "ltr";
 };
 
-export const ItemContent = ({ content }: Props) => {
-  if (!content) {
-    return null;
+export const ItemContent = ({ content, baseUrl }: Props) => {
+  const html = sanitizeArticle(content, baseUrl);
+
+  if (html === null) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        This article is too long to show here. Open the original to read it.
+      </p>
+    );
   }
 
   return (
     <div
-      dir={direction(content)}
+      dir={direction(html)}
       className={styles.itemContent}
-      dangerouslySetInnerHTML={{ __html: content }}
+      dangerouslySetInnerHTML={{ __html: html }}
     />
   );
 };

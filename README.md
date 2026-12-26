@@ -31,7 +31,7 @@ The database schema (`db/schema.sql`) is applied when the app starts.
    - `ALLOWED_EMAILS`, the addresses that may sign in, comma-separated
 4. Deploy. Coolify generates the database password, auth secret and public URL. The database lives in the `db-data` volume; set up backups for it.
 
-Only the addresses in `ALLOWED_EMAILS` can sign in. If you remove that limit, anyone who can reach the site and receive email can sign up, and adding a feed makes the server fetch any URL, including ones on its internal network. Unless you trust everyone who can sign in, block the app from reaching internal networks first.
+Only the addresses in `ALLOWED_EMAILS` can sign in. If you remove that limit, anyone who can reach the site and receive email can sign up and make the server load feeds. Feeds are only loaded from public internet addresses, so feeds on your own network do not work.
 
 ## Moving channels from Supabase
 

@@ -3,8 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
   feedName,
-  feedText,
-  getFeedItems,
+  getFeed,
   ItemDate,
   itemTitle,
 } from "@/components/blocks/feed";
@@ -27,14 +26,12 @@ export default async function Page({
     return null;
   }
 
-  const items = await getFeedItems(channel.url);
-  const item = items?.[Number(itemId)];
+  const feed = await getFeed(channel.url);
+  const item = feed?.items[Number(itemId)];
 
-  if (items && !item) {
+  if (feed && !item) {
     notFound();
   }
-
-  const link = feedText(item?.link);
 
   return (
     <div key={itemId} data-article className="h-full overflow-y-auto overscroll-contain">
@@ -46,7 +43,7 @@ export default async function Page({
           <ChevronLeftIcon className="size-4 shrink-0" />
           <bdi>{feedName(channel)}</bdi>
         </Link>
-        {item ? (
+        {feed && item ? (
           <>
             <header className="mb-8">
               {/* Negative tracking pulls apart the joined letters of Arabic script. */}
@@ -59,9 +56,9 @@ export default async function Page({
                 {itemTitle(item)}
               </h1>
               <ItemDate item={item} />
-              {/^https?:\/\//i.test(link) && (
+              {item.link && (
                 <a
-                  href={link}
+                  href={item.link}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="mt-2 inline-block text-sm underline underline-offset-4"
@@ -71,12 +68,8 @@ export default async function Page({
               )}
             </header>
             <ItemContent
-              content={feedText(
-                item["content:encoded"],
-                item.content,
-                item.description,
-                item.summary
-              )}
+              content={item.content}
+              baseUrl={item.link || feed.url}
             />
           </>
         ) : (
