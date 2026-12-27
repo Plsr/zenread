@@ -1,17 +1,17 @@
 import { BookmarkIcon, ExclamationTriangleIcon } from "@heroicons/react/16/solid";
 import Link from "next/link";
-import type { SidebarChannel } from "@/lib/types";
-import { Button } from "../ui/button";
+import type { Sidebar } from "@/lib/types";
+import { AccountDialog } from "./AccountDialog";
 import { AddChannel } from "./AddChannel";
 import { FeedMenu } from "./FeedMenu";
 import { RefreshButton } from "./RefreshButton";
 
 // A column on large screens, a compact top bar with scrolling feeds below lg.
 export const ChannelsList = ({
-  channels,
+  sidebar: { channels, account },
   current,
 }: {
-  channels: SidebarChannel[];
+  sidebar: Sidebar;
   current?: number | "saved"; // the channel id
 }) => {
   return (
@@ -76,10 +76,9 @@ export const ChannelsList = ({
       <div className="flex flex-col">
         <AddChannel />
       </div>
-      <div className="flex flex-col lg:border-t lg:pt-2">
-        <Button asChild variant="ghost" size="sm">
-          <Link href="/account">Account</Link>
-        </Button>
+      {/* On phones, as wide as fits next to the buttons in the same row. */}
+      <div className="flex flex-col max-lg:max-w-[calc(100vw-17rem)] lg:border-t lg:pt-2">
+        <AccountDialog {...account} />
       </div>
     </aside>
   );
