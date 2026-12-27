@@ -22,6 +22,7 @@ const createDb = (sql: Executor) => ({
   userSettings: userSettings(sql),
 });
 
+export { isAccountFull, isInvalidData } from "./errors";
 export type { ClaimedFeed } from "./feeds";
 
 export type Db = ReturnType<typeof createDb>;

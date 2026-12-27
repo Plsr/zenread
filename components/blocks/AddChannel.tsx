@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../ui/button";
@@ -55,6 +56,12 @@ export const AddChannel = () => {
         </DialogHeader>
         {/* Unmounts on close, so the form is fresh every time. */}
         <AddChannelForm onSuccess={openFeed} />
+        <Link
+          href="/opml"
+          className="justify-self-start text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
+        >
+          Import or export feeds
+        </Link>
       </DialogContent>
     </Dialog>
   );

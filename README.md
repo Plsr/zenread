@@ -1,6 +1,6 @@
 # zenread
 
-A small RSS reader built with Next.js and Postgres. Sign in with an emailed code, subscribe to feeds by pasting a site's address, and read them in three columns. It follows the system's light or dark setting and can be added to a phone's home screen.
+A small RSS reader built with Next.js and Postgres. Sign in with an emailed code, subscribe to feeds by pasting a site's address, and read them in three columns. Import and export your subscriptions as OPML. It follows the system's light or dark setting and can be added to a phone's home screen.
 
 ## Local development
 

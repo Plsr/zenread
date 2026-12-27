@@ -53,3 +53,10 @@ export type ArticleDetails = {
   read: boolean;
   saved: boolean;
 };
+
+export type ImportResult = {
+  added: number;
+  skipped: number; // already followed
+  overLimit: number;
+  invalid: string[]; // names of those without a valid address
+};

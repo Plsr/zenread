@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect, RedirectType } from "next/navigation";
 import { addChannel as addChannelService } from "@/data/services/actions/addChannel.service";
+import { importOpml as importOpmlService } from "@/data/services/actions/importOpml.service";
 import { markAllRead as markAllReadService } from "@/data/services/actions/markAllRead.service";
 import { markRead as markReadService } from "@/data/services/actions/markRead.service";
 import { markUnread as markUnreadService } from "@/data/services/actions/markUnread.service";
@@ -16,7 +17,7 @@ import { sendOtp as sendOtpService } from "@/data/services/actions/sendOtp.servi
 import { setShowCounts as setShowCountsService } from "@/data/services/actions/setShowCounts.service";
 import { signOut as signOutService } from "@/data/services/actions/signOut.service";
 import { verifyOtp as verifyOtpService } from "@/data/services/actions/verifyOtp.service";
-import type { FeedLink } from "@/lib/types";
+import type { FeedLink, ImportResult } from "@/lib/types";
 import { COOKIE_NAME } from "@/lib/util/constants";
 
 type AddChannelState = {
@@ -70,6 +71,34 @@ export const addChannel = async (
     feedUrl: "",
     channelId: data.channelId,
   };
+};
+
+export type ImportState = { error: string; result?: ImportResult };
+
+export const importOpml = async (
+  _prevState: ImportState,
+  formData: FormData
+): Promise<ImportState> => {
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0) {
+    return { error: "Choose an OPML file" };
+  }
+
+  const { data, error } = await importOpmlService(
+    Buffer.from(await file.arrayBuffer())
+  );
+  if (error === "unauthenticated") redirect("/login");
+
+  revalidatePath("/", "layout"); // even after an error, some feeds may be added
+  if (error !== undefined) {
+    return {
+      error:
+        error === "failed"
+          ? "Could not save every feed. Import the file again to add the rest"
+          : error, // says why the file cannot be read
+    };
+  }
+  return { error: "", result: data };
 };
 
 export const refreshFeeds = async () => {

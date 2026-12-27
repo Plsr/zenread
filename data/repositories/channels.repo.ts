@@ -1,4 +1,4 @@
-import { db, transaction } from "@/lib/db";
+import { db, isAccountFull, isInvalidData, transaction } from "@/lib/db";
 import type { Feed } from "@/lib/feeds/feed";
 import { storeFeed } from "./feeds.repo";
 
@@ -18,3 +18,19 @@ export const renameChannel = (userId: string, id: number, name: string) =>
 
 export const removeChannel = (userId: string, id: number) =>
   db.channels.remove(userId, id);
+
+// Subscribes without loading the feed. "full" means that the account has its
+// maximum of feeds, "invalid" that the database cannot store this one.
+export const importChannel = async (
+  userId: string,
+  url: string,
+  name: string
+): Promise<"added" | "exists" | "full" | "invalid"> => {
+  try {
+    return (await db.channels.insertNew(userId, url, name)) ? "added" : "exists";
+  } catch (error) {
+    if (isAccountFull(error)) return "full";
+    if (isInvalidData(error)) return "invalid";
+    throw error;
+  }
+};

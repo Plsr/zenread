@@ -48,6 +48,16 @@ export const channels = (sql: Executor) => ({
     return res.rows[0];
   },
 
+  // Returns false if the user already follows it.
+  insertNew: async (userId: string, url: string, name: string) => {
+    const res = await sql.query(
+      `INSERT INTO channels (url, name, user_id) VALUES ($1, $2, $3)
+       ON CONFLICT (user_id, md5(url)) DO NOTHING`,
+      [url, name, userId]
+    );
+    return Boolean(res.rowCount);
+  },
+
   rename: async (userId: string, id: number, name: string) => {
     await sql.query(
       "UPDATE channels SET name = $1 WHERE id = $2 AND user_id = $3",
