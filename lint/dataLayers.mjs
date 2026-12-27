@@ -252,6 +252,60 @@ const oneServicePerCallSite = {
   },
 };
 
+// Result is in lib/types.ts. The compiler checks what is returned against the
+// annotation, so this only has to insist on the annotation.
+const servicesReturnResults = {
+  meta: { type: "problem", schema: [] },
+  create(context) {
+    const file = currentFile(context);
+    if (layerOf(file) !== "services" || !file.endsWith(SUFFIXES.services)) return {};
+
+    let count = 0;
+    let importsResult = false;
+
+    const checkFunction = (node) => {
+      if (++count > 1) {
+        context.report({ node, message: "A service file exports one function." });
+      }
+      const promise = node?.returnType?.typeAnnotation;
+      const result = promise?.typeArguments?.params[0];
+      if (promise?.typeName?.name !== "Promise" || result?.typeName?.name !== "Result") {
+        context.report({
+          node,
+          message:
+            "Services return data or an error: annotate this function with Promise<Result<Data, Errors>>.",
+        });
+      } else if (!importsResult) {
+        context.report({ node: result, message: "Import Result from @/lib/types." });
+      }
+    };
+
+    return {
+      Program({ body }) {
+        importsResult = body.some(
+          (node) =>
+            node.type === "ImportDeclaration" &&
+            resolve(context, node.source.value) === "lib/types" &&
+            node.specifiers.some(
+              ({ imported, local }) => imported?.name === "Result" && local.name === "Result"
+            )
+        );
+      },
+      ExportNamedDeclaration(node) {
+        const { declaration } = node;
+        if (isTypeOnly(node) || /^TS(TypeAlias|Interface)/.test(declaration?.type)) return;
+        if (declaration?.type === "VariableDeclaration") {
+          for (const { init, id } of declaration.declarations) checkFunction(init ?? id);
+        } else {
+          checkFunction(declaration ?? node);
+        }
+      },
+      ExportDefaultDeclaration: checkFunction,
+      ExportAllDeclaration: checkFunction,
+    };
+  },
+};
+
 const noSql = {
   meta: { type: "problem", schema: [] },
   create(context) {
@@ -279,6 +333,7 @@ const plugin = {
   rules: {
     layers,
     "one-service-per-call-site": oneServicePerCallSite,
+    "services-return-results": servicesReturnResults,
     "no-sql": noSql,
   },
 };
@@ -292,6 +347,7 @@ const dataLayers = {
   rules: {
     "zenread/layers": "error",
     "zenread/one-service-per-call-site": "error",
+    "zenread/services-return-results": "error",
     "zenread/no-sql": "error",
   },
 };

@@ -7,13 +7,13 @@ import { getFirstChannelPage } from "@/data/services/pages/firstChannelPage.serv
 import SelectArticle from "./[channelId]/page";
 
 const ChannelPage = async () => {
-  const page = await getFirstChannelPage();
+  const { data, error } = await getFirstChannelPage();
 
-  if (!page) {
+  if (error) {
     redirect("/login");
   }
 
-  const { sidebar, channel } = page;
+  const { sidebar, channel } = data;
 
   if (!channel) {
     return (

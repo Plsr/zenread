@@ -82,16 +82,18 @@ refused(
   `import { a } from "@/data/services/pages/accountPage.service"; import { b } from "@/data/services/pages/landingPage.service";`
 );
 refused(site, "components/blocks/A.tsx", `import { a } from "@/data/services/pages/landingPage.service";`);
-refused(site, "data/services/pages/unused.service.ts", `export const a = 1;`);
+const service = `import type { Result } from "@/lib/types";
+  export const a = async (): Promise<Result<null, "unauthenticated">> => ({ data: null });`;
+refused(site, "data/services/pages/unused.service.ts", service);
 
 test("a service with two call sites is refused", async (t) => {
   const cwd = await mkdtemp(path.join(tmpdir(), "zenread-lint-"));
   t.after(() => rm(cwd, { recursive: true }));
   const linter = new ESLint({ cwd, overrideConfigFile: true, overrideConfig: [dataLayers] });
-  const service = "data/services/pages/a.service.ts";
   const count = async () => {
-    const [{ messages }] = await linter.lintText("export const a = 1;", { filePath: path.join(cwd, service) });
-    return messages.length;
+    const filePath = path.join(cwd, "data/services/pages/a.service.js");
+    const [{ messages }] = await linter.lintText("export const a = 1;", { filePath });
+    return messages.filter(({ ruleId }) => ruleId === `zenread/${site}`).length;
   };
   const call = async (file) => {
     await mkdir(path.dirname(path.join(cwd, file)), { recursive: true });
@@ -104,6 +106,22 @@ test("a service with two call sites is refused", async (t) => {
   await call("app/b/layout.tsx");
   assert.equal(await count(), 1);
 });
+
+const results = "services-return-results";
+const resultType = `import type { Result } from "@/lib/types";`;
+allowed(accountService, service);
+allowed(accountService, `${resultType} export async function a(): Promise<Result<null>> { return { data: null }; }`);
+for (const code of [
+  `export const a = async () => ({ data: null });`,
+  `export const a = async (): Promise<string> => "";`,
+  `export const a = 1;`,
+  `export default async () => null;`,
+  `const a = 1; export { a };`,
+  `type Result<T> = T; export const a = async (): Promise<Result<null>> => null;`,
+  `${service} export const b = async (): Promise<Result<null>> => ({ data: null });`,
+]) {
+  refused(results, accountService, code);
+}
 
 refused("no-sql", "data/repositories/a.repo.ts", "export const a = `\n  SELECT * FROM items`;");
 refused("no-sql", "data/repositories/a.repo.ts", `export const a = (x) => x.query("select 1");`);

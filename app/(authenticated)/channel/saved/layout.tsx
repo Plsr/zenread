@@ -11,17 +11,17 @@ export default async function SavedLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const layout = await getSavedLayout();
+  const { data, error } = await getSavedLayout();
 
-  if (!layout) {
+  if (error) {
     redirect("/login");
   }
 
   return (
     <ReaderShell
-      sidebar={layout.sidebar}
+      sidebar={data.sidebar}
       current="saved"
-      list={<SavedItemsList articles={layout.articles} />}
+      list={<SavedItemsList articles={data.articles} />}
     >
       {children}
     </ReaderShell>

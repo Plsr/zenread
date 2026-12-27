@@ -55,11 +55,12 @@ They build on these parts of `lib/`:
 
 - Services and call sites map one to one: a change to a service affects only the page or action it is named after. `articlePage.service.ts` gathers what the article page needs; there is no general "get feed" service. Small duplications between services are fine. Code that several really need goes to `data/context/`.
 - A service returns the least its page needs, ready to render: names with their fallback, formatted dates, sanitized HTML. The types are in `lib/types.ts`. Database rows never reach a page.
+- Every service returns `Promise<Result<Data, Errors>>` (`lib/types.ts`): an object with either `data` or `error`. An error is a string such as `"unauthenticated"`, and the return type lists all of them. The page or action decides what each one does: redirect to `/login`, show a message, `notFound()`. Bugs and outages may still throw.
 - An action and its service have the same name: `markRead` uses `data/services/actions/markRead.service.ts`.
 - Components do not call services. Pages and layouts pass data in as props, as a promise if it should not hold up the page.
-- Actions read the form, call their service, then set cookies, revalidate and redirect. Checks and error messages are in the service.
+- Actions read the form, call their service, then set cookies, revalidate and redirect. Checks are in the service, the words for its errors in the action.
 - Repositories take the user's id as an argument. Services get it from `getUserId()` in `data/context/session`.
-- `lint/dataLayers.mjs` enforces the folders, file names and imports, the one call site per service, and that SQL stays in `lib/db/`. Type imports are free within `data/` and `lib/`.
+- `lint/dataLayers.mjs` enforces the folders, file names and imports, the one call site per service, that services return a `Result`, and that SQL stays in `lib/db/`. Type imports are free within `data/` and `lib/`.
 
 ## How it works
 

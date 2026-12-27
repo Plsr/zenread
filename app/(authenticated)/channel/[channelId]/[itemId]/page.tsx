@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Article } from "@/components/blocks/Article";
 import { getArticlePage } from "@/data/services/pages/articlePage.service";
 
@@ -10,16 +10,16 @@ export default async function Page({
   const { channelId, itemId } = await params;
   const id = parseInt(channelId);
 
-  const page = await getArticlePage(id, Number(itemId));
+  const { data: article, error } = await getArticlePage(id, Number(itemId));
 
-  // The list pane already says "Feed not found".
-  if (!page) {
-    return null;
+  switch (error) {
+    case "unauthenticated":
+      redirect("/login");
+    case "channel-not-found":
+      return null; // the list pane already says so
+    case "article-not-found":
+      notFound();
   }
 
-  if (!page.article) {
-    notFound();
-  }
-
-  return <Article article={page.article} list={id} />;
+  return <Article article={article} list={id} />;
 }

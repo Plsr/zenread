@@ -23,7 +23,7 @@ const features = [
 ];
 
 const LandingPage = async () => {
-  const { signedIn } = await getLandingPage();
+  const { data } = await getLandingPage();
 
   return (
     <main
@@ -55,7 +55,7 @@ const LandingPage = async () => {
               sites you follow.
             </p>
             <Button asChild size="lg" className="mt-9 rounded-[3px] text-base">
-              {signedIn ? (
+              {data.signedIn ? (
                 <Link href="/channel">Go to your feeds</Link>
               ) : (
                 <Link href="/login">Sign in</Link>

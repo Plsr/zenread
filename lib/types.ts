@@ -1,5 +1,12 @@
 // What services return to pages and components, ready to render. Types only.
 
+// Every service returns this: the data its call site needs, or a string that says
+// what went wrong. The call site decides what to do about each error; the
+// service's return type lists them all.
+export type Result<Data, Error extends string = never> =
+  | { data: Data; error?: undefined }
+  | ([Error] extends [never] ? never : { data?: undefined; error: Error });
+
 export type { FeedLink } from "./feeds/discover";
 
 export type DisplayDate = { iso: string; label: string };

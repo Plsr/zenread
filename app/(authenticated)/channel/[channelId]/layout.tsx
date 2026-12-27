@@ -11,17 +11,17 @@ export default async function RSSReaderLayout({
   params: Promise<{ channelId: string }>;
 }) {
   const id = parseInt((await params).channelId);
-  const layout = await getChannelLayout(id);
+  const { data, error } = await getChannelLayout(id);
 
-  if (!layout) {
+  if (error) {
     redirect("/login");
   }
 
   return (
     <ReaderShell
-      sidebar={layout.sidebar}
+      sidebar={data.sidebar}
       current={id}
-      list={<RssItemsList channel={layout.channel} />}
+      list={<RssItemsList channel={data.channel} />}
     >
       {children}
     </ReaderShell>

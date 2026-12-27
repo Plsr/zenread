@@ -2,6 +2,7 @@ import { refreshDue } from "@/data/context/refresh";
 import { removeUnusedFeeds } from "@/data/repositories/feeds.repo";
 import { beat } from "@/data/repositories/heartbeat.repo";
 import { applySchema } from "@/data/repositories/schema.repo";
+import type { Result } from "@/lib/types";
 
 const tick = async () => {
   try {
@@ -14,7 +15,7 @@ const tick = async () => {
 };
 
 // Applies the database schema, then keeps feeds up to date.
-export const startServer = async () => {
+export const startServer = async (): Promise<Result<null>> => {
   // Idempotent, so it runs on every server start. The database may start after
   // the app, and Next.js never calls this again if it throws: retry until it works.
   for (;;) {
@@ -29,4 +30,5 @@ export const startServer = async () => {
 
   setInterval(tick, 60_000);
   void tick();
+  return { data: null };
 };

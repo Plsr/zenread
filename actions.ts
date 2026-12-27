@@ -33,19 +33,34 @@ export const addChannel = async (
   formData: FormData
 ): Promise<AddChannelState> => {
   const feedUrl = String(formData.get("feedUrl") ?? "").trim();
-  const result = await addChannelService(feedUrl);
+  const { data, error } = await addChannelService(feedUrl);
 
-  if (result.status === "error") {
+  if (error !== undefined) {
+    if (error === "unauthenticated") redirect("/login");
+
+    const messages: Record<string, string> = {
+      "invalid-address": "Enter a web address, such as example.com",
+      "no-feed":
+        "No feed found at this address. If you know the feed’s own address, paste that instead.",
+      failed: "Could not save the feed",
+    };
     // The URL and any choice go back with every error so the form can keep them.
     const { feeds, site } = prevState;
     return {
-      ...result,
+      status: "error",
+      message: messages[error] ?? error, // else it says why the feed did not load
       feedUrl,
       ...(feeds?.some((feed) => feed.url === feedUrl) && { feeds, site }),
     };
   }
-  if (result.status === "choose") {
-    return { ...result, message: "", feedUrl, site: feedUrl };
+  if ("choices" in data) {
+    return {
+      status: "choose",
+      message: "",
+      feedUrl,
+      feeds: data.choices,
+      site: feedUrl,
+    };
   }
 
   revalidatePath("/", "layout");
@@ -53,20 +68,30 @@ export const addChannel = async (
     status: "success",
     message: "",
     feedUrl: "",
-    channelId: result.channelId,
+    channelId: data.channelId,
   };
 };
 
 export const refreshFeeds = async () => {
-  await refreshFeedsService();
+  const { error } = await refreshFeedsService();
+  if (error) redirect("/login");
+
   revalidatePath("/", "layout");
 };
 
 // Returns what to tell the user, empty if the feed works again.
 export const retryFeed = async (channelId: number) => {
-  const message = await retryFeedService(channelId);
+  const { error } = await retryFeedService(channelId);
+  if (error === "unauthenticated") redirect("/login");
+
   revalidatePath("/", "layout");
-  return message;
+  return error
+    ? {
+        "too-soon": "Tried less than a minute ago. Please wait a moment.",
+        "still-failing": "Tried just now, still not working.",
+        "still-loading": "This takes longer than usual. Reload the page in a minute.",
+      }[error]
+    : "";
 };
 
 export const renameChannel = async (
@@ -75,10 +100,16 @@ export const renameChannel = async (
   formData: FormData
 ) => {
   const name = String(formData.get("name") ?? "").trim();
-  const message = await renameChannelService(id, name);
+  const { error } = await renameChannelService(id, name);
+  if (error === "unauthenticated") redirect("/login");
 
-  // The name goes back with every error so the form can keep it.
-  if (message) {
+  if (error) {
+    const message = {
+      "name-missing": "Enter a name",
+      "name-too-long": "Use at most 200 characters",
+      failed: "Could not rename the feed",
+    }[error];
+    // The name goes back with every error so the form can keep it.
     return { status: "error", message, name };
   }
 
@@ -87,8 +118,9 @@ export const renameChannel = async (
 };
 
 export const removeChannel = async (id: number, isOpen: boolean) => {
-  const error = await removeChannelService(id);
-  if (error) return error;
+  const { error } = await removeChannelService(id);
+  if (error === "unauthenticated") redirect("/login");
+  if (error) return "Could not remove the feed";
 
   revalidatePath("/", "layout");
   // Replaces the history entry: going back to a removed feed is a dead end.
@@ -101,41 +133,60 @@ export const removeChannel = async (id: number, isOpen: boolean) => {
 // Called by the opened article, not by its page: a GET must not change
 // anything, since links are prefetched and feed images can point at our URLs.
 export const markRead = async (itemId: number) => {
-  await markReadService(itemId);
+  const { error } = await markReadService(itemId);
+  if (error) redirect("/login");
+
   revalidatePath("/", "layout");
 };
 
 // Back to the list, because an open article counts as read.
 export const markUnread = async (channelId: number, itemId: number) => {
-  await markUnreadService(itemId);
+  const { error } = await markUnreadService(itemId);
+  if (error) redirect("/login");
+
   revalidatePath("/", "layout");
   redirect(`/channel/${Number(channelId)}`, RedirectType.replace);
 };
 
-// With confirm in the result, nothing changed yet: ask the user and call again
+// Returns an error message, if any. With confirm, nothing changed yet: ask the user and call again
 // with confirmed, which leaves the article.
 export const saveArticle = async (
   itemId: number,
   saved: boolean,
   confirmed = false
-) => {
-  const result = await saveArticleService(itemId, saved, confirmed);
-  if (result.error || result.confirm) return result;
+): Promise<{ error: string; confirm?: boolean }> => {
+  const { error } = await saveArticleService(itemId, saved, confirmed);
+  switch (error) {
+    case "unauthenticated":
+      redirect("/login");
+    case "confirmation-needed":
+      return { error: "", confirm: true };
+    case "article-not-found":
+      return { error: "This article is no longer available" };
+    case "failed":
+      return {
+        error: saved ? "Could not save the article" : "Could not remove the article",
+      };
+  }
 
   revalidatePath("/", "layout");
   if (confirmed) {
     redirect("/channel/saved", RedirectType.replace);
   }
-  return result;
+  return { error: "" };
 };
 
 export const markAllRead = async (channelId: number, lastId: number) => {
-  await markAllReadService(channelId, lastId);
+  const { error } = await markAllReadService(channelId, lastId);
+  if (error) redirect("/login");
+
   revalidatePath("/", "layout");
 };
 
 export const setShowCounts = async (show: boolean) => {
-  await setShowCountsService(show);
+  const { error } = await setShowCountsService(show);
+  if (error) redirect("/login");
+
   revalidatePath("/", "layout");
 };
 
@@ -145,21 +196,27 @@ export const signOut = async () => {
 };
 
 export const sendOtp = async (email: string) => {
-  const result = await sendOtpService(email);
-  if ("error" in result) {
-    return { status: "error", message: result.error };
+  const { data, error } = await sendOtpService(email);
+  if (error) {
+    const message = {
+      "invalid-address": "Invalid email address",
+      "not-allowed": "This email address is not allowed to sign in",
+      "too-soon": "Please wait a minute before requesting another code",
+      failed: "Could not send the code",
+    }[error];
+    return { status: "error", message };
   }
 
-  (await cookies()).set(COOKIE_NAME, result.address, {
+  (await cookies()).set(COOKIE_NAME, data.address, {
     httpOnly: true,
   });
   return { status: "success" };
 };
 
 export const verifyOtp = async (email: string, otp: string) => {
-  const message = await verifyOtpService(email, otp);
-  if (message) {
-    return { status: "error", message };
+  const { error } = await verifyOtpService(email, otp);
+  if (error) {
+    return { status: "error" }; // the form has the message
   }
 
   (await cookies()).delete(COOKIE_NAME);

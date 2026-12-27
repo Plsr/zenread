@@ -8,13 +8,13 @@ import { getAccountPage } from "@/data/services/pages/accountPage.service";
 export const metadata: Metadata = { title: "Account" };
 
 const AccountPage = async () => {
-  const page = await getAccountPage();
+  const { data, error } = await getAccountPage();
 
-  if (!page) {
+  if (error) {
     redirect("/login");
   }
 
-  const { email, showCounts } = page;
+  const { email, showCounts } = data;
 
   return (
     <main className="mx-auto flex w-full max-w-sm flex-col gap-8 p-6 lg:pt-16">

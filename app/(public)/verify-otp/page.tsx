@@ -15,8 +15,8 @@ const VerifyOtpPage = async () => {
   if (!email) {
     // Also reached when verifyOtp deletes the cookie and this page re-renders.
     // cookies() has the new session cookie then, headers() does not.
-    const { signedIn } = await getVerifyOtpPage(cookieStore.toString());
-    redirect(signedIn ? "/channel" : "/login");
+    const { data } = await getVerifyOtpPage(cookieStore.toString());
+    redirect(data.signedIn ? "/channel" : "/login");
   }
 
   return (

@@ -2,7 +2,7 @@ import { getSidebar } from "@/data/context/channels";
 import { getUserId } from "@/data/context/session";
 import { listSavedItems } from "@/data/repositories/items.repo";
 import { articleTitle, displayDate, feedName } from "@/lib/feeds/display";
-import type { SavedArticle } from "@/lib/types";
+import type { Result, SavedArticle, SidebarChannel } from "@/lib/types";
 
 const getArticles = async (userId: string): Promise<SavedArticle[]> =>
   (await listSavedItems(userId)).map((item) => ({
@@ -13,10 +13,17 @@ const getArticles = async (userId: string): Promise<SavedArticle[]> =>
     date: displayDate(item.published_at),
   }));
 
-// The articles come later, so that the page need not wait. Undefined if signed out.
-export const getSavedLayout = async () => {
+// The articles come later, so that the page need not wait.
+export const getSavedLayout = async (): Promise<
+  Result<
+    { sidebar: SidebarChannel[]; articles: Promise<SavedArticle[]> },
+    "unauthenticated"
+  >
+> => {
   const userId = await getUserId();
-  if (!userId) return;
+  if (!userId) return { error: "unauthenticated" };
 
-  return { sidebar: await getSidebar(userId), articles: getArticles(userId) };
+  return {
+    data: { sidebar: await getSidebar(userId), articles: getArticles(userId) },
+  };
 };

@@ -1,10 +1,14 @@
 import { toArticleDetails } from "@/data/context/articleDetails";
 import { getUserId } from "@/data/context/session";
 import { findItem } from "@/data/repositories/items.repo";
+import type { ArticleDetails, Result } from "@/lib/types";
 
-// Undefined if there is no such article for this user.
-export const getSavedArticlePage = async (itemId: number) => {
+export const getSavedArticlePage = async (
+  itemId: number
+): Promise<Result<ArticleDetails, "unauthenticated" | "article-not-found">> => {
   const userId = await getUserId();
-  const item = userId ? await findItem(userId, itemId) : undefined;
-  return item && toArticleDetails(item);
+  if (!userId) return { error: "unauthenticated" };
+
+  const item = await findItem(userId, itemId);
+  return item ? { data: toArticleDetails(item) } : { error: "article-not-found" };
 };
