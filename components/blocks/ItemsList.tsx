@@ -87,7 +87,7 @@ export const ItemsList = (props: Props) => {
   const markAll = () =>
     run(async () => {
       setShown((shown) => ({ ...shown, restart: true }));
-      await markAllRead(newest, showHidden);
+      return markAllRead(newest, showHidden);
     });
 
   const showMore = () =>
@@ -175,7 +175,7 @@ export const ItemsList = (props: Props) => {
           >
             {!showHidden ? "Show" : hidden ? "Hide" : "Back"}
             <span className="sr-only">
-              {showHidden && !hidden ? " to the list" : " older articles"}
+              {showHidden && !hidden ? " to the list" : " hidden articles"}
             </span>
           </Link>
         </p>
