@@ -1,10 +1,8 @@
 import { decode } from "he";
-import { sanitizeArticle } from "@/lib/sanitize";
 import styles from "./ItemContent.module.css";
 
 type Props = {
-  content: string | null; // as the feed sent it, null if too long
-  baseUrl: string; // for relative links and images
+  html: string | null; // sanitized, null if too long
 };
 
 // By majority, not dir="auto": that goes by the first letter, so a Latin byline
@@ -22,9 +20,7 @@ const direction = (html: string) => {
   return rtl > letters / 2 ? "rtl" : "ltr";
 };
 
-export const ItemContent = ({ content, baseUrl }: Props) => {
-  const html = content === null ? null : sanitizeArticle(content, baseUrl);
-
+export const ItemContent = ({ html }: Props) => {
   if (html === null) {
     return (
       <p className="text-sm text-muted-foreground">

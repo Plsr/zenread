@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { OtpForm } from "@/components/blocks/OtpForm";
-import { auth } from "@/lib/auth";
+import { getVerifyOtpPage } from "@/data/services/app/(public)/verify-otp/page";
 import { COOKIE_NAME } from "@/lib/util/constants";
 
 export const metadata: Metadata = { title: "Enter code" };
@@ -15,10 +15,8 @@ const VerifyOtpPage = async () => {
   if (!email) {
     // Also reached when verifyOtp deletes the cookie and this page re-renders.
     // cookies() has the new session cookie then, headers() does not.
-    const session = await auth.api.getSession({
-      headers: new Headers({ cookie: cookieStore.toString() }),
-    });
-    redirect(session ? "/channel" : "/login");
+    const { signedIn } = await getVerifyOtpPage(cookieStore.toString());
+    redirect(signedIn ? "/channel" : "/login");
   }
 
   return (

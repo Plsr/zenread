@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { ReaderShell } from "@/components/blocks/ReaderShell";
 import { SavedItemsList } from "@/components/blocks/SavedItemsList";
-import { getUserId } from "@/lib/auth";
+import { getSavedLayout } from "@/data/services/app/(authenticated)/channel/saved/layout";
 
 export const metadata: Metadata = { title: "Saved" };
 
@@ -11,12 +11,18 @@ export default async function SavedLayout({
 }: {
   children: React.ReactNode;
 }) {
-  if (!(await getUserId())) {
+  const layout = await getSavedLayout();
+
+  if (!layout) {
     redirect("/login");
   }
 
   return (
-    <ReaderShell current="saved" list={<SavedItemsList />}>
+    <ReaderShell
+      channels={layout.channels}
+      current="saved"
+      list={<SavedItemsList items={layout.items} />}
+    >
       {children}
     </ReaderShell>
   );

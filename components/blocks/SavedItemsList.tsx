@@ -1,11 +1,15 @@
-import { getSavedItems } from "@/lib/items";
+import type { SavedItem } from "@/data/types";
 import { feedName, ItemDate, itemTitle } from "./feed";
 import { ItemLink } from "./ItemLink";
 import { Message } from "./RssItemsList";
 
 // No unread marks or numbers here: this is not a to-do list.
-export const SavedItemsList = async () => {
-  const items = await getSavedItems();
+export const SavedItemsList = async ({
+  items: loading,
+}: {
+  items: Promise<SavedItem[]>;
+}) => {
+  const items = await loading;
 
   return (
     <>

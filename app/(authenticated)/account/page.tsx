@@ -3,19 +3,18 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { setShowCounts, signOut } from "@/actions";
 import { Button } from "@/components/ui/button";
-import { getUser } from "@/lib/auth";
-import { getShowCounts } from "@/lib/database";
+import { getAccountPage } from "@/data/services/app/(authenticated)/account/page";
 
 export const metadata: Metadata = { title: "Account" };
 
 const AccountPage = async () => {
-  const user = await getUser();
+  const page = await getAccountPage();
 
-  if (!user) {
+  if (!page) {
     redirect("/login");
   }
 
-  const showCounts = await getShowCounts();
+  const { email, showCounts } = page;
 
   return (
     <main className="mx-auto flex w-full max-w-sm flex-col gap-8 p-6 lg:pt-16">
@@ -29,7 +28,7 @@ const AccountPage = async () => {
         <h1 className="text-2xl font-semibold tracking-tight">Account</h1>
         <p className="text-sm text-muted-foreground">
           Signed in as{" "}
-          <bdi className="font-medium wrap-anywhere text-foreground">{user.email}</bdi>
+          <bdi className="font-medium wrap-anywhere text-foreground">{email}</bdi>
         </p>
       </div>
       <form action={setShowCounts.bind(null, !showCounts)} className="space-y-3">

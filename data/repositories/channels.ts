@@ -1,0 +1,20 @@
+import { db, transaction } from "@/data/db";
+import type { Feed } from "@/data/feeds/feed";
+import { storeFeed } from "./feeds";
+
+export const listChannels = (userId: string) => db.channels.list(userId);
+
+// Returns the id of the subscription, which may already exist. Pass the feed
+// if it was just loaded, so that its articles show right away.
+export const addChannel = (userId: string, url: string, name: string, feed?: Feed) =>
+  transaction(async (tx) => {
+    const { id, feed_id } = await tx.channels.insert(userId, url, name);
+    if (feed) await storeFeed(tx, feed_id, feed);
+    return id;
+  });
+
+export const renameChannel = (userId: string, id: number, name: string) =>
+  db.channels.rename(userId, id, name);
+
+export const removeChannel = (userId: string, id: number) =>
+  db.channels.remove(userId, id);

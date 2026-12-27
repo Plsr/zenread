@@ -1,0 +1,47 @@
+import {
+  claimOtpCooldown,
+  createOtp,
+  removeOtpCooldown,
+} from "@/data/repositories/auth";
+import { sendOtpEmail } from "@/data/repositories/mail";
+
+// better-auth's rate limiter does not see these calls, hence the cooldown here.
+export const sendOtp = async (
+  email: string
+): Promise<{ error: string } | { address: string }> => {
+  const address = email.toLowerCase();
+
+  // One plain address only: nodemailer would mail every entry of a list, and
+  // reads "a(1)@x.com" as a@x.com, which would get around the cooldown.
+  if (!/^[^\s@,;:<>()[\]\\"]+@[^\s@,;:<>()[\]\\"]+\.[^\s@,;:<>()[\]\\"]+$/.test(address)) {
+    return { error: "Invalid email address" };
+  }
+
+  // Unset means anyone may sign up. Checking here is enough: this is the only
+  // place a sign-in code is created.
+  const allowed = process.env.ALLOWED_EMAILS;
+  if (allowed && !allowed.toLowerCase().split(",").map((a) => a.trim()).includes(address)) {
+    return { error: "This email address is not allowed to sign in" };
+  }
+
+  try {
+    if (!(await claimOtpCooldown(address))) {
+      return { error: "Please wait a minute before requesting another code" };
+    }
+
+    // Created and sent separately: sendVerificationOTP swallows SMTP errors.
+    const otp = await createOtp(address);
+
+    try {
+      await sendOtpEmail(address, otp);
+    } catch (error) {
+      await removeOtpCooldown(address);
+      throw error;
+    }
+  } catch (error) {
+    console.error("Failed to send OTP", error);
+    return { error: "Could not send the code" };
+  }
+
+  return { address };
+};

@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
 import { Article } from "@/components/blocks/Article";
-import { getChannels } from "@/lib/database";
-import { getItem } from "@/lib/items";
+import { getArticlePage } from "@/data/services/app/(authenticated)/channel/[channelId]/[itemId]/page";
 
 export default async function Page({
   params,
@@ -11,16 +10,16 @@ export default async function Page({
   const { channelId, itemId } = await params;
   const id = parseInt(channelId);
 
+  const page = await getArticlePage(id, Number(itemId));
+
   // The list pane already says "Feed not found".
-  if (!(await getChannels()).some((channel) => channel.id === id)) {
+  if (!page) {
     return null;
   }
 
-  const item = await getItem(Number(itemId));
-
-  if (item?.channel_id !== id) {
+  if (!page.article) {
     notFound();
   }
 
-  return <Article item={item} list={id} />;
+  return <Article item={page.article} list={id} />;
 }

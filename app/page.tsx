@@ -2,7 +2,7 @@ import type { Viewport } from "next";
 import { Literata } from "next/font/google";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { getUserId } from "@/lib/auth";
+import { getLandingPage } from "@/data/services/app/page";
 import { cn } from "@/lib/utils";
 import styles from "./page.module.css";
 
@@ -23,7 +23,7 @@ const features = [
 ];
 
 const LandingPage = async () => {
-  const signedIn = Boolean(await getUserId());
+  const { signedIn } = await getLandingPage();
 
   return (
     <main

@@ -1,13 +1,13 @@
 import { ChevronLeftIcon } from "@heroicons/react/16/solid";
 import Link from "next/link";
-import type { FullItem } from "@/lib/items";
+import type { Article as ArticleData } from "@/data/types";
 import { feedName, ItemDate, itemTitle } from "./feed";
 import { ItemContent } from "./ItemContent";
 import { ReadState } from "./ReadState";
 import { SaveButton } from "./SaveButton";
 
 type Props = {
-  item: FullItem;
+  item: ArticleData;
   list: number | "saved"; // where it was opened from, a channel id or "saved"
 };
 
@@ -57,10 +57,7 @@ export const Article = ({ item, list }: Props) => {
             channelId={list === "saved" ? undefined : list}
           />
         </div>
-        <ItemContent
-          content={item.content}
-          baseUrl={item.link || item.base_url}
-        />
+        <ItemContent html={item.html} />
       </article>
     </div>
   );

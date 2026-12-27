@@ -1,28 +1,24 @@
 import { formatDistanceToNow } from "date-fns";
-import { getChannels } from "@/lib/database";
-import { getItems } from "@/lib/items";
+import type { OpenChannel } from "@/data/types";
 import { feedName, ItemDate, itemTitle } from "./feed";
 import { ItemLink } from "./ItemLink";
 import { MarkAllRead } from "./MarkAllRead";
 import { RetryFeed } from "./RetryFeed";
 
 type Props = {
-  channelId: number;
+  channel?: OpenChannel; // undefined if the user does not follow it
 };
 
 export const Message = ({ children }: { children: React.ReactNode }) => (
   <p className="p-4 text-sm text-muted-foreground">{children}</p>
 );
 
-export const RssItemsList = async ({ channelId }: Props) => {
-  const channels = await getChannels();
-  const channel = channels.find((channel) => channel.id === channelId);
-
+export const RssItemsList = async ({ channel }: Props) => {
   if (!channel) {
     return <Message>Feed not found.</Message>;
   }
 
-  const items = await getItems(channelId);
+  const items = await channel.items;
 
   return (
     <>
@@ -38,7 +34,7 @@ export const RssItemsList = async ({ channelId }: Props) => {
         </h2>
         {items.length > 0 && (
           <MarkAllRead
-            channelId={channelId}
+            channelId={channel.id}
             lastId={items.reduce((last, { id }) => Math.max(last, id), 0)}
             hasUnread={items.some((item) => !item.read)}
           />
@@ -53,7 +49,7 @@ export const RssItemsList = async ({ channelId }: Props) => {
               ? `It last worked ${formatDistanceToNow(channel.succeeded_at, { addSuffix: true })}.`
               : "It has never worked."}
           </p>
-          <RetryFeed channelId={channelId} />
+          <RetryFeed channelId={channel.id} />
         </div>
       )}
       {items.length === 0 && !channel.broken && (
@@ -68,7 +64,7 @@ export const RssItemsList = async ({ channelId }: Props) => {
       <ul className="min-h-0 flex-1 divide-y overflow-y-auto overscroll-contain">
         {items.map((item) => (
           <li key={item.id}>
-            <ItemLink list={channelId} itemId={item.id}>
+            <ItemLink list={channel.id} itemId={item.id}>
               {!item.read && (
                 <>
                   <span
