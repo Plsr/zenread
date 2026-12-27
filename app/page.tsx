@@ -24,8 +24,6 @@ const features = [
 
 const LandingPage = async () => {
   const { data } = await getLandingPage();
-  const { name, email } = data.operator;
-  const link = "underline underline-offset-4 hover:text-foreground";
 
   return (
     <main
@@ -76,26 +74,6 @@ const LandingPage = async () => {
               <li key={feature}>{feature}</li>
             ))}
           </ul>
-          <footer className="mt-12 space-y-1 text-sm text-muted-foreground wrap-anywhere">
-            {(name || email) && (
-              <p>
-                {name && <>Run by {name}. </>}
-                {email && (
-                  <>
-                    Questions or abuse reports:{" "}
-                    <a href={`mailto:${email}`} className={link}>
-                      {email}
-                    </a>
-                  </>
-                )}
-              </p>
-            )}
-            <p>
-              <Link href="/privacy" className={link}>
-                Privacy
-              </Link>
-            </p>
-          </footer>
         </div>
       </div>
     </main>

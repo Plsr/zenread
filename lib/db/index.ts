@@ -42,7 +42,7 @@ const createDb = (sql: Executor) => ({
   },
 });
 
-export { isAccountFull, isDeadlock, isDuplicate, isInvalidData } from "./errors";
+export { isAccountFull, isDuplicate, isInvalidData } from "./errors";
 export type { ClaimedFeed } from "./feeds";
 
 export type Db = ReturnType<typeof createDb>;

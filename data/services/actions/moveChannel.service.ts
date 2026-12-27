@@ -1,11 +1,10 @@
 import { checkName, type NameError } from "@/data/context/names";
 import { getUserId } from "@/data/context/session";
-import { HOUR } from "@/data/context/visitor";
 import {
   moveChannel as saveFolder,
   moveToNewFolder,
 } from "@/data/repositories/channels.repo";
-import { claim } from "@/data/repositories/limits.repo";
+import { claim, HOUR } from "@/data/repositories/limits.repo";
 import type { Result } from "@/lib/types";
 
 // To the folder with this id, to one called newFolder, or out of any folder.
