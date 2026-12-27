@@ -1,18 +1,13 @@
 import { redirect } from "next/navigation";
-import { feedName } from "@/components/blocks/feed";
-import { getUserId } from "@/lib/auth";
-import { getChannels } from "@/lib/database";
-import { toOpml } from "@/lib/opml";
+import { getOpmlExportRoute } from "@/data/services/pages/opmlExportRoute.service";
 
 export const GET = async () => {
-  if (!(await getUserId())) {
+  const { data: file, error } = await getOpmlExportRoute();
+
+  if (error) {
     redirect("/login");
   }
 
-  const channels = await getChannels();
-  const file = toOpml(
-    channels.map((channel) => ({ name: feedName(channel), url: channel.url }))
-  );
   return new Response(file, {
     headers: {
       "content-type": "text/x-opml; charset=utf-8",

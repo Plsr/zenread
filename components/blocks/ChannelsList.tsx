@@ -1,20 +1,19 @@
 import { BookmarkIcon, ExclamationTriangleIcon } from "@heroicons/react/16/solid";
 import Link from "next/link";
-import { getChannels } from "@/lib/database";
+import type { SidebarChannel } from "@/lib/types";
 import { Button } from "../ui/button";
 import { AddChannel } from "./AddChannel";
-import { feedName } from "./feed";
 import { FeedMenu } from "./FeedMenu";
 import { RefreshButton } from "./RefreshButton";
 
 // A column on large screens, a compact top bar with scrolling feeds below lg.
-export const ChannelsList = async ({
+export const ChannelsList = ({
+  channels,
   current,
 }: {
+  channels: SidebarChannel[];
   current?: number | "saved"; // the channel id
 }) => {
-  const channels = await getChannels();
-
   return (
     <aside className="flex shrink-0 flex-wrap items-center gap-2 border-b p-3 lg:min-h-0 lg:flex-col lg:flex-nowrap lg:items-stretch lg:border-r lg:border-b-0">
       <div className="mr-auto flex items-center gap-1 lg:mr-0 lg:justify-between">
@@ -44,11 +43,11 @@ export const ChannelsList = async ({
             <li key={channel.id} className="flex shrink-0 items-center max-lg:max-w-60">
               <Link
                 href={`/channel/${channel.id}`}
-                title={feedName(channel)}
+                title={channel.name}
                 aria-current={channel.id === current ? "true" : undefined}
                 className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-2 text-sm -outline-offset-2 hover:bg-accent/60 aria-[current]:bg-accent aria-[current]:font-medium"
               >
-                <bdi className="min-w-0 flex-1 truncate">{feedName(channel)}</bdi>
+                <bdi className="min-w-0 flex-1 truncate">{channel.name}</bdi>
                 {channel.broken && (
                   <>
                     <ExclamationTriangleIcon
@@ -67,7 +66,7 @@ export const ChannelsList = async ({
               </Link>
               <FeedMenu
                 id={channel.id}
-                name={feedName(channel)}
+                name={channel.name}
                 isOpen={channel.id === current}
               />
             </li>
