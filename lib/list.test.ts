@@ -25,6 +25,14 @@ test("keeps read articles in place only with 'Unread only'", () => {
   assert.deepEqual(ids(mergeRows(shown, page, false)), [6, 5, 3]);
 });
 
+test("keeps a page of articles that were all read", () => {
+  const shown = { rows: rows(9, 8), more: true };
+  const merged = mergeRows(shown, { rows: rows(7, 6), more: true }, true);
+  assert.deepEqual(ids(merged), [9, 8, 7, 6]);
+  assert.deepEqual(merged.rows.map(({ read }) => read), [true, true, false, false]);
+  assert.equal(merged.more, true);
+});
+
 test("keeps further pages", () => {
   const shown = { rows: rows(6, 5, 4, 3), more: false };
   const merged = mergeRows(shown, { rows: rows(7, 6), more: true }, false);

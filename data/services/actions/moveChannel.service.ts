@@ -12,7 +12,10 @@ export const moveChannel = async (
   id: number,
   folder: number | { newFolder: string } | null
 ): Promise<
-  Result<null, "unauthenticated" | NameError | "too-many-moves" | "failed">
+  Result<
+    null,
+    "unauthenticated" | NameError | "too-many-moves" | "not-found" | "failed"
+  >
 > => {
   const userId = await getUserId();
   if (!userId) return { error: "unauthenticated" };
@@ -27,8 +30,8 @@ export const moveChannel = async (
     }
     if (typeof folder === "object" && folder) {
       await moveToNewFolder(userId, id, folder.newFolder);
-    } else {
-      await saveFolder(userId, id, folder);
+    } else if (!(await saveFolder(userId, id, folder))) {
+      return { error: "not-found" };
     }
   } catch (error) {
     console.error("Failed to move feed", error);
