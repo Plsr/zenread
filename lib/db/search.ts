@@ -51,8 +51,8 @@ export const search = (sql: Executor) => ({
            AND NOT EXISTS (
              SELECT 1 FROM unnest($2::text[]) AS word
              WHERE CASE WHEN lower(word) = upper(word) -- lower() is slow on long texts
-               THEN strpos(items.title || ' ' || coalesce(search_text, excerpt), word)
-               ELSE strpos(lower(items.title || ' ' || coalesce(search_text, excerpt)), lower(word))
+               THEN strpos(items.title || ' ' || coalesce(nullif(search_text, ''), excerpt), word)
+               ELSE strpos(lower(items.title || ' ' || coalesce(nullif(search_text, ''), excerpt)), lower(word))
              END = 0
            )
          ORDER BY sort_at DESC, items.id DESC LIMIT $4
