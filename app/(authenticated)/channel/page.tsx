@@ -21,7 +21,7 @@ const ChannelPage = async () => {
         <main className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
           <h1 className="text-lg font-semibold">No subscriptions yet</h1>
           <p className="max-w-xs text-sm text-muted-foreground">
-            Add the URL of an RSS feed to start reading.
+            Add the address of a website or feed to start reading.
           </p>
           <AddChannel />
         </main>

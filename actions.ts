@@ -10,6 +10,7 @@ import {
   renameChannel as renameChannelDb,
   setShowCounts as setShowCountsDb,
 } from "./lib/database";
+import { type FeedLink, loadFeedOrLinks, parseAddress } from "./lib/discover";
 import { loadFeed } from "./lib/feed";
 import { LoadError } from "./lib/fetchUrl";
 import { markAllRead as markAllReadDb, setRead, setSaved } from "./lib/items";
@@ -21,52 +22,103 @@ import { cookies, headers } from "next/headers";
 import { redirect, RedirectType } from "next/navigation";
 import { COOKIE_NAME } from "./lib/util/constants";
 
-export const addChannel = async (_prevState: unknown, formData: FormData) => {
+type AddChannelState = {
+  status: string;
+  message: string;
+  feedUrl: string;
+  channelId?: number;
+  feeds?: FeedLink[]; // to choose from
+  site?: string; // the address that listed them
+};
+
+export const addChannel = async (
+  prevState: AddChannelState,
+  formData: FormData
+): Promise<AddChannelState> => {
   const feedUrl = String(formData.get("feedUrl") ?? "").trim();
-  // The URL goes back with every error so the form can keep it.
-  const fail = (message: string) => ({ status: "error", message, feedUrl });
+  // The URL and any choice go back with every error so the form can keep them.
+  const { feeds, site } = prevState;
+  const fail = (message: string) => ({
+    status: "error",
+    message,
+    feedUrl,
+    ...(feeds?.some((feed) => feed.url === feedUrl) && { feeds, site }),
+  });
+  const added = (channelId: number) => ({
+    status: "success",
+    message: "",
+    feedUrl: "",
+    channelId,
+  });
 
   if (!(await getUserId())) {
     return fail("Please sign in first");
   }
 
-  const url = URL.parse(feedUrl);
-  if (!url || !["http:", "https:"].includes(url.protocol)) {
-    return fail("Enter a full URL starting with http:// or https://");
+  let url = parseAddress(feedUrl)?.href;
+  if (!url) {
+    return fail("Enter a web address, such as example.com");
   }
 
   // Opens the feed even if its server is down right now.
-  const existing = (await getChannels()).find((c) => c.url === url.href);
-  if (existing) {
-    return { status: "success", message: "", feedUrl: "", channelId: existing.id };
-  }
+  const channels = await getChannels();
+  const subscribed = (url: string) => channels.find((c) => c.url === url)?.id;
+  let channelId = subscribed(url);
+  if (channelId !== undefined) return added(channelId);
 
   let feed;
-  let title = await getFeedTitle(url.href);
+  let title = await getFeedTitle(url);
+  let found = "";
   if (title === undefined) {
     try {
-      feed = await loadFeed(url.href);
-      title = feed.title;
+      const result = await loadFeedOrLinks(url);
+
+      if ("feed" in result) {
+        feed = result.feed;
+        title = feed.title;
+      } else if (result.links.length === 0) {
+        return fail(
+          "No feed found at this address. If you know the feed’s own address, paste that instead."
+        );
+      } else if (result.links.length > 1) {
+        return {
+          status: "choose",
+          message: "",
+          feedUrl,
+          feeds: result.links,
+          site: feedUrl,
+        };
+      } else {
+        url = result.links[0].url;
+        channelId = subscribed(url);
+        if (channelId !== undefined) return added(channelId);
+        found = "Found this site’s feed, but could not load it. ";
+        title = await getFeedTitle(url);
+        if (title === undefined) {
+          feed = await loadFeed(url);
+          title = feed.title;
+        }
+      }
     } catch (error) {
       console.error("Failed to load feed", error);
       return fail(
-        error instanceof LoadError
-          ? error.message
-          : "Could not load a feed from this URL"
+        found +
+          (error instanceof LoadError
+            ? error.message
+            : "Could not load a feed from this address")
       );
     }
   }
 
-  let channelId;
   try {
-    channelId = await addChannelDb(url.href, title.slice(0, 200) || url.host, feed);
+    channelId = await addChannelDb(url, title.slice(0, 200) || new URL(url).host, feed);
   } catch (error) {
     console.error("Failed to save feed", error);
     return fail("Could not save the feed");
   }
 
   revalidatePath("/", "layout");
-  return { status: "success", message: "", feedUrl: "", channelId };
+  return added(channelId);
 };
 
 // Waits for due feeds, but not for the slowest servers. Returns whether all of
