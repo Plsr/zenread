@@ -1,31 +1,25 @@
 "use server";
 
-import {
-  addChannel as addChannelDb,
-  deleteUser,
-  getChannels,
-  getFeedTitle,
-  importChannels,
-  markFeedDue,
-  markFeedsDue,
-  removeChannel as removeChannelDb,
-  renameChannel as renameChannelDb,
-  setShowCounts as setShowCountsDb,
-} from "./lib/database";
-import { type FeedLink, loadFeedOrLinks, parseAddress } from "./lib/discover";
-import { loadFeed } from "./lib/feed";
-import { LoadError } from "./lib/fetchUrl";
-import { markAllRead as markAllReadDb, setRead, setSaved } from "./lib/items";
-import { auth, getUser, getUserId, sendOtpEmail } from "./lib/auth";
-import { claim, DAY, getVisitor, HOUR, isAvailable, release } from "./lib/limits";
-import { pool } from "./lib/db";
-import { parseOpml } from "./lib/opml";
-import { refreshDue } from "./lib/refresh";
 import { revalidatePath } from "next/cache";
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { redirect, RedirectType } from "next/navigation";
-import { after } from "next/server";
-import { COOKIE_NAME } from "./lib/util/constants";
+import { addChannel as addChannelService } from "@/data/services/actions/addChannel.service";
+import { deleteAccount as deleteAccountService } from "@/data/services/actions/deleteAccount.service";
+import { importOpml as importOpmlService } from "@/data/services/actions/importOpml.service";
+import { markAllRead as markAllReadService } from "@/data/services/actions/markAllRead.service";
+import { markRead as markReadService } from "@/data/services/actions/markRead.service";
+import { markUnread as markUnreadService } from "@/data/services/actions/markUnread.service";
+import { refreshFeeds as refreshFeedsService } from "@/data/services/actions/refreshFeeds.service";
+import { removeChannel as removeChannelService } from "@/data/services/actions/removeChannel.service";
+import { renameChannel as renameChannelService } from "@/data/services/actions/renameChannel.service";
+import { retryFeed as retryFeedService } from "@/data/services/actions/retryFeed.service";
+import { saveArticle as saveArticleService } from "@/data/services/actions/saveArticle.service";
+import { sendOtp as sendOtpService } from "@/data/services/actions/sendOtp.service";
+import { setShowCounts as setShowCountsService } from "@/data/services/actions/setShowCounts.service";
+import { signOut as signOutService } from "@/data/services/actions/signOut.service";
+import { verifyOtp as verifyOtpService } from "@/data/services/actions/verifyOtp.service";
+import type { FeedLink, ImportResult } from "@/lib/types";
+import { COOKIE_NAME } from "@/lib/util/constants";
 
 type AddChannelState = {
   status: string;
@@ -41,170 +35,94 @@ export const addChannel = async (
   formData: FormData
 ): Promise<AddChannelState> => {
   const feedUrl = String(formData.get("feedUrl") ?? "").trim();
-  // The URL and any choice go back with every error so the form can keep them.
-  const { feeds, site } = prevState;
-  const fail = (message: string) => ({
-    status: "error",
-    message,
-    feedUrl,
-    ...(feeds?.some((feed) => feed.url === feedUrl) && { feeds, site }),
-  });
-  const added = (channelId: number) => ({
+  const { data, error } = await addChannelService(feedUrl);
+
+  if (error !== undefined) {
+    if (error === "unauthenticated") redirect("/login");
+
+    const messages: Record<string, string> = {
+      "invalid-address": "Enter a web address, such as example.com",
+      "no-feed":
+        "No feed found at this address. If you know the feed’s own address, paste that instead.",
+      "too-many-added": "You are adding feeds very fast. Try again in an hour",
+      "account-full": "You have reached the limit of 200 feeds",
+      failed: "Could not save the feed",
+    };
+    // The URL and any choice go back with every error so the form can keep them.
+    const { feeds, site } = prevState;
+    return {
+      status: "error",
+      message: messages[error] ?? error, // else it says why the feed did not load
+      feedUrl,
+      ...(feeds?.some((feed) => feed.url === feedUrl) && { feeds, site }),
+    };
+  }
+  if ("choices" in data) {
+    return {
+      status: "choose",
+      message: "",
+      feedUrl,
+      feeds: data.choices,
+      site: feedUrl,
+    };
+  }
+
+  revalidatePath("/", "layout");
+  return {
     status: "success",
     message: "",
     feedUrl: "",
-    channelId,
-  });
-
-  const userId = await getUserId();
-  if (!userId) {
-    return fail("Please sign in first");
-  }
-
-  let url = parseAddress(feedUrl)?.href;
-  if (!url) {
-    return fail("Enter a web address, such as example.com");
-  }
-
-  // Opens the feed even if its server is down right now.
-  const channels = await getChannels();
-  const subscribed = (url: string) => channels.find((c) => c.url === url)?.id;
-  let channelId = subscribed(url);
-  if (channelId !== undefined) return added(channelId);
-
-  if (!(await claim(`add:${userId}`, 60, HOUR))) {
-    return fail("You are adding feeds very fast. Try again in an hour");
-  }
-
-  let feed;
-  let title = await getFeedTitle(url);
-  let found = "";
-  if (title === undefined) {
-    try {
-      const result = await loadFeedOrLinks(url);
-
-      if ("feed" in result) {
-        feed = result.feed;
-        title = feed.title;
-      } else if (result.links.length === 0) {
-        return fail(
-          "No feed found at this address. If you know the feed’s own address, paste that instead."
-        );
-      } else if (result.links.length > 1) {
-        return {
-          status: "choose",
-          message: "",
-          feedUrl,
-          feeds: result.links,
-          site: feedUrl,
-        };
-      } else {
-        url = result.links[0].url;
-        channelId = subscribed(url);
-        if (channelId !== undefined) return added(channelId);
-        found = "Found this site’s feed, but could not load it. ";
-        title = await getFeedTitle(url);
-        if (title === undefined) {
-          feed = await loadFeed(url);
-          title = feed.title;
-        }
-      }
-    } catch (error) {
-      console.error("Failed to load feed", error);
-      return fail(
-        found +
-          (error instanceof LoadError
-            ? error.message
-            : "Could not load a feed from this address")
-      );
-    }
-  }
-
-  try {
-    channelId = await addChannelDb(url, title.slice(0, 200) || new URL(url).host, feed);
-  } catch (error) {
-    if ((error as { code?: string }).code === "ZR001") {
-      return fail("You have reached the limit of 200 feeds");
-    }
-    console.error("Failed to save feed", error);
-    return fail("Could not save the feed");
-  }
-
-  revalidatePath("/", "layout");
-  return added(channelId);
+    channelId: data.channelId,
+  };
 };
 
-// Waits for due feeds, but not for the slowest servers. Returns whether all of
-// them are done.
-const fetchDueFeeds = async () => {
-  const isDone = await Promise.race([
-    refreshDue().then(() => true),
-    new Promise<boolean>((resolve) => setTimeout(resolve, 10_000, false)),
-  ]);
-  revalidatePath("/", "layout");
-  return isDone;
-};
-
-export type ImportState = {
-  error: string;
-  result?: Awaited<ReturnType<typeof importChannels>>;
-};
+export type ImportState = { error: string; result?: ImportResult };
 
 export const importOpml = async (
   _prevState: ImportState,
   formData: FormData
 ): Promise<ImportState> => {
-  const userId = await getUserId();
-  if (!userId) {
-    return { error: "Please sign in first" };
-  }
-
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) {
     return { error: "Choose an OPML file" };
   }
 
-  try {
-    const subscriptions = parseOpml(Buffer.from(await file.arrayBuffer()));
-    // Otherwise importing and removing lists would make the server load feeds
-    // without end.
-    if (!(await claim(`import:${userId}`, 10, DAY))) {
-      return { error: "You have imported 10 files today. Try again tomorrow" };
-    }
-    const result = await importChannels(subscriptions);
-    void refreshDue(); // the articles arrive in the background
-    return { error: "", result };
-  } catch (error) {
-    if (error instanceof LoadError) return { error: error.message };
-    console.error("Failed to import feeds", error);
-    return {
-      error: "Could not save every feed. Import the file again to add the rest",
+  const { data, error } = await importOpmlService(
+    Buffer.from(await file.arrayBuffer())
+  );
+  if (error === "unauthenticated") redirect("/login");
+
+  revalidatePath("/", "layout"); // even after an error, some feeds may be added
+  if (error !== undefined) {
+    const messages: Record<string, string> = {
+      "too-many-imports": "You have imported 10 files today. Try again tomorrow",
+      failed: "Could not save every feed. Import the file again to add the rest",
     };
-  } finally {
-    revalidatePath("/", "layout");
+    return { error: messages[error] ?? error }; // else it says why the file cannot be read
   }
+  return { error: "", result: data };
 };
 
-// Waits for new articles, but not for the slowest servers.
 export const refreshFeeds = async () => {
-  if (!(await getUserId())) return;
+  const { error } = await refreshFeedsService();
+  if (error) redirect("/login");
 
-  await markFeedsDue();
-  await fetchDueFeeds();
+  revalidatePath("/", "layout");
 };
 
 // Returns what to tell the user, empty if the feed works again.
 export const retryFeed = async (channelId: number) => {
-  if (!(await markFeedDue(channelId))) {
-    return "Tried less than a minute ago. Please wait a moment.";
-  }
-  const isDone = await fetchDueFeeds();
+  const { error } = await retryFeedService(channelId);
+  if (error === "unauthenticated") redirect("/login");
 
-  const channel = (await getChannels()).find(({ id }) => id === channelId);
-  if (!channel?.broken) return "";
-  return isDone
-    ? "Tried just now, still not working."
-    : "This takes longer than usual. Reload the page in a minute.";
+  revalidatePath("/", "layout");
+  return error
+    ? {
+        "too-soon": "Tried less than a minute ago. Please wait a moment.",
+        "still-failing": "Tried just now, still not working.",
+        "still-loading": "This takes longer than usual. Reload the page in a minute.",
+      }[error]
+    : "";
 };
 
 export const renameChannel = async (
@@ -213,21 +131,17 @@ export const renameChannel = async (
   formData: FormData
 ) => {
   const name = String(formData.get("name") ?? "").trim();
-  // The name goes back with every error so the form can keep it.
-  const fail = (message: string) => ({ status: "error", message, name });
+  const { error } = await renameChannelService(id, name);
+  if (error === "unauthenticated") redirect("/login");
 
-  if (!name) {
-    return fail("Enter a name");
-  }
-  if (name.length > 200) {
-    return fail("Use at most 200 characters");
-  }
-
-  try {
-    await renameChannelDb(id, name);
-  } catch (error) {
-    console.error("Failed to rename feed", error);
-    return fail("Could not rename the feed");
+  if (error) {
+    const message = {
+      "name-missing": "Enter a name",
+      "name-too-long": "Use at most 200 characters",
+      failed: "Could not rename the feed",
+    }[error];
+    // The name goes back with every error so the form can keep it.
+    return { status: "error", message, name };
   }
 
   revalidatePath("/", "layout");
@@ -235,12 +149,9 @@ export const renameChannel = async (
 };
 
 export const removeChannel = async (id: number, isOpen: boolean) => {
-  try {
-    await removeChannelDb(id);
-  } catch (error) {
-    console.error("Failed to remove feed", error);
-    return "Could not remove the feed";
-  }
+  const { error } = await removeChannelService(id);
+  if (error === "unauthenticated") redirect("/login");
+  if (error) return "Could not remove the feed";
 
   revalidatePath("/", "layout");
   // Replaces the history entry: going back to a removed feed is a dead end.
@@ -253,45 +164,45 @@ export const removeChannel = async (id: number, isOpen: boolean) => {
 // Called by the opened article, not by its page: a GET must not change
 // anything, since links are prefetched and feed images can point at our URLs.
 export const markRead = async (itemId: number) => {
-  if (!(await getUserId())) return;
+  const { error } = await markReadService(itemId);
+  if (error) redirect("/login");
 
-  await setRead(itemId, true);
   revalidatePath("/", "layout");
 };
 
 // Back to the list, because an open article counts as read.
 export const markUnread = async (channelId: number, itemId: number) => {
-  if (!(await getUserId())) return;
+  const { error } = await markUnreadService(itemId);
+  if (error) redirect("/login");
 
-  await setRead(itemId, false);
   revalidatePath("/", "layout");
   redirect(`/channel/${Number(channelId)}`, RedirectType.replace);
 };
 
-// Returns an error message, if any. With confirm, nothing changed yet: ask the
-// user and call again with confirmed, which leaves the article.
+// Returns an error message, if any. With confirm, nothing changed yet: ask the user and call again
+// with confirmed, which leaves the article.
 export const saveArticle = async (
   itemId: number,
   saved: boolean,
   confirmed = false
 ): Promise<{ error: string; confirm?: boolean }> => {
-  try {
-    const result = await setSaved(itemId, saved, confirmed);
-    if (result === "unconfirmed") return { error: "", confirm: true };
-    if (result === "gone") {
+  const { error } = await saveArticleService(itemId, saved, confirmed);
+  switch (error) {
+    case "unauthenticated":
+      redirect("/login");
+    case "confirmation-needed":
+      return { error: "", confirm: true };
+    case "article-not-found":
       return { error: "This article is no longer available" };
-    }
-    if (result === "full") {
+    case "no-room":
       return {
         error:
           "Your saved articles have reached the limit of 100 MB. Remove some of them first",
       };
-    }
-  } catch (error) {
-    console.error("Failed to save article", error);
-    return {
-      error: saved ? "Could not save the article" : "Could not remove the article",
-    };
+    case "failed":
+      return {
+        error: saved ? "Could not save the article" : "Could not remove the article",
+      };
   }
 
   revalidatePath("/", "layout");
@@ -302,175 +213,73 @@ export const saveArticle = async (
 };
 
 export const markAllRead = async (channelId: number, lastId: number) => {
-  if (!(await getUserId())) return;
+  const { error } = await markAllReadService(channelId, lastId);
+  if (error) redirect("/login");
 
-  await markAllReadDb(channelId, lastId);
   revalidatePath("/", "layout");
 };
 
 export const setShowCounts = async (show: boolean) => {
-  if (!(await getUserId())) return;
+  const { error } = await setShowCountsService(show);
+  if (error) redirect("/login");
 
-  await setShowCountsDb(show);
   revalidatePath("/", "layout");
 };
 
 export const signOut = async () => {
-  await auth.api.signOut({ headers: await headers() });
+  await signOutService();
   redirect("/login");
 };
 
-// auth.api calls skip better-auth's rate limiter, hence the cooldown here.
 export const sendOtp = async (email: string) => {
-  const address = email.toLowerCase();
-  const tooSoon = {
-    status: "error",
-    message: "Please wait a minute before requesting another code",
-  };
-
-  // One plain address only: nodemailer would mail every entry of a list, and
-  // reads "a(1)@x.com" as a@x.com, which would get around the cooldown.
-  if (!/^[^\s@,;:<>()[\]\\"]+@[^\s@,;:<>()[\]\\"]+\.[^\s@,;:<>()[\]\\"]+$/.test(address)) {
-    return { status: "error", message: "Invalid email address" };
+  const { data, error } = await sendOtpService(email);
+  if (error) {
+    const message = {
+      "invalid-address": "Invalid email address",
+      "not-allowed": "This email address is not allowed to sign in",
+      "too-many-from-visitor":
+        "Too many codes requested from your network. Try again tomorrow",
+      "too-soon": "Please wait a minute before requesting another code",
+      "too-many-for-address":
+        "Too many codes requested for this address. Try again tomorrow",
+      failed: "Could not send the code",
+    }[error];
+    return { status: "error", message };
   }
 
-  // Unset means anyone may sign up. Checking here is enough: this is the only
-  // place a sign-in code is created.
-  const allowed = process.env.ALLOWED_EMAILS;
-  if (allowed && !allowed.toLowerCase().split(",").map((a) => a.trim()).includes(address)) {
-    return { status: "error", message: "This email address is not allowed to sign in" };
-  }
-
-  const send = async () => {
-    try {
-      // Created and sent separately: sendVerificationOTP swallows SMTP errors.
-      const otp = await auth.api.createVerificationOTP({
-        body: { email: address, type: "sign-in" },
-      });
-      await sendOtpEmail(address, otp);
-    } catch (error) {
-      await pool.query("DELETE FROM otp_cooldown WHERE email = $1", [address]);
-      await release(`code:${address}`);
-      throw error;
-    }
-  };
-
-  try {
-    // Before the cooldown, or a blocked visitor could keep renewing that for
-    // someone else's address.
-    const visitorKey = `codes:${await getVisitor()}`;
-    if (!(await claim(visitorKey, 10, DAY))) {
-      return {
-        status: "error",
-        message: "Too many codes requested from your network. Try again tomorrow",
-      };
-    }
-
-    // Not derived from better-auth's verification row: that one is deleted
-    // after too many wrong codes. A single statement, so parallel sends lose.
-    const claimed = await pool.query(
-      `INSERT INTO otp_cooldown (email) VALUES ($1)
-       ON CONFLICT (email) DO UPDATE SET sent_at = now()
-       WHERE otp_cooldown.sent_at < now() - interval '60 seconds'`,
-      [address]
-    );
-
-    if (!claimed.rowCount) {
-      await release(visitorKey); // no code was sent
-      return tooSoon;
-    }
-
-    if (!(await claim(`code:${address}`, 20, DAY))) {
-      return {
-        status: "error",
-        message: "Too many codes requested for this address. Try again tomorrow",
-      };
-    }
-
-    // Only addresses without an account share a daily allowance, so using it up
-    // locks nobody out. The answer must not tell the two kinds apart, not even
-    // by its timing: once the allowance is gone, existing users are mailed after
-    // the response and new ones not at all. /verify-otp mentions the limit.
-    const setting = process.env.SIGN_UP_CODES_PER_DAY ?? "";
-    const dailySignUps = /^\d{1,9}$/.test(setting) ? Number(setting) : 100;
-    const user = await pool.query('SELECT 1 FROM "user" WHERE email = $1', [address]);
-    const signUpsOpen = user.rowCount
-      ? await isAvailable("sign-ups", dailySignUps)
-      : await claim("sign-ups", dailySignUps, DAY);
-
-    if (signUpsOpen) {
-      try {
-        await send();
-      } catch (error) {
-        // An outage of the mail server must not use up everyone's allowance.
-        // The visitor's own stays used, which limits sending to bad addresses.
-        if (!user.rowCount) await release("sign-ups");
-        throw error;
-      }
-    } else if (user.rowCount) {
-      after(() => send().catch((error) => console.error("Failed to send OTP", error)));
-    }
-  } catch (error) {
-    console.error("Failed to send OTP", error);
-    return {
-      status: "error",
-      message: "Could not send the code",
-    };
-  }
-
-  (await cookies()).set(COOKIE_NAME, address, {
+  (await cookies()).set(COOKIE_NAME, data.address, {
     httpOnly: true,
   });
-
-  return {
-    status: "success",
-  };
+  return { status: "success" };
 };
 
 export const verifyOtp = async (email: string, otp: string) => {
-  try {
-    // Counts right codes too, which are rare: a session lasts 30 days.
-    if (!(await claim(`verify:${await getVisitor()}`, 20, HOUR))) {
-      return {
-        status: "error",
-        message: "Too many attempts from your network. Try again in an hour.",
-      };
-    }
-    await auth.api.signInEmailOTP({ body: { email, otp } });
-  } catch (error) {
-    console.error("Sign-in failed", error instanceof Error ? error.message : error);
-    return {
-      status: "error",
-      message: "That code didn’t work. Check it or request a new one.",
-    };
+  const { error } = await verifyOtpService(email, otp);
+  if (error) {
+    const message = {
+      "too-many-attempts":
+        "Too many attempts from your network. Try again in an hour.",
+      "sign-in-failed": "That code didn’t work. Check it or request a new one.",
+    }[error];
+    return { status: "error", message };
   }
 
   (await cookies()).delete(COOKIE_NAME);
-
-  return {
-    status: "success",
-  };
+  return { status: "success" };
 };
 
 export const deleteAccount = async (_prevState: string, formData: FormData) => {
-  const user = await getUser();
-
-  if (!user) {
-    redirect("/login");
+  const { error } = await deleteAccountService(
+    String(formData.get("email") ?? "").trim()
+  );
+  switch (error) {
+    case "unauthenticated":
+      redirect("/login");
+    case "wrong-email":
+      return "This is not the email address of your account";
+    case "failed":
+      return "Could not delete your account";
   }
-  if (String(formData.get("email") ?? "").trim().toLowerCase() !== user.email) {
-    return "This is not the email address of your account";
-  }
-
-  try {
-    await deleteUser(user.id);
-  } catch (error) {
-    console.error("Failed to delete account", error);
-    return "Could not delete your account";
-  }
-
-  // The session is gone already, this clears its cookie.
-  await auth.api.signOut({ headers: await headers() });
   redirect("/");
 };
 

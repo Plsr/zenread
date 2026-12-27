@@ -1,17 +1,20 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Article } from "@/components/blocks/Article";
-import { getItem } from "@/lib/items";
+import { getSavedArticlePage } from "@/data/services/pages/savedArticlePage.service";
 
 export default async function Page({
   params,
 }: {
   params: Promise<{ itemId: string }>;
 }) {
-  const item = await getItem(Number((await params).itemId));
+  const { data: article, error } = await getSavedArticlePage(Number((await params).itemId));
 
-  if (!item) {
-    notFound();
+  switch (error) {
+    case "unauthenticated":
+      redirect("/login");
+    case "article-not-found":
+      notFound();
   }
 
-  return <Article item={item} list="saved" />;
+  return <Article article={article} list="saved" />;
 }
