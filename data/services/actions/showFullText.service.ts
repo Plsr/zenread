@@ -1,9 +1,8 @@
 import { format } from "date-fns";
 import { toArticleBody } from "@/data/context/articleDetails";
 import { getUserId } from "@/data/context/session";
-import { HOUR } from "@/data/context/visitor";
 import { findFullText, storeFullText } from "@/data/repositories/items.repo";
-import { claim } from "@/data/repositories/limits.repo";
+import { claim, HOUR } from "@/data/repositories/limits.repo";
 import { loadFullText } from "@/data/repositories/remoteArticles.repo";
 import { LoadError } from "@/lib/feeds/LoadError";
 import type { ArticleDetails, Result } from "@/lib/types";

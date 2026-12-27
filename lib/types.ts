@@ -25,11 +25,14 @@ export type SidebarFolder = Pick<SidebarFeed, "id" | "name" | "unread" | "warnin
   feeds: SidebarFeed[];
 };
 
+export type Account = { email: string; showCounts: boolean; shortcuts: boolean };
+
 export type Sidebar = {
   hasFeeds: boolean;
   unread: number; // in the list "All"
   folders: SidebarFolder[];
   feeds: SidebarFeed[]; // outside of any folder
+  account: Account;
 };
 
 type ListedArticle = {
@@ -96,9 +99,6 @@ export type SearchResult = {
   date: DisplayDate | null;
   excerpt: { text: string; isMatch: boolean }[]; // consecutive parts
 };
-
-// Who runs this server, for the public pages
-export type Operator = { name: string | null; email: string | null };
 
 export type ImportResult = {
   added: number;

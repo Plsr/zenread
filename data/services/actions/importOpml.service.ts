@@ -1,8 +1,7 @@
 import { refreshDue } from "@/data/context/refresh";
 import { getUserId } from "@/data/context/session";
-import { DAY } from "@/data/context/visitor";
 import { importChannel, listChannels } from "@/data/repositories/channels.repo";
-import { claim } from "@/data/repositories/limits.repo";
+import { claim, DAY } from "@/data/repositories/limits.repo";
 import { parseAddress } from "@/lib/feeds/discover";
 import { LoadError } from "@/lib/feeds/LoadError";
 import { parseOpml } from "@/lib/feeds/opml";

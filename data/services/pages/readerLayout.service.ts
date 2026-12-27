@@ -1,5 +1,5 @@
 import { getChannels, getFolders } from "@/data/context/channels";
-import { getUserId } from "@/data/context/session";
+import { getUser } from "@/data/context/session";
 import { getSettings } from "@/data/context/settings";
 import { feedName } from "@/lib/feeds/display";
 import type { Result, Sidebar, SidebarFeed } from "@/lib/types";
@@ -7,10 +7,16 @@ import type { Result, Sidebar, SidebarFeed } from "@/lib/types";
 const totalUnread = (feeds: { unread: number | null }[]) =>
   feeds.reduce((sum, { unread }) => sum + (unread ?? 0), 0);
 
-const getSidebar = async (userId: string): Promise<Sidebar> => {
-  const [channels, folders] = await Promise.all([
-    getChannels(userId),
-    getFolders(userId),
+export const getReaderLayout = async (): Promise<
+  Result<Sidebar, "unauthenticated">
+> => {
+  const user = await getUser();
+  if (!user) return { error: "unauthenticated" };
+
+  const [channels, folders, { showCounts, shortcuts }] = await Promise.all([
+    getChannels(user.id),
+    getFolders(user.id),
+    getSettings(user.id),
   ]);
   const feedsIn = (folderId: number | null): SidebarFeed[] =>
     channels
@@ -29,33 +35,25 @@ const getSidebar = async (userId: string): Promise<Sidebar> => {
       }));
 
   return {
-    hasFeeds: channels.length > 0,
-    unread: totalUnread(channels.filter((channel) => channel.in_all)),
-    folders: folders.map(({ id, name, collapsed }) => {
-      const feeds = feedsIn(id);
-      return {
-        id,
-        name,
-        collapsed,
-        unread: totalUnread(feeds),
-        // It may be collapsed.
-        warning: feeds.some((feed) => feed.warning)
-          ? "has a feed with a problem"
-          : "",
-        feeds,
-      };
-    }),
-    feeds: feedsIn(null),
+    data: {
+      hasFeeds: channels.length > 0,
+      unread: totalUnread(channels.filter((channel) => channel.in_all)),
+      folders: folders.map(({ id, name, collapsed }) => {
+        const feeds = feedsIn(id);
+        return {
+          id,
+          name,
+          collapsed,
+          unread: totalUnread(feeds),
+          // It may be collapsed.
+          warning: feeds.some((feed) => feed.warning)
+            ? "has a feed with a problem"
+            : "",
+          feeds,
+        };
+      }),
+      feeds: feedsIn(null),
+      account: { email: user.email, showCounts, shortcuts },
+    },
   };
-};
-
-// The shortcuts are on or off for all lists.
-export const getReaderLayout = async (): Promise<
-  Result<{ sidebar: Sidebar; shortcuts: boolean }, "unauthenticated">
-> => {
-  const userId = await getUserId();
-  if (!userId) return { error: "unauthenticated" };
-
-  const { shortcuts } = await getSettings(userId);
-  return { data: { sidebar: await getSidebar(userId), shortcuts } };
 };

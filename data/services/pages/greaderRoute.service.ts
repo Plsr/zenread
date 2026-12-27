@@ -7,9 +7,9 @@ import {
   listTags,
   markFeedRead,
 } from "@/data/context/reader";
-import { getVisitor, HOUR } from "@/data/context/visitor";
+import { getVisitor } from "@/data/context/visitor";
 import { findTokenUser } from "@/data/repositories/appPasswords.repo";
-import { claim, isAvailable } from "@/data/repositories/limits.repo";
+import { claim, HOUR, isAvailable } from "@/data/repositories/limits.repo";
 import type { Result } from "@/lib/types";
 import { tokenFrom } from "@/lib/util/appPasswords";
 import { ReaderError, type ReaderErrorCode } from "@/lib/util/readerIds";

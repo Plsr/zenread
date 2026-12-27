@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { closeFeeds, focusFirst } from "@/lib/focus";
+import { closeFeeds, focusFirst, returnFocus } from "@/lib/focus";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -51,14 +51,7 @@ export const AddChannel = () => {
         <Button ref={trigger}>Add feed</Button>
       </DialogTrigger>
       <DialogContent
-        onCloseAutoFocus={(event) => {
-          // The button is out of sight if the feeds were a popover.
-          event.preventDefault();
-          trigger.current?.focus();
-          if (document.activeElement !== trigger.current) {
-            focusFirst("feeds-button");
-          }
-        }}
+        onCloseAutoFocus={(event) => returnFocus(event, trigger.current)}
       >
         <DialogHeader>
           <DialogTitle>Add feed</DialogTitle>
