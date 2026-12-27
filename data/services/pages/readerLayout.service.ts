@@ -1,5 +1,6 @@
 import { getChannels, getFolders } from "@/data/context/channels";
-import { getUserId } from "@/data/context/session";
+import { getUser } from "@/data/context/session";
+import { getSettings } from "@/data/repositories/settings.repo";
 import { feedName } from "@/lib/feeds/display";
 import type { Result, Sidebar, SidebarFeed } from "@/lib/types";
 
@@ -9,12 +10,13 @@ const totalUnread = (feeds: { unread: number | null }[]) =>
 export const getReaderLayout = async (): Promise<
   Result<Sidebar, "unauthenticated">
 > => {
-  const userId = await getUserId();
-  if (!userId) return { error: "unauthenticated" };
+  const user = await getUser();
+  if (!user) return { error: "unauthenticated" };
 
-  const [channels, folders] = await Promise.all([
-    getChannels(userId),
-    getFolders(userId),
+  const [channels, folders, { showCounts }] = await Promise.all([
+    getChannels(user.id),
+    getFolders(user.id),
+    getSettings(user.id),
   ]);
   const feedsIn = (folderId: number | null): SidebarFeed[] =>
     channels
@@ -51,6 +53,7 @@ export const getReaderLayout = async (): Promise<
         };
       }),
       feeds: feedsIn(null),
+      account: { email: user.email, showCounts },
     },
   };
 };

@@ -1,0 +1,49 @@
+"use client";
+
+import { useRef } from "react";
+import { closeFeeds, returnFocus } from "@/lib/focus";
+import type { Account } from "@/lib/types";
+import { Button } from "../ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "../ui/dialog";
+import { AccountSettings } from "./AccountSettings";
+
+export const AccountDialog = ({ email, showCounts }: Account) => {
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  return (
+    <Dialog onOpenChange={(open) => open && closeFeeds()}>
+      <DialogTrigger asChild>
+        <Button
+          ref={trigger}
+          variant="ghost"
+          size="sm"
+          title={email}
+          className="min-w-0"
+        >
+          <span className="sr-only">Account settings: </span>
+          <bdi className="truncate">{email}</bdi>
+        </Button>
+      </DialogTrigger>
+      <DialogContent
+        className="max-w-sm gap-6"
+        onCloseAutoFocus={(event) => returnFocus(event, trigger.current)}
+      >
+        <DialogHeader>
+          <DialogTitle>Account</DialogTitle>
+          <DialogDescription>
+            Signed in as{" "}
+            <bdi className="font-medium wrap-anywhere text-foreground">{email}</bdi>
+          </DialogDescription>
+        </DialogHeader>
+        <AccountSettings showCounts={showCounts} />
+      </DialogContent>
+    </Dialog>
+  );
+};
