@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { setShowCounts, signOut } from "@/actions";
+import { AccountSettings } from "@/components/blocks/AccountSettings";
 import { DeleteAccountForm } from "@/components/blocks/DeleteAccountForm";
-import { Button } from "@/components/ui/button";
 import { getAccountPage } from "@/data/services/pages/accountPage.service";
 
 export const metadata: Metadata = { title: "Account" };
@@ -32,21 +31,7 @@ const AccountPage = async () => {
           <bdi className="font-medium wrap-anywhere text-foreground">{email}</bdi>
         </p>
       </div>
-      <form action={setShowCounts.bind(null, !showCounts)} className="space-y-3">
-        <p className="text-sm">
-          {showCounts
-            ? "Each feed shows how many articles are unread."
-            : "Unread counts are hidden."}
-        </p>
-        <Button variant="outline" className="w-full">
-          {showCounts ? "Hide unread counts" : "Show unread counts"}
-        </Button>
-      </form>
-      <form action={signOut}>
-        <Button variant="outline" className="w-full">
-          Sign out
-        </Button>
-      </form>
+      <AccountSettings showCounts={showCounts} />
       <section className="space-y-4 border-t pt-6">
         <div className="space-y-2">
           <h2 className="font-semibold">Delete account</h2>

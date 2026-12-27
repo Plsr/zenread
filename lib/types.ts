@@ -18,6 +18,10 @@ export type SidebarChannel = {
   broken: boolean; // failing for a while
 };
 
+export type Account = { email: string; showCounts: boolean };
+
+export type Sidebar = { channels: SidebarChannel[]; account: Account };
+
 export type ChannelArticle = {
   id: number;
   title: string;
