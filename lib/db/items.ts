@@ -153,7 +153,8 @@ export const items = (sql: Executor) => ({
   // Changes nothing if the feed, or everyone who saved the article, has no room.
   setFullText: async (itemId: number, html: string, baseUrl: string) => {
     await sql.query(
-      `UPDATE items SET full_html = $2, full_base_url = $3, full_fetched_at = now()
+      `UPDATE items SET full_html = $2, full_base_url = $3, full_fetched_at = now(),
+         search_text = NULL
        WHERE id = $1 AND $4 >= octet_length($2) + (
          SELECT coalesce(sum(octet_length(full_html)), 0) FROM items AS others
          WHERE others.feed_id = items.feed_id
@@ -208,7 +209,8 @@ export const items = (sql: Executor) => ({
        ORDER BY position DESC
        ON CONFLICT (feed_id, md5(guid)) DO UPDATE SET
          title = excluded.title, link = excluded.link, excerpt = excluded.excerpt,
-         content = excluded.content, published_at = excluded.published_at
+         content = excluded.content, published_at = excluded.published_at,
+         search_text = NULL
        WHERE (items.title, items.link, items.excerpt, items.content, items.published_at)
          IS DISTINCT FROM
          (excluded.title, excluded.link, excluded.excerpt, excluded.content, excluded.published_at)`,

@@ -9,3 +9,6 @@ export const isDuplicate = (error: unknown) => codeOf(error) === "23505";
 
 // "Data exception": the values cannot be stored.
 export const isInvalidData = (error: unknown) => codeOf(error).startsWith("22");
+
+// "Query canceled": it reached the time limit.
+export const isTimeout = (error: unknown) => codeOf(error) === "57014";

@@ -83,6 +83,15 @@ export type ArticleDetails = {
   saved: boolean;
 };
 
+export type SearchResult = {
+  id: number;
+  listId: string; // to open the article in
+  title: string;
+  feedName: string;
+  date: DisplayDate | null;
+  excerpt: { text: string; isMatch: boolean }[]; // consecutive parts
+};
+
 // Who runs this server, for the public pages
 export type Operator = { name: string | null; email: string | null };
 
