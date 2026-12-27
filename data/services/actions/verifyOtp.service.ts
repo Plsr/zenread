@@ -1,6 +1,6 @@
-import { getVisitor, HOUR } from "@/data/context/visitor";
+import { getVisitor } from "@/data/context/visitor";
 import { signIn } from "@/data/repositories/auth.repo";
-import { claim } from "@/data/repositories/limits.repo";
+import { claim, HOUR } from "@/data/repositories/limits.repo";
 import type { Result } from "@/lib/types";
 
 // Signs in, creating the user if new.

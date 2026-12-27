@@ -1,6 +1,6 @@
 # zenread
 
-A small RSS reader built with Next.js and Postgres. Sign in with an emailed code, subscribe to feeds by pasting a site's address, and read them in three columns. Import and export your subscriptions as OPML. It follows the system's light or dark setting and can be added to a phone's home screen.
+A small RSS reader built with Next.js and Postgres. Sign in with an emailed code, subscribe to feeds by pasting a site's address, and read them in three columns. Import and export your subscriptions as OPML. Phone apps that support the Google Reader API can sync with it. zenread follows the system's light or dark setting and can be added to a phone's home screen.
 
 ## Local development
 
@@ -52,6 +52,15 @@ Until both secrets exist, the deploy job only prints a warning. A green deploy j
 
 Only the addresses in `ALLOWED_EMAILS` can sign in. Feeds are only loaded from public internet addresses, so feeds on your own network do not work.
 
+### Limits
+
+- Per account: 200 feeds, 60 new feeds an hour, 10 imports a day and 100 MB of saved articles.
+- Per feed: 5 MB of articles, without saved ones that left the feed, and 5 MB of extracted articles.
+- Per visitor: 10 sign-in codes a day, 20 code attempts an hour and 20 failed sign-ins of phone apps an hour. Visitors are told apart by the last `X-Forwarded-For` entry, which Coolify's proxy sets. Behind a CDN they all share one limit.
+- Above 5 GB of database, no new articles are stored, for anyone, until it is smaller. Reading still works, and the log says why. Set `MAX_DATABASE_MB` to at most a third of the free disk: backups and cleaning up need space too.
+
+Deleting articles makes room for new ones but does not make the database smaller. `vacuum full items;` does. It blocks the site for minutes and needs free space for a copy of the table.
+
 ### Opening sign-up to everyone
 
 Do these on the live server first, then remove the `ALLOWED_EMAILS` line from `docker-compose.yml`:
@@ -70,9 +79,9 @@ Do these on the live server first, then remove the `ALLOWED_EMAILS` line from `d
 
    For a plain SQL backup, use `psql -U zenread -d restore_test` instead of `pg_restore`.
 5. **Alert.** Point an uptime monitor outside the server at `https://<your domain>/health`. It answers 503 if the database is down or too large (next step), or feeds have not been refreshed for 5 minutes, otherwise 200. Stop the database briefly to see the alert arrive. Use `/health` only for this monitor, never as the container's health check: with a full database it answers 503 although reading still works.
-6. **Disk space.** Above 5 GB of database, no new articles are stored, for anyone, until it is smaller. Reading still works, `/health` answers 503 and the log says why. Set `MAX_DATABASE_MB` to at most a third of the free disk: backups and cleaning up need space too.
+6. **Disk space.** Set `MAX_DATABASE_MB`, see [Limits](#limits). Above it, `/health` answers 503.
 
-   A few hostile accounts together can reach this limit: each can store about 1 GB in feeds and 100 MB in saved articles. Then no one gets new articles until you act, so do set up the alert. Either raise the limit, or find the accounts that use the most, on the database:
+   A few hostile accounts together can reach this limit: each can store about 2 GB in feeds and 100 MB in saved articles. Then no one gets new articles until you act, so do set up the alert. Either raise the limit, or find the accounts that use the most, on the database:
 
    ```sql
    with readers as (
@@ -82,11 +91,11 @@ Do these on the live server first, then remove the `ALLOWED_EMAILS` line from `d
      select *, count(*) over (partition by id) as sharing from readers
    )
    select email, count(distinct feed_id) as feeds,
-     pg_size_pretty(sum(octet_length(content) / sharing)) as stored,
+     pg_size_pretty(sum(octet_length(concat(content, full_html)) / sharing)) as stored,
      (array_agg(distinct url))[1:3] as examples
    from shares join items using (id) join feeds on feeds.id = feed_id
      join "user" on "user".id = user_id
-   group by email order by sum(octet_length(content) / sharing) desc nulls last limit 20;
+   group by email order by sum(octet_length(concat(content, full_html)) / sharing) desc nulls last limit 20;
    ```
 
    Articles that several people follow or saved are divided between them. If an account is hostile, delete it. Two minutes later its articles are gone too, and you can shrink the table. That blocks the site for minutes and needs free space for a copy of the table:
@@ -96,8 +105,6 @@ Do these on the live server first, then remove the `ALLOWED_EMAILS` line from `d
    vacuum full items; -- two minutes later
    ```
 7. **Email allowance.** At most 100 codes a day go to addresses without an account, and 20 to each account. Set `SIGN_UP_CODES_PER_DAY` to match your email plan; 0 stops new sign-ups, and anything but a whole number counts as 100.
-
-Limits: 10 sign-in codes a day and 20 code attempts an hour per visitor, 200 feeds, 60 new feeds an hour and 10 imports a day per account, 5 MB of articles per feed (without saved ones that left the feed), and 100 MB of saved articles per account.
 
 Known limit: zenread does not limit page requests. An account with 200 large feeds that sends 40 at a time can slow down lists for everyone to a few seconds. If that happens, limit requests per visitor in the reverse proxy.
 

@@ -20,7 +20,8 @@ export const users = (sql: Executor) => ({
          cooldown AS (DELETE FROM otp_cooldown USING gone WHERE otp_cooldown.email = gone.email),
          codes AS (DELETE FROM verification USING gone WHERE identifier = 'sign-in-otp-' || gone.email)
        DELETE FROM rate_limits USING gone
-       WHERE key IN ('code:' || gone.email, 'add:' || gone.id, 'import:' || gone.id)`,
+       WHERE key IN ('code:' || gone.email, 'add:' || gone.id, 'import:' || gone.id,
+         'move:' || gone.id, 'more:' || gone.id, 'full:' || gone.id)`,
       [id]
     );
   },

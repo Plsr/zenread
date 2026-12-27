@@ -2,16 +2,18 @@ import { ChevronLeftIcon } from "@heroicons/react/16/solid";
 import Link from "next/link";
 import type { ArticleDetails } from "@/lib/types";
 import { ArticleDate } from "./feed";
+import { FullText } from "./FullText";
 import { ItemContent } from "./ItemContent";
 import { ReadState } from "./ReadState";
 import { SaveButton } from "./SaveButton";
 
 type Props = {
   article: ArticleDetails;
-  list: number | "saved"; // where it was opened from, a channel id or "saved"
+  list: string; // where it was opened from: "saved", or see lib/list.ts
+  listName: string;
 };
 
-export const Article = ({ article, list }: Props) => {
+export const Article = ({ article, list, listName }: Props) => {
   return (
     <div key={article.id} data-article className="h-full overflow-y-auto overscroll-contain">
       <article className="mx-auto max-w-[calc(52ch+2rem)] px-4 py-6 wrap-anywhere lg:max-w-[calc(52ch+4rem)] lg:px-8 lg:py-10">
@@ -20,9 +22,9 @@ export const Article = ({ article, list }: Props) => {
           className="mb-4 flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground lg:hidden"
         >
           <ChevronLeftIcon className="size-4 shrink-0" />
-          <bdi>{list === "saved" ? "Saved" : article.feedName}</bdi>
+          <bdi>{listName}</bdi>
         </Link>
-        <header className="mb-8">
+        <header className={article.link ? "mb-2" : "mb-8"}>
           {/* Negative tracking pulls apart the joined letters of Arabic script. */}
           <h1
             dir="auto"
@@ -32,14 +34,13 @@ export const Article = ({ article, list }: Props) => {
           >
             {article.title}
           </h1>
-          {list === "saved" && (
-            <p className="mb-1 text-sm text-muted-foreground">
-              <bdi>{article.feedName}</bdi>
-            </p>
-          )}
-          <ArticleDate date={article.date} />
+          <div className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+            {article.feedName && <bdi>{article.feedName}</bdi>}
+            <ArticleDate date={article.date} />
+          </div>
           {article.link && (
             <a
+              id="open-original"
               href={article.link}
               target="_blank"
               rel="noopener noreferrer"
@@ -49,15 +50,22 @@ export const Article = ({ article, list }: Props) => {
             </a>
           )}
         </header>
-        <div className="mb-8 flex flex-wrap items-start gap-2">
-          <SaveButton itemId={article.id} saved={article.saved} />
-          <ReadState
-            itemId={article.id}
-            read={article.read}
-            channelId={list === "saved" ? undefined : list}
-          />
-        </div>
-        <ItemContent body={article.body} />
+        <FullText
+          itemId={article.id}
+          link={article.link}
+          actions={
+            <>
+              <SaveButton itemId={article.id} saved={article.saved} />
+              <ReadState
+                itemId={article.id}
+                read={article.read}
+                list={list === "saved" ? undefined : list}
+              />
+            </>
+          }
+        >
+          <ItemContent body={article.body} />
+        </FullText>
       </article>
     </div>
   );

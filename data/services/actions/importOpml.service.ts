@@ -1,8 +1,7 @@
 import { refreshDue } from "@/data/context/refresh";
 import { getUserId } from "@/data/context/session";
-import { DAY } from "@/data/context/visitor";
 import { importChannel, listChannels } from "@/data/repositories/channels.repo";
-import { claim } from "@/data/repositories/limits.repo";
+import { claim, DAY } from "@/data/repositories/limits.repo";
 import { parseAddress } from "@/lib/feeds/discover";
 import { LoadError } from "@/lib/feeds/LoadError";
 import { parseOpml } from "@/lib/feeds/opml";
@@ -33,11 +32,11 @@ export const importOpml = async (
       return { error: "too-many-imports" };
     }
 
-    const known = new Set((await listChannels(userId)).map(({ url }) => url));
+    const known = new Set((await listChannels(userId, null)).map(({ url }) => url));
     const result: ImportResult = { added: 0, skipped: 0, overLimit: 0, invalid: [] };
     let full = false;
 
-    for (const { title, url: address } of subscriptions) {
+    for (const { title, url: address, folder } of subscriptions) {
       const url = parseAddress(address);
       if (!url) {
         result.invalid.push(title || address || "Untitled");
@@ -54,7 +53,9 @@ export const importOpml = async (
       }
 
       const name = title.slice(0, 200) || url.host;
-      switch (await importChannel(userId, url.href, name)) {
+      // There is one level of folders here, so the outermost one counts.
+      const folderName = folder[0]?.slice(0, 200).trim() ?? "";
+      switch (await importChannel(userId, url.href, name, folderName)) {
         case "added":
           known.add(url.href);
           result.added++;

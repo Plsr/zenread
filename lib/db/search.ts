@@ -13,13 +13,6 @@ type FoundItem = {
 };
 
 export const search = (sql: Executor) => ({
-  // For the rest of the transaction. isTimeout recognizes the error.
-  limitTime: async (milliseconds: number) => {
-    await sql.query("SELECT set_config('statement_timeout', $1, true)", [
-      String(milliseconds),
-    ]);
-  },
-
   // The articles that contain every word, newest first. They must contain the
   // literal words as they are. The pattern finds the first match.
   // Words are quoted, so nothing the user types is read as an operator. The
@@ -73,7 +66,7 @@ export const search = (sql: Executor) => ({
   // it, so that its text cannot change before the transaction ends.
   lockUnindexed: async () => {
     const res = await sql.query<{ id: number; html: string }>(
-      `SELECT id, coalesce(content, excerpt) AS html
+      `SELECT id, concat_ws('<p>', coalesce(content, excerpt), full_html) AS html
        FROM items
        WHERE search_text IS NULL ORDER BY id DESC LIMIT 1 FOR UPDATE SKIP LOCKED`
     );

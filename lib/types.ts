@@ -11,45 +11,77 @@ export type { FeedLink } from "./feeds/discover";
 
 export type DisplayDate = { iso: string; label: string };
 
-export type SidebarChannel = {
+export type SidebarFeed = {
   id: number;
   name: string;
-  unread: number | null; // null if none, or if the user turned counts off
-  broken: boolean; // failing for a while
+  unread: number; // 0 if the user turned counts off
+  warning: string; // empty if all is well
+  inAll: boolean; // whether the list "All" has its articles
+  hideAfterDays: number | null;
 };
 
-export type Account = { email: string; showCounts: boolean };
+export type SidebarFolder = Pick<SidebarFeed, "id" | "name" | "unread" | "warning"> & {
+  collapsed: boolean;
+  feeds: SidebarFeed[];
+};
 
-export type Sidebar = { channels: SidebarChannel[]; account: Account };
+export type Account = { email: string; showCounts: boolean; shortcuts: boolean };
 
-export type ChannelArticle = {
+export type Sidebar = {
+  hasFeeds: boolean;
+  unread: number; // in the list "All"
+  folders: SidebarFolder[];
+  feeds: SidebarFeed[]; // outside of any folder
+  account: Account;
+};
+
+type ListedArticle = {
   id: number;
   title: string;
   excerpt: string; // plain text, may be empty
   date: DisplayDate | null;
+  feedName: string; // empty in the list of a single feed
+};
+
+export type ListRow = ListedArticle & {
   read: boolean;
+  sort: number; // the date it is sorted by, see lib/list.ts
 };
 
-export type ChannelDetails = {
-  id: number;
-  name: string;
-  // Set if the feed has been failing for a while
-  problem: { reason: string; lastWorked: string | null } | null; // "3 days ago"
+export type ListPage = {
+  rows: ListRow[];
+  more: boolean;
+  scope: string; // what the rows were chosen by; if it changes, start over
+};
+
+// Why the articles with a muted word could not be found. A list is not shown
+// then, rather than with the wrong articles.
+export type MutedError = "lists-loading" | "too-many-lists" | "mutes-too-slow";
+
+export type ListDetails = {
+  title: string;
+  page: ListPage; // the first
+  newest: [number, number][]; // for "Mark all as read"
+  hasUnread: boolean;
+  old: number; // articles hidden for their age
+  muted: number; // articles hidden for a word
+  showHidden: boolean; // whether these are in the rows
+  unreadOnly: boolean;
+  emptyMessage: string; // to show if there are no articles
+  // Set if this is a feed that has been failing for a while
+  problem: {
+    channelId: number;
+    reason: string;
+    lastWorked: string | null; // "3 days ago"
+  } | null;
   leftOut: string; // why new articles are missing, empty if none are
-  // Comes later, so that the page need not wait.
-  list: Promise<{
-    articles: ChannelArticle[];
-    lastId: number; // the highest, for "Mark all as read"
-    hasUnread: boolean;
-    emptyMessage: string; // why there are no articles, empty if there are any
-  }>;
 };
 
-export type SavedArticle = Omit<ChannelArticle, "read"> & { feedName: string };
+export type SavedArticle = ListedArticle;
 
 export type ArticleDetails = {
   id: number;
-  feedName: string;
+  feedName: string; // empty if the list has the same name
   title: string;
   date: DisplayDate | null;
   link: string; // may be empty

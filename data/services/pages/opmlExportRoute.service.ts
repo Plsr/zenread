@@ -1,4 +1,4 @@
-import { getChannels } from "@/data/context/channels";
+import { getChannels, getFolders } from "@/data/context/channels";
 import { getUserId } from "@/data/context/session";
 import { feedName } from "@/lib/feeds/display";
 import { toOpml } from "@/lib/feeds/opml";
@@ -11,10 +11,21 @@ export const getOpmlExportRoute = async (): Promise<
   const userId = await getUserId();
   if (!userId) return { error: "unauthenticated" };
 
-  const channels = await getChannels(userId);
+  const [channels, folders] = await Promise.all([
+    getChannels(userId),
+    getFolders(userId),
+  ]);
   return {
     data: toOpml(
-      channels.map((channel) => ({ name: feedName(channel), url: channel.url }))
+      [...folders, { id: null, name: undefined }].flatMap((folder) =>
+        channels
+          .filter((channel) => channel.folder_id === folder.id)
+          .map((channel) => ({
+            name: feedName(channel),
+            url: channel.url,
+            folder: folder.name,
+          }))
+      )
     ),
   };
 };

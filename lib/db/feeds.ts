@@ -156,11 +156,12 @@ export const feeds = (sql: Executor) => ({
     );
   },
 
-  // Makes a clean-up of the article's feed wait, or waits for one.
-  lockForItem: async (itemId: number) => {
+  // Makes a clean-up of the articles' feeds wait, or waits for one.
+  lockForItems: async (itemIds: number[]) => {
     await sql.query(
-      "SELECT 1 FROM feeds WHERE id = (SELECT feed_id FROM items WHERE id = $1) FOR SHARE",
-      [itemId]
+      `SELECT 1 FROM feeds WHERE id IN (SELECT feed_id FROM items WHERE id = ANY ($1::int[]))
+       ORDER BY id FOR SHARE`,
+      [itemIds]
     );
   },
 

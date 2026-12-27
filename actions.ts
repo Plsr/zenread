@@ -4,22 +4,37 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect, RedirectType } from "next/navigation";
 import { addChannel as addChannelService } from "@/data/services/actions/addChannel.service";
+import { createAppPassword as createAppPasswordService } from "@/data/services/actions/createAppPassword.service";
+import { deleteAppPassword as deleteAppPasswordService } from "@/data/services/actions/deleteAppPassword.service";
 import { deleteAccount as deleteAccountService } from "@/data/services/actions/deleteAccount.service";
 import { importOpml as importOpmlService } from "@/data/services/actions/importOpml.service";
+import { loadMore as loadMoreService } from "@/data/services/actions/loadMore.service";
 import { markAllRead as markAllReadService } from "@/data/services/actions/markAllRead.service";
 import { markRead as markReadService } from "@/data/services/actions/markRead.service";
 import { markUnread as markUnreadService } from "@/data/services/actions/markUnread.service";
+import { moveChannel as moveChannelService } from "@/data/services/actions/moveChannel.service";
+import { mute as muteService } from "@/data/services/actions/mute.service";
 import { refreshFeeds as refreshFeedsService } from "@/data/services/actions/refreshFeeds.service";
 import { removeChannel as removeChannelService } from "@/data/services/actions/removeChannel.service";
+import { removeFolder as removeFolderService } from "@/data/services/actions/removeFolder.service";
 import { renameChannel as renameChannelService } from "@/data/services/actions/renameChannel.service";
+import { renameFolder as renameFolderService } from "@/data/services/actions/renameFolder.service";
 import { retryFeed as retryFeedService } from "@/data/services/actions/retryFeed.service";
 import { saveArticle as saveArticleService } from "@/data/services/actions/saveArticle.service";
 import { sendOtp as sendOtpService } from "@/data/services/actions/sendOtp.service";
+import { setDisplay as setDisplayService } from "@/data/services/actions/setDisplay.service";
+import { setFolderCollapsed as setFolderCollapsedService } from "@/data/services/actions/setFolderCollapsed.service";
+import { setShortcuts as setShortcutsService } from "@/data/services/actions/setShortcuts.service";
 import { setShowCounts as setShowCountsService } from "@/data/services/actions/setShowCounts.service";
+import { setUnreadOnly as setUnreadOnlyService } from "@/data/services/actions/setUnreadOnly.service";
+import { showFullText as showFullTextService } from "@/data/services/actions/showFullText.service";
 import { signOut as signOutService } from "@/data/services/actions/signOut.service";
+import { unmute as unmuteService } from "@/data/services/actions/unmute.service";
 import { verifyOtp as verifyOtpService } from "@/data/services/actions/verifyOtp.service";
+import { parseList } from "@/lib/list";
 import type { FeedLink, ImportResult } from "@/lib/types";
 import { COOKIE_NAME } from "@/lib/util/constants";
+import { mutedErrors } from "@/lib/util/mutedErrors";
 
 type AddChannelState = {
   status: string;
@@ -125,6 +140,11 @@ export const retryFeed = async (channelId: number) => {
     : "";
 };
 
+const nameMessages = {
+  "name-missing": "Enter a name",
+  "name-too-long": "Use at most 200 characters",
+};
+
 export const renameChannel = async (
   id: number,
   _prevState: unknown,
@@ -136,8 +156,7 @@ export const renameChannel = async (
 
   if (error) {
     const message = {
-      "name-missing": "Enter a name",
-      "name-too-long": "Use at most 200 characters",
+      ...nameMessages,
       failed: "Could not rename the feed",
     }[error];
     // The name goes back with every error so the form can keep it.
@@ -170,13 +189,15 @@ export const markRead = async (itemId: number) => {
   revalidatePath("/", "layout");
 };
 
-// Back to the list, because an open article counts as read.
-export const markUnread = async (channelId: number, itemId: number) => {
+// Back to the list, because an open article counts as read. Pass null as the
+// list if the article is not open.
+export const markUnread = async (listId: string | null, itemId: number) => {
   const { error } = await markUnreadService(itemId);
   if (error) redirect("/login");
 
   revalidatePath("/", "layout");
-  redirect(`/channel/${Number(channelId)}`, RedirectType.replace);
+  if (listId === null) return;
+  redirect(`/channel/${parseList(listId) ? listId : ""}`, RedirectType.replace);
 };
 
 // Returns an error message, if any. With confirm, nothing changed yet: ask the user and call again
@@ -212,8 +233,138 @@ export const saveArticle = async (
   return { error: "" };
 };
 
-export const markAllRead = async (channelId: number, lastId: number) => {
-  const { error } = await markAllReadService(channelId, lastId);
+export const showFullText = async (itemId: number) => {
+  const { data, error } = await showFullTextService(itemId);
+  if (error === undefined) return data;
+  if (error === "unauthenticated") redirect("/login");
+
+  const messages: Record<string, string> = {
+    "article-not-found": "This article is no longer available",
+    "too-many-articles": "You have loaded 60 articles in an hour. Try again later",
+    failed: "Could not load the full article",
+  };
+  return { error: messages[error] ?? error }; // else it says why there is no text
+};
+
+// Returns an error message, if any.
+export const markAllRead = async (
+  newest: [number, number][],
+  showHidden: boolean
+) => {
+  const { error } = await markAllReadService(newest, showHidden);
+  if (error === "unauthenticated") redirect("/login");
+  if (error) return mutedErrors[error];
+
+  revalidatePath("/", "layout");
+};
+
+// Changes nothing, so there is nothing to revalidate.
+export const loadMore = async (
+  listId: string,
+  after: { id: number; sort: number }
+) => {
+  const { data, error } = await loadMoreService(listId, after);
+  switch (error) {
+    case "unauthenticated":
+      redirect("/login");
+    case "list-not-found":
+      return { error: "This list does not exist any more" };
+    case "too-many-pages":
+      return { error: "You are loading articles very fast. Try again in an hour" };
+  }
+  if (error) return { error: mutedErrors[error] };
+  return data;
+};
+
+export const setUnreadOnly = async (unreadOnly: boolean) => {
+  const { error } = await setUnreadOnlyService(unreadOnly);
+  if (error) redirect("/login");
+
+  revalidatePath("/", "layout");
+};
+
+// The field "folder" is the id of a folder, "new" for one called "name", or
+// empty for none. Returns an error message, if any.
+export const moveChannel = async (id: number, formData: FormData) => {
+  const folder = String(formData.get("folder") ?? "");
+  const newFolder = String(formData.get("name") ?? "").trim();
+
+  const { error } = await moveChannelService(
+    id,
+    folder === "new" ? { newFolder } : Number(folder) || null
+  );
+  if (error === "unauthenticated") redirect("/login");
+  if (error) {
+    return {
+      ...nameMessages,
+      "too-many-moves": "You are moving feeds very fast. Try again in an hour",
+      failed: "Could not move the feed",
+    }[error];
+  }
+
+  revalidatePath("/", "layout");
+  return "";
+};
+
+// Returns an error message, if any.
+export const setDisplay = async (id: number, formData: FormData) => {
+  const { error } = await setDisplayService(
+    id,
+    formData.has("inAll"),
+    String(formData.get("days") ?? "").trim()
+  );
+  if (error === "unauthenticated") redirect("/login");
+  if (error) {
+    return {
+      "invalid-days": "Enter a number of days from 1 to 9999, or leave it empty",
+      failed: "Could not save the settings",
+    }[error];
+  }
+
+  revalidatePath("/", "layout");
+  return "";
+};
+
+export const renameFolder = async (
+  id: number,
+  _prevState: unknown,
+  formData: FormData
+) => {
+  const name = String(formData.get("name") ?? "").trim();
+  const { error } = await renameFolderService(id, name);
+  if (error === "unauthenticated") redirect("/login");
+
+  if (error) {
+    const message = {
+      ...nameMessages,
+      "name-taken": "You already have a folder with this name",
+      failed: "Could not rename the folder",
+    }[error];
+    return { status: "error", message, name };
+  }
+
+  revalidatePath("/", "layout");
+  return { status: "success", message: "", name };
+};
+
+export const removeFolder = async (id: number, isOpen: boolean) => {
+  const { error } = await removeFolderService(id);
+  if (error === "unauthenticated") redirect("/login");
+  if (error) return "Could not delete the folder";
+
+  revalidatePath("/", "layout");
+  if (isOpen) redirect("/channel/all", RedirectType.replace);
+  return "";
+};
+
+// Nothing to revalidate: the browser already shows it.
+export const setFolderCollapsed = async (id: number, collapsed: boolean) => {
+  const { error } = await setFolderCollapsedService(id, collapsed);
+  if (error) redirect("/login");
+};
+
+export const setShortcuts = async (shortcuts: boolean) => {
+  const { error } = await setShortcutsService(shortcuts);
   if (error) redirect("/login");
 
   revalidatePath("/", "layout");
@@ -224,6 +375,68 @@ export const setShowCounts = async (show: boolean) => {
   if (error) redirect("/login");
 
   revalidatePath("/", "layout");
+};
+
+// The field "feed" is the id of a subscription, or empty for all feeds. Returns
+// an error message, if any.
+export const mute = async (formData: FormData) => {
+  const { error } = await muteService(
+    String(formData.get("word") ?? ""),
+    Number(formData.get("feed")) || null
+  );
+  if (error === "unauthenticated") redirect("/login");
+  if (error) {
+    return {
+      "word-too-long": "Enter at most 100 characters",
+      "no-word": "Enter a word with letters or digits",
+      "not-followed": "You no longer follow this feed",
+      "too-many": "You can mute at most 50 words. Remove one first",
+      "too-long": "Your muted words can have 1000 characters together. Remove one first",
+      failed: "Could not mute the word",
+    }[error];
+  }
+
+  revalidatePath("/", "layout");
+  return "";
+};
+
+// Returns an error message, if any.
+export const unmute = async (id: number) => {
+  const { error } = await unmuteService(id);
+  if (error === "unauthenticated") redirect("/login");
+  if (error) return "Could not remove the word";
+
+  revalidatePath("/", "layout");
+  return "";
+};
+
+export const createAppPassword = async (_prevState: unknown, formData: FormData) => {
+  // Postgres raises an error for NUL characters.
+  const name = String(formData.get("name") ?? "").trim().replaceAll("\0", "");
+  const { data, error } = await createAppPasswordService(name);
+  if (error === "unauthenticated") redirect("/login");
+  if (error) {
+    const message = {
+      "name-missing": "Enter a name",
+      "name-too-long": "Use at most 100 characters",
+      "too-many": "You have 20 app passwords. Revoke one first",
+      failed: "Could not create a password",
+    }[error];
+    return { error: message, name, password: "" };
+  }
+
+  revalidatePath("/account");
+  return { error: "", name, password: data.password };
+};
+
+// Returns an error message, if any.
+export const deleteAppPassword = async (id: number) => {
+  const { error } = await deleteAppPasswordService(id);
+  if (error === "unauthenticated") redirect("/login");
+  if (error) return "Could not revoke the password";
+
+  revalidatePath("/account");
+  return "";
 };
 
 export const signOut = async () => {

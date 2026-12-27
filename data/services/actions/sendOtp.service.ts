@@ -1,11 +1,11 @@
 import { after } from "next/server";
-import { DAY, getVisitor } from "@/data/context/visitor";
+import { getVisitor } from "@/data/context/visitor";
 import {
   claimOtpCooldown,
   createOtp,
   removeOtpCooldown,
 } from "@/data/repositories/auth.repo";
-import { claim, isAvailable, release } from "@/data/repositories/limits.repo";
+import { claim, DAY, isAvailable, release } from "@/data/repositories/limits.repo";
 import { sendOtpEmail } from "@/data/repositories/mail.repo";
 import { hasAccount } from "@/data/repositories/users.repo";
 import type { Result } from "@/lib/types";

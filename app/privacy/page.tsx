@@ -20,12 +20,24 @@ const PrivacyPage = async () => {
         <h2>What is stored</h2>
         <ul>
           <li>Your email address, to sign you in.</li>
-          <li>The feeds you follow, the names you give them, and when you added them.</li>
-          <li>Which articles you have read or saved, and whether unread counts are shown.</li>
+          <li>
+            The feeds you follow, when you added them, the names you give them,
+            and the folders you put them in.
+          </li>
+          <li>
+            Which articles you have read or saved, and your settings, such as
+            whether unread counts are shown.
+          </li>
+          <li>The words you mute.</li>
+          <li>
+            For each phone app you connect, the name you give it and when you
+            added it. Its password is stored only in a form that cannot be read.
+          </li>
           <li>When you created your account, and when you signed in for as long as that sign-in is valid.</li>
           <li>
             Your network address, for up to a day after you ask for or enter a
-            sign-in code, to limit abuse. It is not linked to your account.
+            sign-in code, or an app tries to sign in with a wrong password, to
+            limit abuse. It is not linked to your account.
           </li>
           <li>
             The address a sign-in code was requested for, for up to a day, even
@@ -46,8 +58,8 @@ const PrivacyPage = async () => {
         <ul>
           <li>An email provider delivers the sign-in codes.</li>
           <li>
-            zenread fetches feeds from its own server, so their publishers do
-            not learn who follows them.
+            zenread fetches feeds, and full articles if you ask for them, from
+            its own server, so publishers do not learn who reads them.
           </li>
           <li>
             Images in an article load directly from the publisher, who can then
@@ -62,8 +74,8 @@ const PrivacyPage = async () => {
           <Link href="/account" className={link}>
             account page
           </Link>
-          . That removes your email address, feeds, read and saved articles,
-          settings and sign-ins from the database at once. Backups may hold a copy until they are replaced.
+          . That removes your email address, feeds, folders, read and saved articles,
+          muted words, app passwords, settings and sign-ins from the database at once. Backups may hold a copy until they are replaced.
         </p>
       </section>
       {(name || email) && (

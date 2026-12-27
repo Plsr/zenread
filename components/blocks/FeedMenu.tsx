@@ -1,191 +1,226 @@
 "use client";
 
-import { EllipsisHorizontalIcon } from "@heroicons/react/16/solid";
-import { useActionState, useEffect, useRef, useState } from "react";
-import { removeChannel, renameChannel } from "@/actions";
-import { Button } from "../ui/button";
+import { useParams } from "next/navigation";
+import { useState } from "react";
 import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "../ui/dialog";
+  moveChannel,
+  removeChannel,
+  renameChannel,
+  setDisplay,
+} from "@/actions";
+import { withoutHidden } from "@/lib/list";
+import { DialogFooter } from "../ui/dialog";
 import { Input } from "../ui/input";
+import {
+  ConfirmForm,
+  FormError,
+  OptionsMenu,
+  RenameForm,
+  SubmitButton,
+  useSubmit,
+} from "./OptionsMenu";
 
-type Props = { id: number; name: string; isOpen: boolean };
+type Props = {
+  id: number;
+  name: string;
+  folderId: number | null;
+  folders: { id: number; name: string }[];
+  inAll: boolean;
+  hideAfterDays: number | null;
+};
 
-const RenameForm = ({
+const MoveForm = ({
+  id,
+  folderId,
+  folders,
+  onSuccess,
+}: Pick<Props, "id" | "folderId" | "folders"> & { onSuccess: () => void }) => {
+  const [folder, setFolder] = useState(
+    folders.length === 0 ? "new" : String(folderId ?? "")
+  );
+  const { error, isPending, onSubmit } = useSubmit(
+    moveChannel.bind(null, id),
+    onSuccess
+  );
+
+  return (
+    <form onSubmit={onSubmit} className="grid gap-4">
+      <div className="grid gap-2">
+        <label htmlFor="folder" className="text-sm font-medium">
+          Folder
+        </label>
+        <select
+          id="folder"
+          name="folder"
+          value={folder}
+          onChange={(event) => setFolder(event.target.value)}
+          className="h-10 w-full rounded-md border border-input bg-background px-3 text-base ring-offset-background focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:text-sm"
+        >
+          <option value="">No folder</option>
+          {folders.map(({ id, name }) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
+          <option value="new">New folder…</option>
+        </select>
+      </div>
+      {folder === "new" && (
+        <div className="grid gap-2">
+          <label htmlFor="folderName" className="text-sm font-medium">
+            Name of the new folder
+          </label>
+          <Input
+            id="folderName"
+            name="name"
+            dir="auto"
+            required
+            maxLength={200}
+            autoComplete="off"
+          />
+        </div>
+      )}
+      <FormError>{error}</FormError>
+      <DialogFooter>
+        <SubmitButton isPending={isPending}>
+          {isPending ? "Moving…" : "Move"}
+        </SubmitButton>
+      </DialogFooter>
+    </form>
+  );
+};
+
+const DisplayForm = ({
+  id,
+  inAll,
+  hideAfterDays,
+  onSuccess,
+}: Pick<Props, "id" | "inAll" | "hideAfterDays"> & { onSuccess: () => void }) => {
+  const { error, isPending, onSubmit } = useSubmit(
+    setDisplay.bind(null, id),
+    onSuccess
+  );
+
+  return (
+    <form onSubmit={onSubmit} className="grid gap-4">
+      <label className="flex items-center gap-2 text-sm font-medium">
+        <input
+          type="checkbox"
+          name="inAll"
+          defaultChecked={inAll}
+          className="size-4 accent-foreground"
+        />
+        Show its articles in All
+      </label>
+      <div className="grid gap-2">
+        <label htmlFor="days" className="text-sm font-medium">
+          Hide unread articles after this many days
+        </label>
+        <Input
+          id="days"
+          name="days"
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={9999}
+          placeholder="Never"
+          defaultValue={hideAfterDays ?? ""}
+          aria-describedby="days-hint"
+        />
+        <p id="days-hint" className="text-sm text-muted-foreground">
+          Leave it empty to never hide any. Hidden articles are not deleted, and
+          the feed says how many there are.
+        </p>
+      </div>
+      <FormError>{error}</FormError>
+      <DialogFooter>
+        <SubmitButton isPending={isPending}>
+          {isPending ? "Saving…" : "Save"}
+        </SubmitButton>
+      </DialogFooter>
+    </form>
+  );
+};
+
+export const FeedMenu = ({
   id,
   name,
-  onSuccess,
-}: Omit<Props, "isOpen"> & { onSuccess: () => void }) => {
-  const [state, formAction, isPending] = useActionState(
-    renameChannel.bind(null, id),
-    { status: "", message: "", name }
-  );
-  useEffect(() => {
-    if (state.status === "success") onSuccess();
-  }, [state, onSuccess]);
-  const failed = state.status === "error";
+  folderId,
+  folders,
+  inAll,
+  hideAfterDays,
+}: Props) => {
+  const isOpen = withoutHidden(String(useParams().listId)) === String(id);
 
   return (
-    <form action={formAction} className="grid gap-4">
-      <div className="grid gap-2">
-        <label htmlFor="feedName" className="text-sm font-medium">
-          Name
-        </label>
-        {/* React resets the form after an action; defaultValue keeps the name. */}
-        <Input
-          id="feedName"
-          name="name"
-          dir="auto"
-          required
-          maxLength={200}
-          autoComplete="off"
-          defaultValue={state.name}
-          aria-invalid={failed}
-          aria-describedby={failed ? "feedName-error" : undefined}
-        />
-        {failed && (
-          <p id="feedName-error" role="alert" className="text-sm text-destructive">
-            {state.message}
-          </p>
-        )}
-      </div>
-      <DialogFooter>
-        {/* Not disabled while saving, which would drop the keyboard focus. */}
-        <Button
-          className="aria-disabled:opacity-50"
-          aria-disabled={isPending}
-          onClick={(event) => isPending && event.preventDefault()}
-        >
-          {isPending ? "Saving…" : "Save"}
-        </Button>
-      </DialogFooter>
-    </form>
-  );
-};
-
-// On success the feed leaves the list, which unmounts this with its dialog.
-const RemoveForm = ({ id, isOpen }: Omit<Props, "name">) => {
-  const [error, formAction, isPending] = useActionState(
-    () => removeChannel(id, isOpen),
-    ""
-  );
-
-  return (
-    <form action={formAction} className="grid gap-4">
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
-      <DialogFooter className="gap-2 sm:gap-0">
-        <DialogClose asChild>
-          <Button type="button" variant="outline">
-            Cancel
-          </Button>
-        </DialogClose>
-        <Button
-          className="aria-disabled:opacity-50"
-          aria-disabled={isPending}
-          onClick={(event) => isPending && event.preventDefault()}
-        >
-          {isPending ? "Removing…" : "Remove feed"}
-        </Button>
-      </DialogFooter>
-    </form>
-  );
-};
-
-export const FeedMenu = ({ id, name, isOpen }: Props) => {
-  const [dialog, setDialog] = useState<"rename" | "remove" | null>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const menuId = `feed-menu-${id}`;
-  const buttonId = `feed-menu-button-${id}`;
-  const anchor = `--feed-menu-${id}`;
-
-  const openDialog = (next: "rename" | "remove") => {
-    menuRef.current?.hidePopover();
-    setDialog(next);
-  };
-  const close = () => setDialog(null);
-  // The button is gone once the feed is removed; the list is the next best place.
-  const restoreFocus = (event: Event) => {
-    event.preventDefault();
-    (
-      document.getElementById(buttonId) ?? document.getElementById("feeds")
-    )?.focus();
-  };
-
-  return (
-    <>
-      <Button
-        id={buttonId}
-        variant="ghost"
-        size="icon"
-        className="size-9 shrink-0 text-muted-foreground focus-visible:ring-inset focus-visible:ring-offset-0"
-        aria-label={`Options for ${name}`}
-        title="Options"
-        popoverTarget={menuId}
-        style={{ anchorName: anchor }}
-      >
-        <EllipsisHorizontalIcon className="size-4" />
-      </Button>
-      {/* A native popover: closes on Escape and outside clicks, and is not
-          clipped by the scrolling list. Centered without anchor support. */}
-      <div
-        ref={menuRef}
-        id={menuId}
-        popover="auto"
-        role="group"
-        aria-label={`Options for ${name}`}
-        className="min-w-36 rounded-md border bg-popover p-1 text-popover-foreground shadow-md supports-[position-area:bottom]:m-0 [position-area:bottom_span-left] [position-try-fallbacks:flip-block,flip-inline,flip-block_flip-inline]"
-        style={{ positionAnchor: anchor }}
-      >
-        <Button
-          variant="ghost"
-          className="w-full justify-start px-3"
-          onClick={() => openDialog("rename")}
-        >
-          Rename
-        </Button>
-        <Button
-          variant="ghost"
-          className="w-full justify-start px-3"
-          onClick={() => openDialog("remove")}
-        >
-          Remove
-        </Button>
-      </div>
-
-      <Dialog open={dialog === "rename"} onOpenChange={close}>
-        <DialogContent onCloseAutoFocus={restoreFocus}>
-          <DialogHeader>
-            <DialogTitle>Rename feed</DialogTitle>
-            <DialogDescription>Only you see this name.</DialogDescription>
-          </DialogHeader>
-          <RenameForm id={id} name={name} onSuccess={close} />
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={dialog === "remove"} onOpenChange={close}>
-        <DialogContent role="alertdialog" onCloseAutoFocus={restoreFocus}>
-          <DialogHeader>
-            <DialogTitle className="wrap-anywhere">
+    <OptionsMenu
+      id={`feed-${id}`}
+      name={name}
+      options={[
+        {
+          label: "Rename",
+          title: "Rename feed",
+          description: "Only you see this name.",
+          form: (close) => (
+            <RenameForm
+              action={renameChannel.bind(null, id)}
+              name={name}
+              onSuccess={close}
+            />
+          ),
+        },
+        {
+          label: "Move to folder",
+          title: (
+            <>
+              Move “<bdi>{name}</bdi>”
+            </>
+          ),
+          description: "A feed can be in one folder.",
+          form: (close) => (
+            <MoveForm
+              id={id}
+              folderId={folderId}
+              folders={folders}
+              onSuccess={close}
+            />
+          ),
+        },
+        {
+          label: "Show and hide",
+          title: (
+            <>
+              Show and hide “<bdi>{name}</bdi>”
+            </>
+          ),
+          description: "For feeds that post more than you want to read.",
+          form: (close) => (
+            <DisplayForm
+              id={id}
+              inAll={inAll}
+              hideAfterDays={hideAfterDays}
+              onSuccess={close}
+            />
+          ),
+        },
+        {
+          label: "Remove",
+          title: (
+            <>
               Remove “<bdi>{name}</bdi>”?
-            </DialogTitle>
-            <DialogDescription>
-              It disappears from your list. Articles you saved stay saved. You can
-              add the feed again at any time.
-            </DialogDescription>
-          </DialogHeader>
-          <RemoveForm id={id} isOpen={isOpen} />
-        </DialogContent>
-      </Dialog>
-    </>
+            </>
+          ),
+          description:
+            "It disappears from your list. Articles you saved stay saved. You can add the feed again at any time.",
+          isAlert: true,
+          form: () => (
+            <ConfirmForm
+              action={() => removeChannel(id, isOpen)}
+              label="Remove feed"
+            />
+          ),
+        },
+      ]}
+    />
   );
 };

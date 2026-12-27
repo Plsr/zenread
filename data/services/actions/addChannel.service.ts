@@ -1,10 +1,9 @@
 import { getUserId } from "@/data/context/session";
-import { HOUR } from "@/data/context/visitor";
 import { parseAddress } from "@/lib/feeds/discover";
 import { LoadError } from "@/lib/feeds/LoadError";
 import { addChannel as saveChannel, listChannels } from "@/data/repositories/channels.repo";
 import { getFeedTitle } from "@/data/repositories/feeds.repo";
-import { claim } from "@/data/repositories/limits.repo";
+import { claim, HOUR } from "@/data/repositories/limits.repo";
 import { loadFeed, loadFeedOrLinks } from "@/data/repositories/remoteFeeds.repo";
 import type { FeedLink, Result } from "@/lib/types";
 
@@ -32,7 +31,7 @@ export const addChannel = async (
   if (!url) return { error: "invalid-address" };
 
   // Opens the feed even if its server is down right now.
-  const channels = await listChannels(userId);
+  const channels = await listChannels(userId, null);
   const subscribed = (url: string) => channels.find((c) => c.url === url)?.id;
   let channelId = subscribed(url);
   if (channelId !== undefined) return { data: { channelId } };

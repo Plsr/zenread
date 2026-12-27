@@ -20,7 +20,6 @@ export const deleteUser = async (id: string) => {
 
 // Keeps addresses and old sign-ins no longer than needed, as /privacy promises.
 export const purgeExpired = async () => {
-  await db.rateLimits.removeExpired();
   await db.otpCooldown.removeExpired();
   await db.users.removeExpiredSessions();
 };
