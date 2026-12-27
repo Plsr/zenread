@@ -19,9 +19,9 @@ export default async function ReaderLayout({
 
   return (
     <div className="group/reader flex h-dvh flex-col overflow-hidden lg:grid lg:grid-cols-[15rem_22rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
-      <ChannelsList sidebar={data.sidebar} />
+      <ChannelsList sidebar={data} />
       {children}
-      {data.shortcuts && <Shortcuts />}
+      {data.account.shortcuts && <Shortcuts />}
     </div>
   );
 }
