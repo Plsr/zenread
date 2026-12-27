@@ -2,6 +2,7 @@
 
 import { ArrowPathIcon } from "@heroicons/react/16/solid";
 import clsx from "clsx";
+import { unstable_rethrow } from "next/navigation";
 import { useState, useTransition } from "react";
 import { refreshFeeds } from "@/actions";
 import { Button } from "../ui/button";
@@ -14,7 +15,10 @@ export const RefreshButton = () => {
     startTransition(async () => {
       const ok = await refreshFeeds().then(
         () => true,
-        () => false
+        (error) => {
+          unstable_rethrow(error); // the redirect to sign in
+          return false;
+        }
       );
       startTransition(() => setFailed(!ok));
     });

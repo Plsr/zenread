@@ -1,50 +1,34 @@
 import { BookmarkIcon } from "@heroicons/react/16/solid";
 import Link from "next/link";
-import { getChannels, getFolders } from "@/lib/database";
+import type { Sidebar, SidebarFeed } from "@/lib/types";
 import { Button } from "../ui/button";
 import { AddChannel } from "./AddChannel";
-import { feedName } from "./feed";
 import { FeedMenu } from "./FeedMenu";
 import { RefreshButton } from "./RefreshButton";
 import { SidebarFolder } from "./SidebarFolder";
 import { SidebarLink } from "./SidebarLink";
 
-type Channels = Awaited<ReturnType<typeof getChannels>>;
-
-const totalUnread = (channels: Channels) =>
-  channels.reduce((sum, { unread }) => sum + (unread ?? 0), 0);
-
 // A column on large screens. Below lg a top bar, whose button opens the feeds.
-export const ChannelsList = async () => {
-  const [channels, folders] = await Promise.all([getChannels(), getFolders()]);
-
-  const feedsIn = (folderId: number | null) =>
-    channels
-      .filter((channel) => channel.folder_id === folderId)
-      .map((channel) => (
-        <li key={channel.id} className="flex items-center">
-          <SidebarLink
-            list={String(channel.id)}
-            name={feedName(channel)}
-            unread={channel.unread}
-            warning={
-              channel.broken
-                ? "not updating"
-                : channel.left_out
-                  ? "new articles are missing"
-                  : undefined
-            }
-          />
-          <FeedMenu
-            id={channel.id}
-            name={feedName(channel)}
-            folderId={folderId}
-            folders={folders}
-            inAll={channel.in_all}
-            hideAfterDays={channel.hide_after_days}
-          />
-        </li>
-      ));
+export const ChannelsList = ({ sidebar }: { sidebar: Sidebar }) => {
+  const renderFeeds = (feeds: SidebarFeed[], folderId: number | null) =>
+    feeds.map((feed) => (
+      <li key={feed.id} className="flex items-center">
+        <SidebarLink
+          list={String(feed.id)}
+          name={feed.name}
+          unread={feed.unread}
+          warning={feed.warning}
+        />
+        <FeedMenu
+          id={feed.id}
+          name={feed.name}
+          folderId={folderId}
+          folders={sidebar.folders}
+          inAll={feed.inAll}
+          hideAfterDays={feed.hideAfterDays}
+        />
+      </li>
+    ));
 
   return (
     <aside className="flex shrink-0 items-center gap-2 border-b p-3 lg:min-h-0 lg:flex-col lg:items-stretch lg:border-r lg:border-b-0">
@@ -71,13 +55,9 @@ export const ChannelsList = async () => {
       >
         {/* relative, or hidden text for screen readers widens the page. */}
         <ul className="relative flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain">
-          {channels.length > 0 && (
+          {sidebar.hasFeeds && (
             <li className="flex">
-              <SidebarLink
-                list="all"
-                name="All"
-                unread={totalUnread(channels.filter((channel) => channel.in_all))}
-              />
+              <SidebarLink list="all" name="All" unread={sidebar.unread} />
             </li>
           )}
           <li className="flex">
@@ -87,25 +67,12 @@ export const ChannelsList = async () => {
               icon={<BookmarkIcon className="size-4 shrink-0" />}
             />
           </li>
-          {folders.map((folder) => {
-            const feeds = channels.filter(({ folder_id }) => folder_id === folder.id);
-            return (
-              <SidebarFolder
-                key={folder.id}
-                folder={folder}
-                unread={totalUnread(feeds)}
-                // It may be collapsed.
-                warning={
-                  feeds.some(({ broken, left_out }) => broken || left_out)
-                    ? "has a feed with a problem"
-                    : undefined
-                }
-              >
-                {feedsIn(folder.id)}
-              </SidebarFolder>
-            );
-          })}
-          {feedsIn(null)}
+          {sidebar.folders.map((folder) => (
+            <SidebarFolder key={folder.id} folder={folder}>
+              {renderFeeds(folder.feeds, folder.id)}
+            </SidebarFolder>
+          ))}
+          {renderFeeds(sidebar.feeds, null)}
         </ul>
         <AddChannel />
         <div className="flex flex-col border-t pt-2">

@@ -1,8 +1,10 @@
 "use client";
 
+import { unstable_rethrow } from "next/navigation";
 import { useState, useTransition } from "react";
 import { showFullText } from "@/actions";
 import { Button } from "../ui/button";
+import { ItemContent } from "./ItemContent";
 
 // The article as the feed sent it (children) or, on request, the text from its
 // own page. The button stays the same element, so it keeps the keyboard focus.
@@ -20,18 +22,21 @@ export const FullText = ({
   const [full, setFull] = useState<Awaited<ReturnType<typeof showFullText>>>();
   const [shown, setShown] = useState(false);
   const [pending, startTransition] = useTransition();
-  const content = shown && full?.content;
+  const loaded = full && "body" in full ? full : undefined;
+  const visible = shown ? loaded : undefined;
+  const error = full && "error" in full ? full.error : "";
 
   const toggle = () => {
     if (pending) return;
-    if (full?.content) {
+    if (loaded) {
       setShown(!shown);
       return;
     }
     startTransition(async () => {
-      const result = await showFullText(itemId).catch(() => ({
-        error: "Could not load the full article",
-      }));
+      const result = await showFullText(itemId).catch((error) => {
+        unstable_rethrow(error); // the redirect to sign in
+        return { error: "Could not load the full article" };
+      });
       setFull(result);
       setShown(true);
     });
@@ -52,24 +57,24 @@ export const FullText = ({
             >
               {pending
                 ? "Loading…"
-                : content
+                : visible
                   ? "Show the feed’s version"
                   : "Load full article"}
             </Button>
           )}
         </div>
         <p role="status" className="text-muted-foreground">
-          {content &&
-            `Extracted from the original page on ${full.date}. Parts may be missing.`}
+          {visible &&
+            `Extracted from the original page on ${visible.date}. Parts may be missing.`}
         </p>
-        {full?.error && !pending && (
+        {error && !pending && (
           <p role="alert" className="text-destructive">
-            {full.error}
+            {error}
           </p>
         )}
       </div>
-      {content || children}
-      {content && (
+      {visible ? <ItemContent body={visible.body} /> : children}
+      {visible && (
         <p className="mt-8 border-t pt-4 text-sm text-muted-foreground">
           End of the extracted text.{" "}
           <a

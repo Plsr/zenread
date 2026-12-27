@@ -4,13 +4,13 @@ import { ChevronDownIcon } from "@heroicons/react/16/solid";
 import { useParams } from "next/navigation";
 import { useRef } from "react";
 import { removeFolder, renameFolder, setFolderCollapsed } from "@/actions";
-import type { Folder } from "@/lib/database";
 import { withoutOld } from "@/lib/list";
+import type { SidebarFolder as Folder } from "@/lib/types";
 import { ConfirmForm, OptionsMenu, RenameForm } from "./OptionsMenu";
 import { SidebarLink } from "./SidebarLink";
 
-const FolderMenu = ({ id, name }: Folder) => {
-  const isOpen = withoutOld(String(useParams().listId)) === `folder-${id}`;
+const FolderMenu = ({ id, name }: Pick<Folder, "id" | "name">) => {
+  const isOpen = useParams().listId === `folder-${id}`;
 
   return (
     <OptionsMenu
@@ -52,16 +52,12 @@ const FolderMenu = ({ id, name }: Folder) => {
 
 export const SidebarFolder = ({
   folder,
-  unread,
-  warning,
   children,
 }: {
-  folder: Folder;
-  unread: number;
-  warning?: string;
+  folder: Omit<Folder, "feeds">;
   children: React.ReactNode; // the feeds
 }) => {
-  const { id, name } = folder;
+  const { id, name, unread, warning } = folder;
   const collapsed = useRef(folder.collapsed);
 
   return (
@@ -75,7 +71,7 @@ export const SidebarFolder = ({
           warning={warning}
           isFolder
         />
-        <FolderMenu {...folder} />
+        <FolderMenu id={id} name={name} />
       </div>
       <details
         open={!folder.collapsed}
