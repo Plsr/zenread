@@ -33,6 +33,7 @@ To sign in during development, request a code at `/login` and read it with `curl
 
 | Path | Contents |
 | --- | --- |
+| `app/page.tsx` | Landing page: links to `/login`, or to `/channel` when signed in |
 | `app/(public)/` | `/login`, `/verify-otp` |
 | `app/(authenticated)/channel/` | Reader: `/channel`, `/channel/[channelId]`, `/channel/[channelId]/[itemId]` |
 | `app/manifest.ts`, `app/icon*.png`, `app/apple-icon.png` | Home-screen install. There is no `public/`; the Docker image would not include it |
