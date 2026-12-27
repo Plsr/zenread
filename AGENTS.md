@@ -26,30 +26,12 @@ To sign in during development, request a code at `/login` and read it with `curl
 - Deployed on Coolify from `docker-compose.yml` (standalone Next.js image from `Dockerfile`). Production Postgres is a separate Coolify database, reached through `DATABASE_URL` over the external `coolify` Docker network
 - GitHub Actions (`.github/workflows/ci.yml`) checks pull requests and `main`, then asks Coolify to deploy `main`. A new required variable in `docker-compose.yml` also needs a value in its `stack` job
 - Tailwind CSS 4 (configured in `app/globals.css`, there is no `tailwind.config`), shadcn/ui components on Radix
-- `htmlparser2` (feeds), `sanitize-html` (article HTML), `he` (HTML entities), `date-fns`
-- TypeScript 6, ESLint 9 (flat config)
 
 ## Layout
 
-| Path | Contents |
-| --- | --- |
-| `app/page.tsx` | Landing page: links to `/login`, or to `/channel` when signed in |
-| `app/(public)/` | `/login`, `/verify-otp` |
-| `app/(authenticated)/channel/` | Reader: `/channel`, `/channel/[channelId]`, `/channel/[channelId]/[itemId]` |
-| `app/manifest.ts`, `app/icon*.png`, `app/apple-icon.png` | Home-screen install. There is no `public/`; the Docker image would not include it |
-| `app/(authenticated)/account/` | `/account`: unread counts setting, sign out |
-| `actions.ts` | Server Actions: `addChannel`, `refreshFeeds`, `renameChannel`, `removeChannel`, `markRead`, `markUnread`, `markAllRead`, `setShowCounts`, `signOut`, `sendOtp`, `verifyOtp`, `navigate` |
-| `lib/auth.ts` | better-auth setup, `getUser`, `getUserId`, the OTP email |
-| `lib/db.ts` | Postgres pool |
-| `db/schema.sql`, `instrumentation.ts` | Database schema, applied on server start; then the refresh loop starts |
-| `lib/database.ts` | Reads and writes of the `channels` table |
-| `lib/items.ts` | Stored articles and their read state |
-| `lib/refresh.ts` | Fetches due feeds in the background and stores their articles |
-| `lib/fetchUrl.ts` | `fetchUrl`: guarded requests to URLs from users and feeds |
-| `lib/feed.ts` | `loadFeed`, `parseFeed`: RSS, Atom and RDF to one `Feed` type |
-| `lib/sanitize.ts` | `sanitizeArticle`, `htmlToText` |
-| `components/blocks/` | App components; `ReaderShell.tsx` is the reader layout, `feed.tsx` formats feed and article fields |
-| `components/ui/` | shadcn components |
+- `actions.ts` in the root holds all Server Actions.
+- App components are in `components/blocks/`, shadcn ones in `components/ui/`.
+- There is no `public/`: the Docker image would not include it. Icons go in `app/`.
 
 ## How it works
 
@@ -57,6 +39,7 @@ To sign in during development, request a code at `/login` and read it with `curl
 - **Data:** `feeds` and `items` are stored once and shared by all users. `channels` is a user's subscription to a feed, unique per user and URL; a trigger sets its `feed_id` and creates the feed. `item_states` holds read and saved times per user; an article is unread without a `read_at`. Plus `otp_cooldown` and better-auth's tables.
 - **Refreshing:** a loop in the app process looks for due feeds (`next_fetch_at`) every minute and writes `heartbeat`. Feeds are due hourly, failing ones less often (up to a day). `claimFeed` reserves a feed, so several processes can run at once. Pages only read the database.
 - **Read state:** changed only by Server Actions, never while rendering: links are prefetched, and feed images can point at our URLs. `start_channels` (SQL) marks all but the newest 5 articles as read for a new subscription. It runs from a trigger on `channels` and from `storeFeed`, because articles may arrive before or after the subscription; `channels.started` says it is done. With `user_settings.show_counts` off, no unread number may appear anywhere.
+- **Saved articles:** `item_states.saved_at`. They outlive the subscription and the feed's own list, so single articles are looked up with `ACCESSIBLE` in `lib/items.ts` (followed or saved), not through `channels`. Clean-up must lock the feed row before it checks for saved articles, because `setSaved` locks it too.
 - **Articles:** identified within a feed by its own id, then link, then title and date, plus the text if those are not enough (`itemGuids`). An id that differs only in a trailing `#<number>` is the same article if link and date match (the BBC does this); any other new id is a new article. Articles are updated in place, so `items.id` in URLs is permanent. Articles are deleted 90 days after they left the feed (`left_at`), or earlier if more than 1,000 are stored; the last 100, saved ones and any still in the feed stay. Feeds nobody follows are dropped unless someone saved an article.
 - **Outgoing requests:** `fetchUrl` is the only way to request a URL that a user or feed supplied; never pass one to `fetch`. It connects only to the public address it checked, checks again on every redirect, and limits time (8 s in total), size (10 MB decompressed) and redirects. `ALLOW_PRIVATE_FEEDS=true` turns the address check off, for test feeds on localhost. Development only.
 - **Feed HTML:** `Item.summary`, `Item.content` and the `items.content` column are unsafe HTML as the feed sent it. Pass them through `sanitizeArticle` or `htmlToText` when rendering.
@@ -66,9 +49,7 @@ To sign in during development, request a code at `/login` and read it with `curl
 
 ## Conventions
 
-- Server Components by default; add `"use client"` only for interactivity.
-- `cookies()` and `params` are async; await them.
-- Import with the `@/` alias. Modules under test import each other as `./name.ts` instead, because Node runs them directly.
+- Modules under test import each other as `./name.ts`, not with the `@/` alias, because Node runs them directly.
 - Get the signed-in user with `await getUserId()` from `lib/auth`.
 - Dark mode follows the OS setting (`prefers-color-scheme`); there is no theme switch. Use the colour tokens in `app/globals.css`, which meet WCAG AA in both themes.
 
