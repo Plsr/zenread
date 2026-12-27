@@ -125,7 +125,8 @@ alter table items
   add column if not exists full_base_url text, -- what its links are relative to
   add column if not exists full_fetched_at timestamptz;
 -- For the search. Null means the article is new or changed: the refresh loop
--- fills it in. 'simple' does not favour a language, since feeds come in many.
+-- fills it in. Empty means there is no text, only pictures for example, so the
+-- excerpt is searched. 'simple' does not favour a language, since feeds come in many.
 alter table items add column if not exists search_text text; -- see lib/feeds/searchText.ts
 -- Separates what Postgres takes for one word: a/b, code that looks like a tag
 -- (it would skip that, or all that follows <script>), the characters of scripts
@@ -137,7 +138,7 @@ create or replace function words(text) returns text language sql immutable stric
     '([\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff\U00020000-\U0003ffff])', ' \1 ', 'g')
 $$;
 alter table items add column if not exists search_vector tsvector generated always as (
-  to_tsvector('simple', words(title || ' ' || coalesce(search_text, excerpt)))
+  to_tsvector('simple', words(title || ' ' || coalesce(nullif(search_text, ''), excerpt)))
 ) stored;
 create index if not exists items_search_vector_idx on items using gin (search_vector);
 create index if not exists items_unindexed_idx on items (id) where search_text is null;
