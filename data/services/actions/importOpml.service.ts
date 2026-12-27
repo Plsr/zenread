@@ -1,6 +1,7 @@
 import { refreshDue } from "@/data/context/refresh";
 import { getUserId } from "@/data/context/session";
 import { importChannel, listChannels } from "@/data/repositories/channels.repo";
+import { claim, DAY } from "@/data/repositories/limits.repo";
 import { parseAddress } from "@/lib/feeds/discover";
 import { LoadError } from "@/lib/feeds/LoadError";
 import { parseOpml } from "@/lib/feeds/opml";
@@ -15,13 +16,22 @@ const MAX_IMPORT = 1_000;
 export const importOpml = async (
   file: Buffer
 ): Promise<
-  Result<ImportResult, "unauthenticated" | "failed" | LoadError["message"]>
+  Result<
+    ImportResult,
+    "unauthenticated" | "too-many-imports" | "failed" | LoadError["message"]
+  >
 > => {
   const userId = await getUserId();
   if (!userId) return { error: "unauthenticated" };
 
   try {
     const subscriptions = parseOpml(file);
+    // Otherwise importing and removing lists would make the server load feeds
+    // without end.
+    if (!(await claim(`import:${userId}`, 10, DAY))) {
+      return { error: "too-many-imports" };
+    }
+
     const known = new Set((await listChannels(userId)).map(({ url }) => url));
     const result: ImportResult = { added: 0, skipped: 0, overLimit: 0, invalid: [] };
     let full = false;

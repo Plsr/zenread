@@ -23,7 +23,7 @@ export const setSaved = (
   saved: boolean,
   confirmed: boolean
 ) =>
-  transaction(async (tx): Promise<"done" | "gone" | "unconfirmed"> => {
+  transaction(async (tx): Promise<"done" | "gone" | "unconfirmed" | "full"> => {
     // Locked, so that the subscription cannot end in between.
     if (!saved && !confirmed && !(await tx.channels.lockForItem(userId, itemId))) {
       return "unconfirmed";
@@ -31,6 +31,11 @@ export const setSaved = (
     // Waits for a clean-up that may be deleting this article, and makes the
     // next one wait: a DELETE would not notice that it was saved meanwhile.
     await tx.feeds.lockForItem(itemId);
+    if (saved) {
+      // After the feed, in the same order as addChannel.
+      await tx.users.lock(userId);
+      if (!(await tx.items.hasRoomToSave(userId, itemId))) return "full";
+    }
     return (await tx.itemStates.setSaved(userId, itemId, saved)) ? "done" : "gone";
   });
 

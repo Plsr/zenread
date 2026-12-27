@@ -4,14 +4,26 @@ import { storeFeed } from "./feeds.repo";
 
 export const listChannels = (userId: string) => db.channels.list(userId);
 
-// Returns the id of the subscription, which may already exist. Pass the feed
-// if it was just loaded, so that its articles show right away.
-export const addChannel = (userId: string, url: string, name: string, feed?: Feed) =>
-  transaction(async (tx) => {
-    const { id, feed_id } = await tx.channels.insert(userId, url, name);
-    if (feed) await storeFeed(tx, feed_id, feed);
-    return id;
-  });
+// Returns the id of the subscription, which may already exist, or "full" if the
+// account has its maximum of feeds. Pass the feed if it was just loaded, so that
+// its articles show right away.
+export const addChannel = async (
+  userId: string,
+  url: string,
+  name: string,
+  feed?: Feed
+): Promise<number | "full"> => {
+  try {
+    return await transaction(async (tx) => {
+      const { id, feed_id } = await tx.channels.insert(userId, url, name);
+      if (feed) await storeFeed(tx, feed_id, feed);
+      return id;
+    });
+  } catch (error) {
+    if (isAccountFull(error)) return "full";
+    throw error;
+  }
+};
 
 export const renameChannel = (userId: string, id: number, name: string) =>
   db.channels.rename(userId, id, name);

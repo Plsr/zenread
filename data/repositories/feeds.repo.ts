@@ -1,6 +1,7 @@
 import { type ClaimedFeed, type Db, db, transaction } from "@/lib/db";
 import type { Feed, Item } from "@/lib/feeds/feed";
 import { isSameAddress } from "@/lib/feeds/discover";
+import { fitting, MAX_FEED_BYTES } from "@/lib/feeds/fitting";
 import { itemGuids } from "@/lib/feeds/itemGuids";
 import { htmlToText, MAX_LENGTH } from "@/lib/feeds/sanitize";
 import { HOUR, jitter } from "@/lib/feeds/schedule";
@@ -19,7 +20,8 @@ export const markFeedDue = (userId: string, channelId: number) =>
 // Takes the next due feed, so that no other process loads it too.
 export const claimFeed = () => db.feeds.claimDue();
 
-// Saves the articles and marks the feed as fetched. Needs a transaction.
+// Saves the articles, as far as there is room, and marks the feed as fetched.
+// Needs a transaction.
 export const storeFeed = async (tx: Db, feedId: number, feed: Feed) => {
   // start needs it below.
   await tx.channels.lockTable();
@@ -48,11 +50,49 @@ export const storeFeed = async (tx: Db, feedId: number, feed: Feed) => {
     date: item.date,
   }));
 
+  const keys = items.map((item) => item.guid);
+
   await tx.items.renumber(feedId, items);
-  await tx.items.upsert(feedId, items);
-  await tx.items.markLeft(feedId, [...unique.keys()]);
+  await tx.items.markLeft(feedId, keys);
+
+  const sizes = items.map(({ guid, title, link, excerpt, content }) =>
+    [guid, title, link, excerpt, content ?? ""].reduce(
+      (sum, text) => sum + Buffer.byteLength(text),
+      0
+    )
+  );
+  const size = sizes.reduce((sum, size) => sum + size, 0);
+  const isFull = await tx.storage.isFull();
+  let kept = items;
+  if (isFull || size > MAX_FEED_BYTES) {
+    const stored = await tx.items.sizes(feedId, keys);
+    const fits = fitting(
+      sizes,
+      keys.map((guid) => stored.get(guid) ?? -1),
+      isFull ? -1 : MAX_FEED_BYTES
+    );
+    kept = items.filter((_item, i) => fits[i]);
+  }
+  const leftOut = kept.length < items.length;
+
+  // The old version of these stays.
+  const frozen = await tx.items.frozen(feedId, keys, sizes);
+  kept = kept.filter((item) => !frozen.has(item.guid));
+
+  await tx.items.makeRoom(feedId, MAX_FEED_BYTES - size);
+  await tx.items.upsert(feedId, kept);
   await tx.items.removeOld(feedId);
   await tx.channels.start(feedId);
+
+  await tx.feeds.setLeftOut(
+    feedId,
+    !leftOut
+      ? null
+      : isFull
+        ? "zenread has run out of space"
+        : "This feed is larger than the 5 MB zenread stores of it",
+    kept.length === items.length
+  );
 };
 
 // Follows a permanent redirect that has worked for a day: `feed` was loaded
@@ -97,7 +137,12 @@ export const saveLoaded = (claimed: ClaimedFeed, feed: Feed, movedTo: string | n
   transaction(async (tx) => {
     await storeFeed(tx, claimed.id, feed);
     await tx.feeds.setMovedTo(claimed.id, movedTo);
-    if (claimed.move_due && claimed.moved_to && claimed.moved_to === movedTo) {
+    if (
+      claimed.move_due &&
+      claimed.moved_to &&
+      claimed.moved_to === movedTo &&
+      !(await tx.storage.isFull()) // else the new feed would stay empty
+    ) {
       await moveFeed(tx, claimed, claimed.moved_to, feed);
     }
   });

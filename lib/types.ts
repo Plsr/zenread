@@ -35,6 +35,7 @@ export type ChannelDetails = {
   name: string;
   // Set if the feed has been failing for a while
   problem: { reason: string; lastWorked: string | null } | null; // "3 days ago"
+  leftOut: string; // why new articles are missing, empty if none are
   // Comes later, so that the page need not wait.
   list: Promise<{
     articles: ChannelArticle[];

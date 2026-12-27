@@ -103,6 +103,19 @@ export const feeds = (sql: Executor) => ({
     );
   },
 
+  // Why new articles are missing, null if none are. Unless complete, forgets the
+  // ETag: then the feed sends everything again, and what was left out gets
+  // another chance.
+  setLeftOut: async (id: number, reason: string | null, complete: boolean) => {
+    await sql.query(
+      `UPDATE feeds SET left_out = $2::text,
+         etag = CASE WHEN $3 THEN etag END,
+         last_modified = CASE WHEN $3 THEN last_modified END
+       WHERE id = $1`,
+      [id, reason, complete]
+    );
+  },
+
   setUnchanged: async (id: number, nextFetchIn: number) => {
     await sql.query(
       `UPDATE feeds SET succeeded_at = now(), error = NULL, error_count = 0,

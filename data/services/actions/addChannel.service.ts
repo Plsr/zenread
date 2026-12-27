@@ -3,6 +3,7 @@ import { parseAddress } from "@/lib/feeds/discover";
 import { LoadError } from "@/lib/feeds/LoadError";
 import { addChannel as saveChannel, listChannels } from "@/data/repositories/channels.repo";
 import { getFeedTitle } from "@/data/repositories/feeds.repo";
+import { claim, HOUR } from "@/data/repositories/limits.repo";
 import { loadFeed, loadFeedOrLinks } from "@/data/repositories/remoteFeeds.repo";
 import type { FeedLink, Result } from "@/lib/types";
 
@@ -14,7 +15,13 @@ export const addChannel = async (
 ): Promise<
   Result<
     { channelId: number } | { choices: FeedLink[] },
-    "unauthenticated" | "invalid-address" | "no-feed" | "failed" | LoadError["message"]
+    | "unauthenticated"
+    | "invalid-address"
+    | "no-feed"
+    | "too-many-added"
+    | "account-full"
+    | "failed"
+    | LoadError["message"]
   >
 > => {
   const userId = await getUserId();
@@ -28,6 +35,10 @@ export const addChannel = async (
   const subscribed = (url: string) => channels.find((c) => c.url === url)?.id;
   let channelId = subscribed(url);
   if (channelId !== undefined) return { data: { channelId } };
+
+  if (!(await claim(`add:${userId}`, 60, HOUR))) {
+    return { error: "too-many-added" };
+  }
 
   let feed;
   let title = await getFeedTitle(url);
@@ -68,7 +79,10 @@ export const addChannel = async (
 
   try {
     const name = title.slice(0, 200) || new URL(url).host;
-    return { data: { channelId: await saveChannel(userId, url, name, feed) } };
+    const saved = await saveChannel(userId, url, name, feed);
+    return saved === "full"
+      ? { error: "account-full" }
+      : { data: { channelId: saved } };
   } catch (error) {
     console.error("Failed to save feed", error);
     return { error: "failed" };
