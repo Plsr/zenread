@@ -4,6 +4,7 @@ import { decodeBody, parseFeed } from "./feed.ts";
 
 const response = (body: string | Buffer, contentType = "application/xml") => ({
   url: "https://site.test/feeds/main.xml",
+  movedTo: null,
   status: 200,
   headers: { "content-type": contentType },
   body: Buffer.from(body as string),

@@ -4,6 +4,7 @@ import {
   addChannel as addChannelDb,
   getChannels,
   getFeedTitle,
+  markFeedDue,
   markFeedsDue,
   removeChannel as removeChannelDb,
   renameChannel as renameChannelDb,
@@ -68,16 +69,36 @@ export const addChannel = async (_prevState: unknown, formData: FormData) => {
   return { status: "success", message: "", feedUrl: "", channelId };
 };
 
-// Waits for new articles, but not for the slowest servers.
+// Waits for due feeds, but not for the slowest servers. Returns whether all of
+// them are done.
+const fetchDueFeeds = async () => {
+  const isDone = await Promise.race([
+    refreshDue().then(() => true),
+    new Promise<boolean>((resolve) => setTimeout(resolve, 10_000, false)),
+  ]);
+  revalidatePath("/", "layout");
+  return isDone;
+};
+
 export const refreshFeeds = async () => {
   if (!(await getUserId())) return;
 
   await markFeedsDue();
-  await Promise.race([
-    refreshDue(),
-    new Promise((resolve) => setTimeout(resolve, 10_000)),
-  ]);
-  revalidatePath("/", "layout");
+  await fetchDueFeeds();
+};
+
+// Returns what to tell the user, empty if the feed works again.
+export const retryFeed = async (channelId: number) => {
+  if (!(await markFeedDue(channelId))) {
+    return "Tried less than a minute ago. Please wait a moment.";
+  }
+  const isDone = await fetchDueFeeds();
+
+  const channel = (await getChannels()).find(({ id }) => id === channelId);
+  if (!channel?.broken) return "";
+  return isDone
+    ? "Tried just now, still not working."
+    : "This takes longer than usual. Reload the page in a minute.";
 };
 
 export const renameChannel = async (

@@ -11,6 +11,8 @@ type Channel = {
   fetched: boolean; // whether it ever loaded
   error: string | null;
   unread: number | null; // null if none, or if the user turned counts off
+  broken: boolean; // failing for a while, see below
+  succeeded_at: Date | null;
 };
 
 // There is no Row Level Security: every query here must be scoped to user_id.
@@ -22,7 +24,11 @@ export const getChannels = cache(async () => {
   }
 
   const res = await pool.query<Channel>(
-    `SELECT channels.id, channels.url, name, succeeded_at IS NOT NULL AS fetched, error, unread
+    // The time matters too: pressing refresh during a short outage quickly
+    // adds up failures.
+    `SELECT channels.id, channels.url, name, succeeded_at IS NOT NULL AS fetched, error, unread,
+       succeeded_at,
+       error_count >= 3 AND coalesce(succeeded_at < now() - interval '3 hours', true) AS broken
      FROM channels JOIN feeds ON feeds.id = feed_id
        LEFT JOIN (
          SELECT items.feed_id, count(*)::int AS unread
@@ -80,6 +86,17 @@ export const markFeedsDue = async () => {
        AND (fetched_at IS NULL OR fetched_at < now() - interval '5 minutes')`,
     [await getUserId()]
   );
+};
+
+// Makes one feed due. Returns false if it was tried within the last minute.
+export const markFeedDue = async (channelId: number) => {
+  const res = await pool.query(
+    `UPDATE feeds SET next_fetch_at = now() FROM channels
+     WHERE feeds.id = feed_id AND channels.id = $1 AND user_id = $2
+       AND (fetched_at IS NULL OR fetched_at < now() - interval '1 minute')`,
+    [channelId, await getUserId()]
+  );
+  return res.rowCount === 1;
 };
 
 export const renameChannel = async (id: number, name: string) => {
