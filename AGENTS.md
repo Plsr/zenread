@@ -26,30 +26,12 @@ To sign in during development, request a code at `/login` and read it with `curl
 - Deployed on Coolify from `docker-compose.yml` (standalone Next.js image from `Dockerfile`). Production Postgres is a separate Coolify database, reached through `DATABASE_URL` over the external `coolify` Docker network
 - GitHub Actions (`.github/workflows/ci.yml`) checks pull requests and `main`, then asks Coolify to deploy `main`. A new required variable in `docker-compose.yml` also needs a value in its `stack` job
 - Tailwind CSS 4 (configured in `app/globals.css`, there is no `tailwind.config`), shadcn/ui components on Radix
-- `htmlparser2` (feeds), `sanitize-html` (article HTML), `he` (HTML entities), `date-fns`
-- TypeScript 6, ESLint 9 (flat config)
 
 ## Layout
 
-| Path | Contents |
-| --- | --- |
-| `app/page.tsx` | Landing page: links to `/login`, or to `/channel` when signed in |
-| `app/(public)/` | `/login`, `/verify-otp` |
-| `app/(authenticated)/channel/` | Reader: `/channel`, `/channel/[channelId]`, `/channel/[channelId]/[itemId]`, `/channel/saved`, `/channel/saved/[itemId]` |
-| `app/manifest.ts`, `app/icon*.png`, `app/apple-icon.png` | Home-screen install. There is no `public/`; the Docker image would not include it |
-| `app/(authenticated)/account/` | `/account`: unread counts setting, sign out |
-| `actions.ts` | Server Actions: `addChannel`, `refreshFeeds`, `renameChannel`, `removeChannel`, `markRead`, `markUnread`, `markAllRead`, `saveArticle`, `setShowCounts`, `signOut`, `sendOtp`, `verifyOtp`, `navigate` |
-| `lib/auth.ts` | better-auth setup, `getUser`, `getUserId`, the OTP email |
-| `lib/db.ts` | Postgres pool |
-| `db/schema.sql`, `instrumentation.ts` | Database schema, applied on server start; then the refresh loop starts |
-| `lib/database.ts` | Reads and writes of the `channels` table |
-| `lib/items.ts` | Stored articles and their read state |
-| `lib/refresh.ts` | Fetches due feeds in the background and stores their articles |
-| `lib/fetchUrl.ts` | `fetchUrl`: guarded requests to URLs from users and feeds |
-| `lib/feed.ts` | `loadFeed`, `parseFeed`: RSS, Atom and RDF to one `Feed` type |
-| `lib/sanitize.ts` | `sanitizeArticle`, `htmlToText` |
-| `components/blocks/` | App components; `ReaderShell.tsx` is the reader layout, `feed.tsx` formats feed and article fields |
-| `components/ui/` | shadcn components |
+- `actions.ts` in the root holds all Server Actions.
+- App components are in `components/blocks/`, shadcn ones in `components/ui/`.
+- There is no `public/`: the Docker image would not include it. Icons go in `app/`.
 
 ## How it works
 
@@ -67,9 +49,7 @@ To sign in during development, request a code at `/login` and read it with `curl
 
 ## Conventions
 
-- Server Components by default; add `"use client"` only for interactivity.
-- `cookies()` and `params` are async; await them.
-- Import with the `@/` alias. Modules under test import each other as `./name.ts` instead, because Node runs them directly.
+- Modules under test import each other as `./name.ts`, not with the `@/` alias, because Node runs them directly.
 - Get the signed-in user with `await getUserId()` from `lib/auth`.
 - Dark mode follows the OS setting (`prefers-color-scheme`); there is no theme switch. Use the colour tokens in `app/globals.css`, which meet WCAG AA in both themes.
 
