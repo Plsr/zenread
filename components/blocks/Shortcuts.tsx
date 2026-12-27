@@ -104,15 +104,17 @@ export const Shortcuts = () => {
       ) {
         return;
       }
-      if (event.key === "j") move(1);
-      else if (event.key === "k") move(-1);
+      // With Caps Lock on, letters arrive as capitals.
+      const key = event.shiftKey ? event.key : event.key.toLowerCase();
+      if (key === "j") move(1);
+      else if (key === "k") move(-1);
       // Until the new article is there, the buttons belong to the last one.
-      else if (event.repeat || (loading.current && event.key !== "?")) return;
-      else if (event.key === "m") toggleRead();
+      else if (event.repeat || (loading.current && key !== "?")) return;
+      else if (key === "m") toggleRead();
       // With focus, since the row may leave the list of saved articles.
-      else if (event.key === "s") press("save-article", true);
-      else if (event.key === "v") press("open-original");
-      else if (event.key === "?") {
+      else if (key === "s") press("save-article", true);
+      else if (key === "v") press("open-original");
+      else if (key === "?") {
         beforeHelp.current = document.activeElement;
         setHelp(true);
       } else return;
