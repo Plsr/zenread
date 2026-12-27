@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { ReaderShell } from "@/components/blocks/ReaderShell";
 import { SavedItemsList } from "@/components/blocks/SavedItemsList";
-import { getSavedLayout } from "@/data/services/app/(authenticated)/channel/saved/layout.service";
+import { getSavedLayout } from "@/data/services/pages/savedLayout.service";
 
 export const metadata: Metadata = { title: "Saved" };
 
@@ -19,9 +19,9 @@ export default async function SavedLayout({
 
   return (
     <ReaderShell
-      channels={layout.channels}
+      sidebar={layout.sidebar}
       current="saved"
-      list={<SavedItemsList items={layout.items} />}
+      list={<SavedItemsList articles={layout.articles} />}
     >
       {children}
     </ReaderShell>

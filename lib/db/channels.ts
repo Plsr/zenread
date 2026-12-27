@@ -1,11 +1,21 @@
-import type { Channel } from "../types";
 import type { Executor } from "./client";
+
+type FollowedChannel = {
+  id: number;
+  url: string;
+  name: string | null;
+  fetched: boolean; // whether it ever loaded
+  error: string | null;
+  unread: number | null; // null if none, or if the user turned counts off
+  broken: boolean; // failing for a while
+  succeeded_at: Date | null;
+};
 
 // There is no Row Level Security: every query for a user must be scoped to
 // user_id. Those that take a feed instead are for refreshing.
 export const channels = (sql: Executor) => ({
   list: async (userId: string) => {
-    const res = await sql.query<Channel>(
+    const res = await sql.query<FollowedChannel>(
       // The time matters too: pressing refresh during a short outage quickly
       // adds up failures.
       `SELECT channels.id, channels.url, name, succeeded_at IS NOT NULL AS fetched, error, unread,

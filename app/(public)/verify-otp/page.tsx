@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { OtpForm } from "@/components/blocks/OtpForm";
-import { getVerifyOtpPage } from "@/data/services/app/(public)/verify-otp/page.service";
+import { getVerifyOtpPage } from "@/data/services/pages/verifyOtpPage.service";
 import { COOKIE_NAME } from "@/lib/util/constants";
 
 export const metadata: Metadata = { title: "Enter code" };

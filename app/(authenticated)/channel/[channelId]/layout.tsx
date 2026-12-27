@@ -1,6 +1,6 @@
 import { ReaderShell } from "@/components/blocks/ReaderShell";
 import { RssItemsList } from "@/components/blocks/RssItemsList";
-import { getChannelLayout } from "@/data/services/app/(authenticated)/channel/[channelId]/layout.service";
+import { getChannelLayout } from "@/data/services/pages/channelLayout.service";
 import { redirect } from "next/navigation";
 
 export default async function RSSReaderLayout({
@@ -19,7 +19,7 @@ export default async function RSSReaderLayout({
 
   return (
     <ReaderShell
-      channels={layout.channels}
+      sidebar={layout.sidebar}
       current={id}
       list={<RssItemsList channel={layout.channel} />}
     >

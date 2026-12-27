@@ -40,7 +40,7 @@ Pages, layouts, components and `actions.ts` are the presentation layer. They get
 
 | Folder | Holds | May import |
 | --- | --- | --- |
-| `data/services/*.service.ts` | One service per page, layout, route, action and `instrumentation.ts`: who may do what, and what comes back | `context`, `repositories`, `lib/feeds` |
+| `data/services/*.service.ts` | One service for each page, layout and route (`pages/`), each action (`actions/`) and `instrumentation.ts` | `context`, `repositories`, `lib/feeds` |
 | `data/context/` | Logic that several services share, such as the session, the channel list and refreshing. Not for the presentation layer | `context`, `repositories`, `lib/feeds` |
 | `data/repositories/*.repo.ts` | Reading and writing data, transactions included: database, feeds on the web, sign-in, mail | `repositories`, `lib/db`, `lib/web`, `lib/feeds` |
 
@@ -50,10 +50,12 @@ They build on these parts of `lib/`:
 | --- | --- | --- |
 | `lib/db/` | All SQL, as named operations per table (`db.items.find`), and `schema.sql`. An ORM would replace this folder | repositories |
 | `lib/web/` | `fetchUrl` | repositories |
-| `lib/feeds/` | Parsing, sanitizing and identifying, without any I/O | all of `data/` |
+| `lib/feeds/` | Parsing, sanitizing, identifying and formatting, without any I/O | all of `data/` |
 | `lib/types.ts` | The types that the presentation layer sees | everyone |
 
-- A service has the same path as its call site: `app/x/page.tsx` uses `data/services/app/x/page.service.ts`, the action `markRead` uses `data/services/actions/markRead.service.ts`. If two need the same logic, it goes to `data/context/`.
+- Services and call sites map one to one: a change to a service affects only the page or action it is named after. `articlePage.service.ts` gathers what the article page needs; there is no general "get feed" service. Small duplications between services are fine. Code that several really need goes to `data/context/`.
+- A service returns the least its page needs, ready to render: names with their fallback, formatted dates, sanitized HTML. The types are in `lib/types.ts`. Database rows never reach a page.
+- An action and its service have the same name: `markRead` uses `data/services/actions/markRead.service.ts`.
 - Components do not call services. Pages and layouts pass data in as props, as a promise if it should not hold up the page.
 - Actions read the form, call their service, then set cookies, revalidate and redirect. Checks and error messages are in the service.
 - Repositories take the user's id as an argument. Services get it from `getUserId()` in `data/context/session`.
@@ -70,7 +72,7 @@ They build on these parts of `lib/`:
 - **Articles:** identified within a feed by its own id, then link, then title and date, plus the text if those are not enough (`itemGuids`). An id that differs only in a trailing `#<number>` is the same article if link and date match (the BBC does this); any other new id is a new article. Articles are updated in place, so `items.id` in URLs is permanent. Articles are deleted 90 days after they left the feed (`left_at`), or earlier if more than 1,000 are stored; the last 100, saved ones and any still in the feed stay. Feeds nobody follows are dropped unless someone saved an article.
 - **Outgoing requests:** `fetchUrl` is the only way to request a URL that a user or feed supplied; never pass one to `fetch`. It connects only to the public address it checked, checks again on every redirect, and limits time (8 s in total), size (10 MB decompressed) and redirects. `ALLOW_PRIVATE_FEEDS=true` turns the address check off, for test feeds on localhost. Development only.
 - **Adding a feed:** `addChannel` accepts a site or feed address, with or without `https://`. A page that advertises one feed subscribes to it. For several it returns them as `feeds`, and the form submits the chosen URL to `addChannel` again.
-- **Feed HTML:** `Item.summary`, `Item.content` and the `items.content` column are unsafe HTML as the feed sent it. They must pass through `sanitizeArticle` or `htmlToText` before they leave the data layer; `getArticle` in `data/context/articles.ts` does it for articles.
+- **Feed HTML:** `Item.summary`, `Item.content` and the `items.content` column are unsafe HTML as the feed sent it. They must pass through `sanitizeArticle` or `htmlToText` before they leave the data layer; `toArticleDetails` in `data/context/articleDetails.ts` does it for articles.
 - **Caching:** nothing is cached between requests. Actions that change what pages show call `revalidatePath("/", "layout")` to clear the browser's copy.
 - **Database schema:** `lib/db/schema.sql` runs on every server start and is retried until it succeeds, so requests wait while the database is down. Every statement must be safe to re-run (`IF NOT EXISTS`). Changing an existing table needs an `ALTER TABLE ... IF NOT EXISTS` style statement. Upgrading better-auth may require schema changes.
 - **Authorization:** there is no Row Level Security. Every service checks who is signed in. Every query on user data must filter by the signed-in user's id; queries on `feeds` and `items` must go through that user's `channels` or `item_states`.

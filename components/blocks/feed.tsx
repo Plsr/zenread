@@ -1,22 +1,11 @@
-import { format } from "date-fns";
-import type { ListItem } from "@/lib/types";
+import type { DisplayDate } from "@/lib/types";
 
-export const feedName = (channel: { name: string | null; url: string }) =>
-  channel.name || new URL(channel.url).hostname;
-
-export const itemTitle = (item: Pick<ListItem, "title">) =>
-  item.title || "Untitled";
-
-export const ItemDate = ({
-  item: { published_at: date },
-}: {
-  item: Pick<ListItem, "published_at">;
-}) =>
+export const ArticleDate = ({ date }: { date: DisplayDate | null }) =>
   date && (
     <time
-      dateTime={date.toISOString()}
+      dateTime={date.iso}
       className="block text-xs tabular-nums text-muted-foreground"
     >
-      {format(date, "d MMM yyyy")}
+      {date.label}
     </time>
   );

@@ -1,6 +1,18 @@
-import type { ListItem, SavedItem } from "../types";
 import { ACCESSIBLE } from "./accessible";
 import type { Executor } from "./client";
+
+type ListItem = {
+  id: number;
+  title: string; // may be empty
+  excerpt: string; // plain text
+  published_at: Date | null;
+  read: boolean;
+};
+
+type SavedItem = Omit<ListItem, "read"> & {
+  name: string | null; // of the feed
+  url: string; // of the feed
+};
 
 export type StoredItem = Omit<ListItem, "excerpt"> & {
   link: string; // may be empty

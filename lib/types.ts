@@ -1,38 +1,48 @@
-// What pages, components and actions get to see. Types only.
+// What services return to pages and components, ready to render. Types only.
 
 export type { FeedLink } from "./feeds/discover";
 
-export type Channel = {
+export type DisplayDate = { iso: string; label: string };
+
+export type SidebarChannel = {
   id: number;
-  url: string;
-  name: string | null;
-  fetched: boolean; // whether it ever loaded
-  error: string | null;
+  name: string;
   unread: number | null; // null if none, or if the user turned counts off
   broken: boolean; // failing for a while
-  succeeded_at: Date | null;
 };
 
-export type ListItem = {
+export type ChannelArticle = {
   id: number;
-  title: string; // may be empty
-  excerpt: string; // plain text
-  published_at: Date | null;
+  title: string;
+  excerpt: string; // plain text, may be empty
+  date: DisplayDate | null;
   read: boolean;
 };
 
-export type SavedItem = Omit<ListItem, "read"> & {
-  name: string | null; // of the feed
-  url: string; // of the feed
+export type ChannelDetails = {
+  id: number;
+  name: string;
+  // Set if the feed has been failing for a while
+  problem: { reason: string; lastWorked: string | null } | null; // "3 days ago"
+  // Comes later, so that the page need not wait.
+  list: Promise<{
+    articles: ChannelArticle[];
+    lastId: number; // the highest, for "Mark all as read"
+    hasUnread: boolean;
+    emptyMessage: string; // why there are no articles, empty if there are any
+  }>;
 };
 
-export type Article = Omit<ListItem, "excerpt"> & {
+export type SavedArticle = Omit<ChannelArticle, "read"> & { feedName: string };
+
+export type ArticleDetails = {
+  id: number;
+  feedName: string;
+  title: string;
+  date: DisplayDate | null;
   link: string; // may be empty
-  html: string | null; // sanitized, null if too long to show
+  // Sanitized, null if too long to show
+  body: { html: string; direction: "ltr" | "rtl" } | null;
+  read: boolean;
   saved: boolean;
-  name: string | null; // of the feed
-  url: string; // of the feed
 };
-
-// A followed feed. Its articles come later, so that the page need not wait.
-export type OpenChannel = Channel & { items: Promise<ListItem[]> };

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { setShowCounts, signOut } from "@/actions";
 import { Button } from "@/components/ui/button";
-import { getAccountPage } from "@/data/services/app/(authenticated)/account/page.service";
+import { getAccountPage } from "@/data/services/pages/accountPage.service";
 
 export const metadata: Metadata = { title: "Account" };
 

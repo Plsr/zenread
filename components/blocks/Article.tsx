@@ -1,46 +1,46 @@
 import { ChevronLeftIcon } from "@heroicons/react/16/solid";
 import Link from "next/link";
-import type { Article as ArticleData } from "@/lib/types";
-import { feedName, ItemDate, itemTitle } from "./feed";
+import type { ArticleDetails } from "@/lib/types";
+import { ArticleDate } from "./feed";
 import { ItemContent } from "./ItemContent";
 import { ReadState } from "./ReadState";
 import { SaveButton } from "./SaveButton";
 
 type Props = {
-  item: ArticleData;
+  article: ArticleDetails;
   list: number | "saved"; // where it was opened from, a channel id or "saved"
 };
 
-export const Article = ({ item, list }: Props) => {
+export const Article = ({ article, list }: Props) => {
   return (
-    <div key={item.id} data-article className="h-full overflow-y-auto overscroll-contain">
+    <div key={article.id} data-article className="h-full overflow-y-auto overscroll-contain">
       <article className="mx-auto max-w-[calc(52ch+2rem)] px-4 py-6 wrap-anywhere lg:max-w-[calc(52ch+4rem)] lg:px-8 lg:py-10">
         <Link
           href={`/channel/${list}`}
           className="mb-4 flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground lg:hidden"
         >
           <ChevronLeftIcon className="size-4 shrink-0" />
-          <bdi>{list === "saved" ? "Saved" : feedName(item)}</bdi>
+          <bdi>{list === "saved" ? "Saved" : article.feedName}</bdi>
         </Link>
         <header className="mb-8">
           {/* Negative tracking pulls apart the joined letters of Arabic script. */}
           <h1
             dir="auto"
             className={`mb-2 text-2xl font-bold leading-tight lg:text-3xl ${
-              /\p{Script=Arabic}/u.test(itemTitle(item)) ? "" : "tracking-tight"
+              /\p{Script=Arabic}/u.test(article.title) ? "" : "tracking-tight"
             }`}
           >
-            {itemTitle(item)}
+            {article.title}
           </h1>
           {list === "saved" && (
             <p className="mb-1 text-sm text-muted-foreground">
-              <bdi>{feedName(item)}</bdi>
+              <bdi>{article.feedName}</bdi>
             </p>
           )}
-          <ItemDate item={item} />
-          {item.link && (
+          <ArticleDate date={article.date} />
+          {article.link && (
             <a
-              href={item.link}
+              href={article.link}
               target="_blank"
               rel="noopener noreferrer"
               className="mt-2 inline-block text-sm underline underline-offset-4"
@@ -50,14 +50,14 @@ export const Article = ({ item, list }: Props) => {
           )}
         </header>
         <div className="mb-8 flex flex-wrap items-start gap-2">
-          <SaveButton itemId={item.id} saved={item.saved} />
+          <SaveButton itemId={article.id} saved={article.saved} />
           <ReadState
-            itemId={item.id}
-            read={item.read}
+            itemId={article.id}
+            read={article.read}
             channelId={list === "saved" ? undefined : list}
           />
         </div>
-        <ItemContent html={item.html} />
+        <ItemContent body={article.body} />
       </article>
     </div>
   );

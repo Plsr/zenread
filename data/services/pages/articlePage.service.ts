@@ -1,6 +1,7 @@
-import { getArticle } from "@/data/context/articles";
+import { toArticleDetails } from "@/data/context/articleDetails";
 import { getChannels } from "@/data/context/channels";
 import { getUserId } from "@/data/context/session";
+import { findItem } from "@/data/repositories/items.repo";
 
 // Undefined if the user does not follow the feed or is signed out. Without an
 // article if the feed does not have it.
@@ -9,6 +10,6 @@ export const getArticlePage = async (channelId: number, itemId: number) => {
   if (!userId) return;
   if (!(await getChannels(userId)).some(({ id }) => id === channelId)) return;
 
-  const found = await getArticle(userId, itemId);
-  return { article: found?.channelId === channelId ? found.article : undefined };
+  const item = await findItem(userId, itemId);
+  return { article: item?.channel_id === channelId ? toArticleDetails(item) : undefined };
 };

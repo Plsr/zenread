@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 import { ESLint } from "eslint";
+import dataLayers from "./dataLayers.mjs";
 
 // With the project's real configuration
 const eslint = new ESLint();
@@ -20,9 +24,9 @@ const refused = (rule, filePath, code) =>
     assert.deepEqual([...new Set(await problems(filePath, code))], [`zenread/${rule}`]));
 
 const account = "app/(authenticated)/account/page.tsx";
-const accountService = `data/services/${account.replace(".tsx", ".service.ts")}`;
+const accountService = "data/services/pages/accountPage.service.ts";
 
-allowed(account, `import { a } from "@/data/services/app/(authenticated)/account/page.service";`);
+allowed(account, `import { a } from "@/data/services/pages/accountPage.service";`);
 allowed(account, `import type { Channel } from "@/lib/types";`);
 allowed(accountService, `import { a } from "@/data/context/session";`);
 allowed(accountService, `import { a } from "@/data/repositories/settings.repo";`);
@@ -45,10 +49,10 @@ for (const [file, code] of [
   ["lib/a.ts", `import { db } from "@/lib/db/index.ts";`],
   [accountService, `import { db } from "@/lib/db";`],
   [accountService, `import { a } from "@/lib/web/fetchUrl";`],
-  [accountService, `import { a } from "@/data/services/app/page.service";`],
+  [accountService, `import { a } from "@/data/services/pages/landingPage.service";`],
   [accountService, `import { redirect } from "next/navigation";`],
   ["data/context/a.ts", `import { db } from "../../lib/db";`],
-  ["data/context/a.ts", `import { a } from "../services/app/page.service";`],
+  ["data/context/a.ts", `import { a } from "../services/pages/landingPage.service";`],
   ["data/repositories/a.repo.ts", `import { a } from "../context/session";`],
   ["data/repositories/a.repo.ts", `import { Pool } from "pg";`],
   ["data/repositories/a.repo.ts", `import { a } from "@/components/blocks/feed";`],
@@ -57,7 +61,7 @@ for (const [file, code] of [
   ["data/feeds/a.ts", `export const a = 1;`],
   ["data/types.ts", `export const a = 1;`],
   ["data/repositories/a.ts", `export const a = 1;`],
-  ["data/services/app/page.ts", `export const a = 1;`],
+  ["data/services/pages/landingPage.ts", `export const a = 1;`],
   ["lib/feeds/a.ts", `import { a } from "../web/fetchUrl.ts";`],
   ["lib/db/a.ts", `import { a } from "@/data/repositories/items.repo";`],
   [account, `import { a } from "@/lib/feeds/sanitize";`],
@@ -70,10 +74,36 @@ const markRead = `import { markRead as service } from "@/data/services/actions/m
 allowed("actions.ts", `${markRead} export const markRead = async () => service(1);`);
 refused(site, "actions.ts", `${markRead} export const other = async () => service(1);`);
 refused(site, "actions.ts", `${markRead} const helper = () => service(1);`);
-refused(site, "actions.ts", `import { a } from "@/data/services/app/page.service"; export const page = () => a();`);
-refused(site, account, `import { a } from "@/data/services/app/page.service";`);
-refused(site, "components/blocks/A.tsx", `import { a } from "@/data/services/app/page.service";`);
-refused(site, "data/services/app/nowhere/page.service.ts", `export const a = 1;`);
+refused(site, "actions.ts", `import { a } from "@/data/services/pages/landingPage.service"; export const page = () => a();`);
+refused(site, account, `import { a } from "@/data/services/actions/markRead.service";`);
+refused(
+  site,
+  account,
+  `import { a } from "@/data/services/pages/accountPage.service"; import { b } from "@/data/services/pages/landingPage.service";`
+);
+refused(site, "components/blocks/A.tsx", `import { a } from "@/data/services/pages/landingPage.service";`);
+refused(site, "data/services/pages/unused.service.ts", `export const a = 1;`);
+
+test("a service with two call sites is refused", async (t) => {
+  const cwd = await mkdtemp(path.join(tmpdir(), "zenread-lint-"));
+  t.after(() => rm(cwd, { recursive: true }));
+  const linter = new ESLint({ cwd, overrideConfigFile: true, overrideConfig: [dataLayers] });
+  const service = "data/services/pages/a.service.ts";
+  const count = async () => {
+    const [{ messages }] = await linter.lintText("export const a = 1;", { filePath: path.join(cwd, service) });
+    return messages.length;
+  };
+  const call = async (file) => {
+    await mkdir(path.dirname(path.join(cwd, file)), { recursive: true });
+    await writeFile(path.join(cwd, file), `import { a } from "@/data/services/pages/a.service";`);
+  };
+
+  assert.equal(await count(), 1);
+  await call("app/a/page.tsx");
+  assert.equal(await count(), 0);
+  await call("app/b/layout.tsx");
+  assert.equal(await count(), 1);
+});
 
 refused("no-sql", "data/repositories/a.repo.ts", "export const a = `\n  SELECT * FROM items`;");
 refused("no-sql", "data/repositories/a.repo.ts", `export const a = (x) => x.query("select 1");`);

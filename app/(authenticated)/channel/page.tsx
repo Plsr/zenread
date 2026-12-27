@@ -3,22 +3,22 @@ import { AddChannel } from "@/components/blocks/AddChannel";
 import { ChannelsList } from "@/components/blocks/ChannelsList";
 import { ReaderShell } from "@/components/blocks/ReaderShell";
 import { RssItemsList } from "@/components/blocks/RssItemsList";
-import { getChannelPage } from "@/data/services/app/(authenticated)/channel/page.service";
+import { getFirstChannelPage } from "@/data/services/pages/firstChannelPage.service";
 import SelectArticle from "./[channelId]/page";
 
 const ChannelPage = async () => {
-  const page = await getChannelPage();
+  const page = await getFirstChannelPage();
 
   if (!page) {
     redirect("/login");
   }
 
-  const { channels, channel } = page;
+  const { sidebar, channel } = page;
 
   if (!channel) {
     return (
       <div className="flex h-dvh flex-col lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
-        <ChannelsList channels={channels} />
+        <ChannelsList channels={sidebar} />
         <main className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
           <h1 className="text-lg font-semibold">No subscriptions yet</h1>
           <p className="max-w-xs text-sm text-muted-foreground">
@@ -32,7 +32,7 @@ const ChannelPage = async () => {
 
   return (
     <ReaderShell
-      channels={channels}
+      sidebar={sidebar}
       current={channel.id}
       list={<RssItemsList channel={channel} />}
     >

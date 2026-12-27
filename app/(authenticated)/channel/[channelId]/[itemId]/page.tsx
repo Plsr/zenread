@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { Article } from "@/components/blocks/Article";
-import { getArticlePage } from "@/data/services/app/(authenticated)/channel/[channelId]/[itemId]/page.service";
+import { getArticlePage } from "@/data/services/pages/articlePage.service";
 
 export default async function Page({
   params,
@@ -21,5 +21,5 @@ export default async function Page({
     notFound();
   }
 
-  return <Article item={page.article} list={id} />;
+  return <Article article={page.article} list={id} />;
 }

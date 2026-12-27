@@ -1,5 +1,5 @@
 // ESLint rules for the data layer, described in AGENTS.md.
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 // Which layers each one may import. "presentation" is everything outside data/
@@ -67,9 +67,6 @@ const layerOf = (file) => {
 
 // Only these three belong in data/.
 const isDataFolder = (folder) => ["services", "context", "repositories"].includes(folder);
-
-const serviceFile = (site) => `data/services/${site}${SUFFIXES.services}`;
-const callSite = (service) => service.slice("data/services/".length, -SUFFIXES.services.length);
 
 const isTypeOnly = (node) =>
   node.importKind === "type" ||
@@ -157,9 +154,36 @@ const layers = {
   },
 };
 
-// The service of app/x/page.tsx is data/services/app/x/page.service.ts, and that of
-// the action markRead is data/services/actions/markRead.service.ts. As every call site has
-// its own path, no two can share a service.
+// Files that may call a service, besides actions.ts
+const isCallSite = (file) =>
+  /^app\/(.+\/)?(page|layout|route)$/.test(file) || file === "instrumentation";
+
+// The pages, layouts and routes, and actions.ts, that import a service. Reads them
+// every time, so that an editor sees changes; there are few of them.
+const callersOf = (service, cwd) => {
+  const app = path.join(cwd, "app");
+  const files = [
+    ...(existsSync(app) ? readdirSync(app, { recursive: true }) : []).map((file) =>
+      path.join("app", file)
+    ),
+    "actions.ts",
+    "instrumentation.ts",
+  ].filter((file) => {
+    const name = file.replaceAll(path.sep, "/").replace(/\.[jt]sx?$/, "");
+    return name !== file && (name === "actions" || isCallSite(name));
+  });
+  const name = service.slice("data/".length);
+  return files.filter(
+    (file) =>
+      existsSync(path.join(cwd, file)) &&
+      [`${name}"`, `${name}'`, `${name}.ts"`].some((end) =>
+        readFileSync(path.join(cwd, file), "utf8").includes(`data/${end}`)
+      )
+  );
+};
+
+// A change to a service must affect one page, layout, route or action only. The
+// service of the action markRead is data/services/actions/markRead.service.ts.
 const oneServicePerCallSite = {
   meta: { type: "problem", schema: [] },
   create(context) {
@@ -167,18 +191,17 @@ const oneServicePerCallSite = {
     const { sourceCode } = context;
 
     if (layerOf(file) === "services") {
+      if (!file.endsWith(SUFFIXES.services)) return {}; // the rule above reports it
       return {
         Program(node) {
-          // The rule above reports a wrong name.
-          if (!file.endsWith(SUFFIXES.services)) return;
-          const site = callSite(file);
-          const isAction = /^actions\/[^/]+$/.test(site);
-          const exists = [".ts", ".tsx"].some((extension) =>
-            existsSync(path.join(context.cwd, site + extension))
-          );
-          if (!isAction && !exists) {
-            context.report({ node, message: `This service has no call site: there is no ${site}.` });
-          }
+          const callers = callersOf(file, context.cwd);
+          if (callers.length === 1) return;
+          context.report({
+            node,
+            message: callers.length
+              ? `Each service has one call site, but this one has ${callers.length}: ${callers.join(", ")}. Give each its own and move shared logic to data/context.`
+              : "No page, layout, route or action uses this service.",
+          });
         },
       };
     }
@@ -191,22 +214,26 @@ const oneServicePerCallSite = {
       return declaration?.id?.name ?? declaration?.declarations?.[0].id.name;
     };
 
+    let own; // the service this page uses
+
     return onImport((node, source) => {
       const target = resolve(context, source);
       if (!target || layerOf(target) !== "services" || isTypeOnly(node)) return;
+      const action = target.match(/^data\/services\/actions\/([^/]+)\.service$/)?.[1];
+
       if (file !== "actions") {
-        if (target !== serviceFile(file)) {
-          context.report({
-            loc: node.loc,
-            message: /^(app\/|instrumentation$)/.test(file)
-              ? `Each call site has its own service, here ${serviceFile(file)}. Move shared logic to data/context.`
-              : "Only pages, layouts, routes and actions call services. Pass the data in as props.",
-          });
-        }
+        const message = !isCallSite(file)
+          ? "Only pages, layouts, routes and actions call services. Pass the data in as props."
+          : action
+            ? `This service belongs to the action ${action}.`
+            : own && own !== target
+              ? `This already uses ${own}. Gather everything it needs in that one service.`
+              : "";
+        if (message) context.report({ loc: node.loc, message });
+        own ??= target;
         return;
       }
 
-      const action = callSite(target).match(/^actions\/([^/]+)$/)?.[1];
       const uses =
         node.type === "ImportDeclaration"
           ? sourceCode

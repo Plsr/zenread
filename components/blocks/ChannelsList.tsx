@@ -1,9 +1,8 @@
 import { BookmarkIcon, ExclamationTriangleIcon } from "@heroicons/react/16/solid";
 import Link from "next/link";
-import type { Channel } from "@/lib/types";
+import type { SidebarChannel } from "@/lib/types";
 import { Button } from "../ui/button";
 import { AddChannel } from "./AddChannel";
-import { feedName } from "./feed";
 import { FeedMenu } from "./FeedMenu";
 import { RefreshButton } from "./RefreshButton";
 
@@ -12,7 +11,7 @@ export const ChannelsList = ({
   channels,
   current,
 }: {
-  channels: Channel[];
+  channels: SidebarChannel[];
   current?: number | "saved"; // the channel id
 }) => {
   return (
@@ -44,11 +43,11 @@ export const ChannelsList = ({
             <li key={channel.id} className="flex shrink-0 items-center max-lg:max-w-60">
               <Link
                 href={`/channel/${channel.id}`}
-                title={feedName(channel)}
+                title={channel.name}
                 aria-current={channel.id === current ? "true" : undefined}
                 className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-2 text-sm -outline-offset-2 hover:bg-accent/60 aria-[current]:bg-accent aria-[current]:font-medium"
               >
-                <bdi className="min-w-0 flex-1 truncate">{feedName(channel)}</bdi>
+                <bdi className="min-w-0 flex-1 truncate">{channel.name}</bdi>
                 {channel.broken && (
                   <>
                     <ExclamationTriangleIcon
@@ -67,7 +66,7 @@ export const ChannelsList = ({
               </Link>
               <FeedMenu
                 id={channel.id}
-                name={feedName(channel)}
+                name={channel.name}
                 isOpen={channel.id === current}
               />
             </li>

@@ -1,4 +1,5 @@
-import { getChannels, openChannel } from "@/data/context/channels";
+import { getChannelDetails } from "@/data/context/channelDetails";
+import { getSidebar } from "@/data/context/channels";
 import { getUserId } from "@/data/context/session";
 
 // Without a channel if the user does not follow it. Undefined if signed out.
@@ -7,7 +8,7 @@ export const getChannelLayout = async (channelId: number) => {
   if (!userId) return;
 
   return {
-    channels: await getChannels(userId),
-    channel: await openChannel(userId, channelId),
+    sidebar: await getSidebar(userId),
+    channel: await getChannelDetails(userId, channelId),
   };
 };

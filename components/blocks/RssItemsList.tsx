@@ -1,12 +1,11 @@
-import { formatDistanceToNow } from "date-fns";
-import type { OpenChannel } from "@/lib/types";
-import { feedName, ItemDate, itemTitle } from "./feed";
+import type { ChannelDetails } from "@/lib/types";
+import { ArticleDate } from "./feed";
 import { ItemLink } from "./ItemLink";
 import { MarkAllRead } from "./MarkAllRead";
 import { RetryFeed } from "./RetryFeed";
 
 type Props = {
-  channel?: OpenChannel; // undefined if the user does not follow it
+  channel?: ChannelDetails; // undefined if the user does not follow it
 };
 
 export const Message = ({ children }: { children: React.ReactNode }) => (
@@ -18,7 +17,7 @@ export const RssItemsList = async ({ channel }: Props) => {
     return <Message>Feed not found.</Message>;
   }
 
-  const items = await channel.items;
+  const { articles, lastId, hasUnread, emptyMessage } = await channel.list;
 
   return (
     <>
@@ -27,45 +26,37 @@ export const RssItemsList = async ({ channel }: Props) => {
           // RetryFeed moves focus here once the feed works again.
           id="feed-title"
           tabIndex={-1}
-          title={feedName(channel)}
+          title={channel.name}
           className="min-w-0 flex-1 truncate py-2 text-sm font-semibold"
         >
-          <bdi>{feedName(channel)}</bdi>
+          <bdi>{channel.name}</bdi>
         </h2>
-        {items.length > 0 && (
+        {articles.length > 0 && (
           <MarkAllRead
             channelId={channel.id}
-            lastId={items.reduce((last, { id }) => Math.max(last, id), 0)}
-            hasUnread={items.some((item) => !item.read)}
+            lastId={lastId}
+            hasUnread={hasUnread}
           />
         )}
       </div>
-      {channel.broken && (
+      {channel.problem && (
         <div className="border-b bg-muted px-4 py-3 text-sm wrap-anywhere">
           <p className="font-medium">This feed is not updating</p>
           <p className="mb-2 text-muted-foreground">
-            {channel.error}.{" "}
-            {channel.succeeded_at
-              ? `It last worked ${formatDistanceToNow(channel.succeeded_at, { addSuffix: true })}.`
+            {channel.problem.reason}.{" "}
+            {channel.problem.lastWorked
+              ? `It last worked ${channel.problem.lastWorked}.`
               : "It has never worked."}
           </p>
           <RetryFeed channelId={channel.id} />
         </div>
       )}
-      {items.length === 0 && !channel.broken && (
-        <Message>
-          {channel.error
-            ? `Could not load this feed: ${channel.error}.`
-            : channel.fetched
-              ? "This feed has no articles yet."
-              : "This feed is being loaded. Try refreshing in a moment."}
-        </Message>
-      )}
+      {emptyMessage && <Message>{emptyMessage}</Message>}
       <ul className="min-h-0 flex-1 divide-y overflow-y-auto overscroll-contain">
-        {items.map((item) => (
-          <li key={item.id}>
-            <ItemLink list={channel.id} itemId={item.id}>
-              {!item.read && (
+        {articles.map((article) => (
+          <li key={article.id}>
+            <ItemLink list={channel.id} itemId={article.id}>
+              {!article.read && (
                 <>
                   <span
                     aria-hidden
@@ -77,15 +68,15 @@ export const RssItemsList = async ({ channel }: Props) => {
               <h3
                 dir="auto"
                 className={`mb-1 text-sm leading-snug ${
-                  item.read ? "text-foreground/70" : "font-semibold"
+                  article.read ? "text-foreground/70" : "font-semibold"
                 }`}
               >
-                {itemTitle(item)}
+                {article.title}
               </h3>
-              <ItemDate item={item} />
-              {item.excerpt && (
+              <ArticleDate date={article.date} />
+              {article.excerpt && (
                 <p dir="auto" className="mt-1.5 line-clamp-2 text-sm text-muted-foreground">
-                  {item.excerpt}
+                  {article.excerpt}
                 </p>
               )}
             </ItemLink>
