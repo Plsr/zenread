@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect, RedirectType } from "next/navigation";
 import { addChannel as addChannelService } from "@/data/services/actions/addChannel.service";
-import { deleteAccount as deleteAccountService } from "@/data/services/actions/deleteAccount.service";
 import { importOpml as importOpmlService } from "@/data/services/actions/importOpml.service";
 import { loadMore as loadMoreService } from "@/data/services/actions/loadMore.service";
 import { markAllRead as markAllReadService } from "@/data/services/actions/markAllRead.service";
@@ -333,11 +332,7 @@ export const sendOtp = async (email: string) => {
     const message = {
       "invalid-address": "Invalid email address",
       "not-allowed": "This email address is not allowed to sign in",
-      "too-many-from-visitor":
-        "Too many codes requested from your network. Try again tomorrow",
       "too-soon": "Please wait a minute before requesting another code",
-      "too-many-for-address":
-        "Too many codes requested for this address. Try again tomorrow",
       failed: "Could not send the code",
     }[error];
     return { status: "error", message };
@@ -352,31 +347,11 @@ export const sendOtp = async (email: string) => {
 export const verifyOtp = async (email: string, otp: string) => {
   const { error } = await verifyOtpService(email, otp);
   if (error) {
-    const message = {
-      "too-many-attempts":
-        "Too many attempts from your network. Try again in an hour.",
-      "sign-in-failed": "That code didn’t work. Check it or request a new one.",
-    }[error];
-    return { status: "error", message };
+    return { status: "error" }; // the form has the message
   }
 
   (await cookies()).delete(COOKIE_NAME);
   return { status: "success" };
-};
-
-export const deleteAccount = async (_prevState: string, formData: FormData) => {
-  const { error } = await deleteAccountService(
-    String(formData.get("email") ?? "").trim()
-  );
-  switch (error) {
-    case "unauthenticated":
-      redirect("/login");
-    case "wrong-email":
-      return "This is not the email address of your account";
-    case "failed":
-      return "Could not delete your account";
-  }
-  redirect("/");
 };
 
 // This feels a little weird to do, but is what the next.js docs suggest

@@ -10,3 +10,11 @@ export const focusFirst = (...ids: string[]) => {
 
 // The feed list is a popover on small screens. An open one would cover dialogs.
 export const closeFeeds = () => document.getElementById("feeds")?.hidePopover();
+
+// After a dialog, back to the button that opened it. That is out of sight if
+// the feeds were a popover.
+export const returnFocus = (event: Event, trigger: HTMLElement | null) => {
+  event.preventDefault();
+  trigger?.focus();
+  if (document.activeElement !== trigger) focusFirst("feeds-button");
+};
