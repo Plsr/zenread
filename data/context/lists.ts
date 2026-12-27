@@ -1,6 +1,7 @@
 import { articleTitle, displayDate, feedName } from "@/lib/feeds/display";
 import { type List, parseList } from "@/lib/list";
 import type { ListRow } from "@/lib/types";
+import { listChannels } from "@/data/repositories/channels.repo";
 import { listItems } from "@/data/repositories/items.repo";
 import { getChannels, getFolders } from "./channels";
 
@@ -29,7 +30,12 @@ export const getRows = async (
 ): Promise<{ rows: ListRow[]; more: boolean }> => {
   const { items, more } = await listItems(userId, list, unreadOnly, mutedIds, after);
   // Within a single feed its name would repeat on every row.
-  const channels = list.channelId === null ? await getChannels(userId) : [];
+  // The first page shares the sidebar's list. Later ones need no unread counts, and so
+  // no muted words, which can take long to find.
+  const channels =
+    list.channelId !== null
+      ? []
+      : await (after ? listChannels(userId, null) : getChannels(userId));
   const names = new Map(channels.map((channel) => [channel.id, feedName(channel)]));
 
   return {
