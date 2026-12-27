@@ -54,6 +54,15 @@ export type ArticleDetails = {
   saved: boolean;
 };
 
+export type SearchResult = {
+  id: number;
+  listId: string; // to open the article in
+  title: string;
+  feedName: string;
+  date: DisplayDate | null;
+  excerpt: { text: string; isMatch: boolean }[]; // consecutive parts
+};
+
 export type ImportResult = {
   added: number;
   skipped: number; // already followed

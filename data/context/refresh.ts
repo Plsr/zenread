@@ -9,6 +9,7 @@ import {
   saveUnchanged,
 } from "@/data/repositories/feeds.repo";
 import { fetchFeed } from "@/data/repositories/remoteFeeds.repo";
+import { indexNextItem } from "@/data/repositories/search.repo";
 
 const WORKERS = 8; // fewer than the connections in the pool
 
@@ -47,6 +48,23 @@ const work = async () => {
   }
 };
 
+// Prepares new and changed articles for the search, one at a time so that it
+// never blocks the server for long. One pass runs at a time: each uses one of
+// the few database connections, and it also finds what is added meanwhile.
+let indexing = false;
+const indexItems = async () => {
+  if (indexing) return;
+  indexing = true;
+  try {
+    while (await indexNextItem());
+  } catch (error) {
+    // The feeds are stored by now, and the next run tries again.
+    console.error("Failed to index articles", error);
+  } finally {
+    indexing = false;
+  }
+};
+
 // Fetches every due feed, a few at a time. Slow feeds hold up only their own
 // worker, since a call while others are busy adds the missing workers.
 export const refreshDue = async () => {
@@ -57,6 +75,7 @@ export const refreshDue = async () => {
     workers.add(worker);
   }
   await Promise.all(workers);
+  void indexItems();
 };
 
 // Waits for due feeds, but not for the slowest servers. Returns whether all of
