@@ -23,13 +23,16 @@ const isCovered = () =>
 export const Shortcuts = () => {
   const [help, setHelp] = useState(false);
   const beforeHelp = useRef<Element>(null);
-  const opened = useRef<Element>(null); // the row opened last
+  const opened = useRef(""); // the id of the row opened last, in any way
   const loading = useRef(false); // its article is not on screen yet
   const pathname = usePathname();
 
   // On small screens the list is hidden while an article is open.
   useEffect(() => {
-    if (loading.current && !opened.current?.getClientRects().length) {
+    const itemId = pathname.split("/")[3]; // of /channel/<list>/<article>
+    if (itemId) opened.current = `item-${itemId}`;
+    const row = document.getElementById(opened.current);
+    if (loading.current && !row?.getClientRects().length) {
       document.querySelector("main")?.focus();
     }
     loading.current = false;
@@ -37,7 +40,7 @@ export const Shortcuts = () => {
 
   useEffect(() => {
     const open = (row: HTMLElement) => {
-      opened.current = row;
+      opened.current = row.id;
       loading.current = !row.hasAttribute("aria-current");
       row.focus();
       row.click();
@@ -53,7 +56,7 @@ export const Shortcuts = () => {
       // Reached with Tab or "Show more", but not open yet.
       const isNew =
         focused >= 0 &&
-        rows[focused] !== opened.current &&
+        rows[focused].id !== opened.current &&
         !rows[focused].hasAttribute("aria-current");
 
       const next = rows[step === 1 && isNew ? focused : current + step];
