@@ -1,32 +1,23 @@
 import { notFound, redirect } from "next/navigation";
 import { Article } from "@/components/blocks/Article";
-import { listTitle } from "@/components/blocks/RssItemsList";
-import { getUserId } from "@/lib/auth";
-import { getItem } from "@/lib/items";
+import { getArticlePage } from "@/data/services/pages/articlePage.service";
 
 export default async function Page({
   params,
 }: {
   params: Promise<{ listId: string; itemId: string }>;
 }) {
-  // Layouts do not run again when a link is followed, so each page checks.
-  if (!(await getUserId())) {
-    redirect("/login");
-  }
   const { listId, itemId } = await params;
-  const title = await listTitle(listId);
+  const { data, error } = await getArticlePage(listId, Number(itemId));
 
-  // The list pane already says "Feed not found".
-  if (title === undefined) {
-    return null;
+  switch (error) {
+    case "unauthenticated":
+      redirect("/login");
+    case "list-not-found":
+      return null; // the list pane already says so
+    case "article-not-found":
+      notFound();
   }
 
-  const item = await getItem(Number(itemId));
-
-  // Saved articles of feeds the user no longer follows are only in "Saved".
-  if (!item || (listId !== "saved" && item.channel_id === null)) {
-    notFound();
-  }
-
-  return <Article item={item} list={listId} listName={title} />;
+  return <Article article={data.article} list={listId} listName={data.listName} />;
 }

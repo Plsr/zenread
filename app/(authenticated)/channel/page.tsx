@@ -1,13 +1,14 @@
 import { redirect } from "next/navigation";
 import { AddChannel } from "@/components/blocks/AddChannel";
-import { getUserId } from "@/lib/auth";
-import { getChannels } from "@/lib/database";
+import { getChannelPage } from "@/data/services/pages/channelPage.service";
 
 const ChannelPage = async () => {
-  if (!(await getUserId())) {
+  const { data, error } = await getChannelPage();
+
+  if (error) {
     redirect("/login");
   }
-  if ((await getChannels()).length > 0) {
+  if (data.hasFeeds) {
     redirect("/channel/all");
   }
 

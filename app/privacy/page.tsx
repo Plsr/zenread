@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getOperator } from "@/lib/operator";
+import { getPrivacyPage } from "@/data/services/pages/privacyPage.service";
 
 export const metadata: Metadata = { title: "Privacy" };
 
-// Must match what the code stores. Update it together with db/schema.sql.
+// Must match what the code stores. Update it together with lib/db/schema.sql.
 const PrivacyPage = async () => {
-  const { name, email } = await getOperator();
+  const { data } = await getPrivacyPage();
+  const { name, email } = data;
   const link = "underline underline-offset-4";
 
   return (
