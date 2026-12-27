@@ -10,7 +10,7 @@ import { ConfirmForm, OptionsMenu, RenameForm } from "./OptionsMenu";
 import { SidebarLink } from "./SidebarLink";
 
 const FolderMenu = ({ id, name }: Pick<Folder, "id" | "name">) => {
-  const isOpen = useParams().listId === `folder-${id}`;
+  const isOpen = withoutOld(String(useParams().listId)) === `folder-${id}`;
 
   return (
     <OptionsMenu
