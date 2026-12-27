@@ -10,10 +10,10 @@ npm run dev        # http://localhost:3000
 npm run typecheck  # generates route types, then tsc
 npm run lint
 npm run build
-npm test           # lib/**/*.test.ts with Node's test runner
+npm test           # {data,lib}/**/*.test.ts and lint/**/*.test.mjs with Node's test runner
 ```
 
-Tests cover feed loading, parsing and sanitizing, and how articles are identified. Verify other changes with `typecheck`, `lint`, `build` and by using the app.
+Tests cover feed loading, parsing and sanitizing, how articles are identified, and the lint rules for the data layer. Verify other changes with `typecheck`, `lint`, `build` and by using the app.
 
 Needs Node 22+ and Docker. `.env.example` holds working values for the local services.
 
@@ -23,16 +23,44 @@ To sign in during development, request a code at `/login` and read it with `curl
 
 - Next.js 16 (App Router, Server Components, Server Actions, Turbopack), React 19
 - Postgres via `pg` (no ORM), better-auth with the email OTP plugin, nodemailer over SMTP
-- Deployed on Coolify from `docker-compose.yml` (standalone Next.js image from `Dockerfile`)
+- Deployed on Coolify from `docker-compose.yml` (standalone Next.js image from `Dockerfile`). Production Postgres is a separate Coolify database, reached through `DATABASE_URL` over the external `coolify` Docker network
+- GitHub Actions (`.github/workflows/ci.yml`) checks pull requests and `main`, then asks Coolify to deploy `main`. A new required variable in `docker-compose.yml` also needs a value in its `stack` job
 - Tailwind CSS 4 (configured in `app/globals.css`, there is no `tailwind.config`), shadcn/ui components on Radix
-- `htmlparser2` (feeds), `sanitize-html` (article HTML), `he` (HTML entities), `date-fns`
-- TypeScript 6, ESLint 9 (flat config)
 
 ## Layout
 
 - `actions.ts` in the root holds all Server Actions.
+- `data/` is the data layer, see below. `lib/` holds helpers and must not import from `data/`.
 - App components are in `components/blocks/`, shadcn ones in `components/ui/`.
 - There is no `public/`: the Docker image would not include it. Icons go in `app/`.
+
+## Data layer
+
+Pages, layouts, components and `actions.ts` are the presentation layer. They get data only through `data/`, which holds nothing but these three folders:
+
+| Folder | Holds | May import |
+| --- | --- | --- |
+| `data/services/*.service.ts` | One service for each page, layout and route (`pages/`), each action (`actions/`) and `instrumentation.ts` | `context`, `repositories`, `lib/feeds` |
+| `data/context/` | Logic that several services share, such as the session, the channel list and refreshing. Not for the presentation layer | `context`, `repositories`, `lib/feeds` |
+| `data/repositories/*.repo.ts` | Reading and writing data, transactions included: database, feeds on the web, sign-in, mail | `repositories`, `lib/db`, `lib/web`, `lib/feeds` |
+
+They build on these parts of `lib/`:
+
+| Folder | Holds | Used by |
+| --- | --- | --- |
+| `lib/db/` | All SQL, as named operations per table (`db.items.find`), and `schema.sql`. An ORM would replace this folder | repositories |
+| `lib/web/` | `fetchUrl`, and `loadFullText` with its worker thread | repositories |
+| `lib/feeds/` | Parsing, sanitizing, identifying and formatting, without any I/O | all of `data/` |
+| `lib/types.ts` | The types that the presentation layer sees | everyone |
+
+- Services and call sites map one to one: a change to a service affects only the page or action it is named after. `articlePage.service.ts` gathers what the article page needs; there is no general "get feed" service. Small duplications between services are fine. Code that several really need goes to `data/context/`.
+- A service returns the least its page needs, ready to render: names with their fallback, formatted dates, sanitized HTML. The types are in `lib/types.ts`. Database rows never reach a page.
+- Every service returns `Promise<Result<Data, Errors>>` (`lib/types.ts`): an object with either `data` or `error`. An error is a string such as `"unauthenticated"`, and the return type lists all of them. The page or action decides what each one does: redirect to `/login`, show a message, `notFound()`. Bugs and outages may still throw.
+- An action and its service have the same name: `markRead` uses `data/services/actions/markRead.service.ts`.
+- Components do not call services. Pages and layouts pass data in as props, as a promise if it should not hold up the page.
+- Actions read the form, call their service, then set cookies, revalidate and redirect. Checks are in the service, the words for its errors in the action.
+- Repositories take the user's id as an argument. Services get it from `getUserId()` in `data/context/session`.
+- `lint/dataLayers.mjs` enforces the folders, file names and imports, the one call site per service, that services return a `Result`, and that SQL stays in `lib/db/`. Type imports are free within `data/` and `lib/`.
 
 ## How it works
 
@@ -40,31 +68,30 @@ To sign in during development, request a code at `/login` and read it with `curl
 - **Data:** `feeds` and `items` are stored once and shared by all users. `channels` is a user's subscription to a feed, unique per user and URL; a trigger sets its `feed_id` and creates the feed. `item_states` holds read and saved times per user; an article is unread without a `read_at`. Plus `otp_cooldown`, `rate_limits` and better-auth's tables; `purgeExpired` in the refresh loop deletes what has expired.
 - **Refreshing:** a loop in the app process looks for due feeds (`next_fetch_at`) every minute and writes `heartbeat`. Feeds are due hourly, failing ones less often (up to a day). `claimFeed` reserves a feed, so several processes can run at once. Pages only read the database. A feed counts as broken (`getChannels`) after three failures in a row and three hours without success.
 - **Moved feeds:** when permanent redirects have led to the same address for a day without a failure, `moveFeed` follows them. Articles stay only if the address is the same apart from `https` or `www.`. They never go over to any other address, even on the same host, since a feed could plant articles that way; read and saved states do, and `start_channels` then decides about articles the old feed did not have.
-- **Read state:** changed only by Server Actions, never while rendering: links are prefetched, and feed images can point at our URLs. `start_channels` (SQL) marks all but the newest 5 articles as read for a new subscription. It runs from a trigger on `channels` and from `storeFeed`, because articles may arrive before or after the subscription; `channels.started` says it is done. With `user_settings.show_counts` off, no unread number may appear anywhere.
-- **Lists:** a `listId` is `all`, `folder-<id>`, the id of a subscription, or `saved`, which has its own query and view (`SavedItemsList`). `IN_LIST` in `lib/items.ts` is the one condition that says which articles the other lists have. Lists are sorted by `sort_at`, never by `published_at`, and load 100 articles at a time. The browser keeps what it already shows: `mergeRows` adds each new answer of the server, so articles read under "Unread only" stay until the reader leaves the list.
-- **Quiet feeds:** two settings per subscription, both off by default. `channels.in_all` leaves a feed out of All. `hide_after_days` hides unread articles by age: `HIDDEN` in `lib/items.ts` is the one condition for it. Hidden articles are never deleted or marked read, unread counts leave them out, and every list says how many it hides. A `listId` ending in `-old` includes them.
+- **Read state:** changed only by Server Actions, never while rendering: links are prefetched, and feed images can point at our URLs. `start_channels` (SQL) marks all but the newest 5 articles as read for a new subscription. It runs from a trigger on `channels` and from `storeFeed` (`data/repositories/feeds.repo.ts`), because articles may arrive before or after the subscription; `channels.started` says it is done. With `user_settings.show_counts` off, no unread number may appear anywhere.
+- **Lists:** a `listId` is `all`, `folder-<id>`, the id of a subscription, or `saved`, which has its own query and view (`SavedItemsList`). `IN_LIST` in `lib/db/items.ts` is the one condition that says which articles the other lists have. Lists are sorted by `sort_at`, never by `published_at`, and load 100 articles at a time. The browser keeps what it already shows: `mergeRows` adds each new answer of the server, so articles read under "Unread only" stay until the reader leaves the list.
+- **Quiet feeds:** two settings per subscription, both off by default. `channels.in_all` leaves a feed out of All. `hide_after_days` hides unread articles by age: `HIDDEN` in `lib/db/items.ts` is the one condition for it. Hidden articles are never deleted or marked read, unread counts leave them out, and every list says how many it hides. A `listId` ending in `-old` includes them.
 - **Folders:** one level, one per feed (`channels.folder_id`). Deleting a folder keeps its feeds; an empty folder stays until it is deleted.
-- **Saved articles:** `item_states.saved_at`. They outlive the subscription and the feed's own list, so single articles are looked up with `ACCESSIBLE` in `lib/items.ts` (followed or saved), not through `channels`. Clean-up must lock the feed row before it checks for saved articles, because `setSaved` locks it too.
+- **Saved articles:** `item_states.saved_at`. They outlive the subscription and the feed's own list, so single articles are looked up with `ACCESSIBLE` in `lib/db/accessible.ts` (followed or saved), not through `channels`. Clean-up must lock the feed row before it checks for saved articles, because `setSaved` locks it too.
 - **Articles:** identified within a feed by its own id, then link, then title and date, plus the text if those are not enough (`itemGuids`). An id that differs only in a trailing `#<number>` is the same article if link and date match (the BBC does this); any other new id is a new article. Articles are updated in place, so `items.id` in URLs is permanent. Articles are deleted 90 days after they left the feed (`left_at`), or earlier if more than 1,000 are stored; the last 100, saved ones and any still in the feed stay. Feeds nobody follows are dropped unless someone saved an article.
 - **Full text:** "Load full article" extracts the text from the article's own page and stores it on the item (`full_html`), for every reader of that feed. A feed can store 5 MB of it; beyond that, if the database is full, or if nobody who saved the article has room for it, the text is shown but not kept. It is always labelled as extracted. One extraction runs at a time; it can bring the process to about 470 MB.
-- **Storage:** `storeFeed` keeps at most 5 MB of articles per feed, not counting saved ones that left it: it deletes the oldest that left the feed, never one that is still listed, since that would come back as unread. If the feed's answer alone is larger, or the database is above `MAX_DATABASE_MB` (`isDatabaseFull`), new articles are left out, `feeds.left_out` says why, and the ETag is dropped so that they get another chance. An account can save 100 MB (`canSave`), and saved articles are never deleted for space; once everyone who saved an article is over that, updates that make it longer are ignored. Whatever else stores article text must check `isDatabaseFull`, have a limit per feed, and count in `SAVED_SIZE`, as extracted texts do.
-- **Search:** at most two run at once and one per user, each for at most 3 seconds (`limited` in `lib/search.ts`), so searches cannot hold up other pages. They cover followed feeds and saved articles, also hidden ones. `items.search_vector` is generated from the title and `search_text`, the first 100,000 characters of the feed's text plus any extracted text. Set `search_text` to null whenever `content` or `full_html` changes; `indexItems` in the refresh loop fills it in within a minute. Words match from their beginning, without stemming. `words` (SQL) separates what Postgres would index as one word. Queries in scripts without spaces, and names such as C++, use the index only to preselect and are then compared literally.
+- **Storage:** `storeFeed` keeps at most 5 MB of articles per feed, not counting saved ones that left it: it deletes the oldest that left the feed, never one that is still listed, since that would come back as unread. If the feed's answer alone is larger, or the database is above `MAX_DATABASE_MB` (`db.storage.isFull`), new articles are left out, `feeds.left_out` says why, and the ETag is dropped so that they get another chance. An account can save 100 MB (`hasRoomToSave`), and saved articles are never deleted for space; once everyone who saved an article is over that, updates that make it longer are ignored. Whatever else stores article text must check `db.storage.isFull`, have a limit per feed, and count in `SAVED_SIZE` (`lib/db/storage.ts`), as extracted texts do.
+- **Search:** at most two run at once and one per user, each for at most 3 seconds (`searchItems` in `data/repositories/search.repo.ts`), so searches cannot hold up other pages. They cover followed feeds and saved articles, also hidden ones. `items.search_vector` is generated from the title and `search_text`, the first 100,000 characters of the feed's text plus any extracted text. Set `search_text` to null whenever `content` or `full_html` changes; `indexItems` in the refresh loop fills it in within a minute. Words match from their beginning, without stemming. `words` (SQL) separates what Postgres would index as one word. Queries in scripts without spaces, and names such as C++, use the index only to preselect and are then compared literally.
 - **Outgoing requests:** `fetchUrl` is the only way to request a URL that a user or feed supplied; never pass one to `fetch`. It connects only to the public address it checked, checks again on every redirect, and limits time (8 s in total), size (10 MB decompressed) and redirects. `ALLOW_PRIVATE_FEEDS=true` turns the address check off, for test feeds on localhost. Development only.
 - **Adding a feed:** `addChannel` accepts a site or feed address, with or without `https://`. A page that advertises one feed subscribes to it. For several it returns them as `feeds`, and the form submits the chosen URL to `addChannel` again.
-- **OPML:** `importChannels` adds feeds row by row, so a bad entry stops nothing, and the background refresh loads their articles. New feeds go into the outermost folder the file names; feeds the user already has are not moved.
-- **Feed HTML:** `Item.summary`, `Item.content` and the `items.content` column are unsafe HTML as the feed sent it. Pass them through `sanitizeArticle` or `htmlToText` when rendering.
+- **OPML:** the action `importOpml` adds feeds row by row, so a bad entry stops nothing, and the background refresh loads their articles. New feeds go into the outermost folder the file names; feeds the user already has are not moved.
+- **Feed HTML:** `Item.summary`, `Item.content` and the `items.content` column are unsafe HTML as the feed sent it. They must pass through `sanitizeArticle` or `htmlToText` before they leave the data layer; `toArticleDetails` in `data/context/articleDetails.ts` does it for articles.
 - **Caching:** nothing is cached between requests. Actions that change what pages show call `revalidatePath("/", "layout")` to clear the browser's copy.
-- **Limits:** `claim` in `lib/limits.ts` uses up an attempt in the `rate_limits` table. Visitors are told apart by the last `X-Forwarded-For` entry. Replies must not reveal whether an address has an account. The limit of 200 feeds per account is a trigger on `channels` (SQLSTATE `ZR001`); `importChannels` relies on that code.
+- **Limits:** `claim` in `data/repositories/limits.repo.ts` uses up an attempt in the `rate_limits` table. Visitors are told apart by the last `X-Forwarded-For` entry. Replies must not reveal whether an address has an account. The limit of 200 feeds per account is a trigger on `channels` (SQLSTATE `ZR001`); `isAccountFull` in `lib/db/errors.ts` relies on that code.
 - **Deleting an account** relies on `ON DELETE CASCADE` from `"user"`; tables keyed by email are cleared in `deleteUser`. Keep `app/privacy/page.tsx` in line with what is stored.
 - **Errors:** `app/error.tsx` is shown when a page or a Server Action fails, also when the browser is offline. It replaces the page, so what was typed is lost: catch the error where that matters.
-- **Database schema:** `db/schema.sql` runs on every server start, so every statement must be safe to re-run (`IF NOT EXISTS`). Changing an existing table needs an `ALTER TABLE ... IF NOT EXISTS` style statement. Upgrading better-auth may require schema changes. If it keeps failing, the server exits, and Docker starts it again.
-- **Authorization:** there is no Row Level Security. Every query on user data must filter by the signed-in user's id; queries on `feeds` and `items` must go through that user's `channels` or `item_states`.
+- **Database schema:** `lib/db/schema.sql` runs on every server start and is retried until it succeeds, so requests wait while the database is down. Every statement must be safe to re-run (`IF NOT EXISTS`). Changing an existing table needs an `ALTER TABLE ... IF NOT EXISTS` style statement. Upgrading better-auth may require schema changes.
+- **Authorization:** there is no Row Level Security. Every service checks who is signed in. Every query on user data must filter by the signed-in user's id; queries on `feeds` and `items` must go through that user's `channels` or `item_states`.
 
 ## Conventions
 
 - Modules under test import each other as `./name.ts`, not with the `@/` alias, because Node runs them directly.
-- Get the signed-in user with `await getUserId()` from `lib/auth`.
-- Dark styles are keyed on a `.dark` class, which nothing sets yet.
+- Dark mode follows the OS setting (`prefers-color-scheme`); there is no theme switch. Use the colour tokens in `app/globals.css`, which meet WCAG AA in both themes.
 
 ## Known problems
 

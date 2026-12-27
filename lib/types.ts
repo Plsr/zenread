@@ -1,0 +1,103 @@
+// What services return to pages and components, ready to render. Types only.
+
+// Every service returns this: the data its call site needs, or a string that says
+// what went wrong. The call site decides what to do about each error; the
+// service's return type lists them all.
+export type Result<Data, Error extends string = never> =
+  | { data: Data; error?: undefined }
+  | ([Error] extends [never] ? never : { data?: undefined; error: Error });
+
+export type { FeedLink } from "./feeds/discover";
+
+export type DisplayDate = { iso: string; label: string };
+
+export type SidebarFeed = {
+  id: number;
+  name: string;
+  unread: number; // 0 if the user turned counts off
+  warning: string; // empty if all is well
+  inAll: boolean; // whether the list "All" has its articles
+  hideAfterDays: number | null;
+};
+
+export type SidebarFolder = Pick<SidebarFeed, "id" | "name" | "unread" | "warning"> & {
+  collapsed: boolean;
+  feeds: SidebarFeed[];
+};
+
+export type Sidebar = {
+  hasFeeds: boolean;
+  unread: number; // in the list "All"
+  folders: SidebarFolder[];
+  feeds: SidebarFeed[]; // outside of any folder
+};
+
+type ListedArticle = {
+  id: number;
+  title: string;
+  excerpt: string; // plain text, may be empty
+  date: DisplayDate | null;
+  feedName: string; // empty in the list of a single feed
+};
+
+export type ListRow = ListedArticle & {
+  read: boolean;
+  sort: number; // the date it is sorted by, see lib/list.ts
+};
+
+export type ListPage = {
+  rows: ListRow[];
+  more: boolean;
+  scope: string; // what the rows were chosen by; if it changes, start over
+};
+
+export type ListDetails = {
+  title: string;
+  page: ListPage; // the first
+  newest: [number, number][]; // for "Mark all as read"
+  hasUnread: boolean;
+  hidden: number; // articles hidden for their age
+  showHidden: boolean; // whether these are in the rows
+  unreadOnly: boolean;
+  emptyMessage: string; // to show if there are no articles
+  // Set if this is a feed that has been failing for a while
+  problem: {
+    channelId: number;
+    reason: string;
+    lastWorked: string | null; // "3 days ago"
+  } | null;
+  leftOut: string; // why new articles are missing, empty if none are
+};
+
+export type SavedArticle = ListedArticle;
+
+export type ArticleDetails = {
+  id: number;
+  feedName: string; // empty if the list has the same name
+  title: string;
+  date: DisplayDate | null;
+  link: string; // may be empty
+  // Sanitized, null if too long to show
+  body: { html: string; direction: "ltr" | "rtl" } | null;
+  read: boolean;
+  saved: boolean;
+};
+
+export type SearchResult = {
+  id: number;
+  listId: string; // to open the article in
+  title: string;
+  feedName: string;
+  date: DisplayDate | null;
+  excerpt: { text: string; isMatch: boolean }[]; // consecutive parts
+};
+
+// Who runs this server, for the public pages
+export type Operator = { name: string | null; email: string | null };
+
+export type ImportResult = {
+  added: number;
+  skipped: number; // already followed
+  overLimit: number;
+  invalid: string[]; // names of those without a valid address
+};

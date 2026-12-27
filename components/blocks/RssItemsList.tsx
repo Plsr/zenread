@@ -1,9 +1,4 @@
-import { formatDistanceToNow } from "date-fns";
-import { getChannels, getFolders, getSettings } from "@/lib/database";
-import { getItems, getNewest } from "@/lib/items";
-import { parseList } from "@/lib/list";
-import { feedName } from "./feed";
-import { itemRows } from "./itemRows";
+import type { ListDetails } from "@/lib/types";
 import { ItemsList } from "./ItemsList";
 import { RetryFeed } from "./RetryFeed";
 
@@ -11,94 +6,36 @@ export const Message = ({ children }: { children: React.ReactNode }) => (
   <p className="p-4 text-sm text-muted-foreground">{children}</p>
 );
 
-// The name of the list, or undefined if the user has no such list.
-export const listTitle = async (listKey: string) => {
-  if (listKey === "saved") return "Saved";
-  const list = parseList(listKey);
-  if (!list) return;
-  if (list.channelId !== null) {
-    const channel = (await getChannels()).find(({ id }) => id === list.channelId);
-    return channel && feedName(channel);
-  }
-  if (list.folderId !== null) {
-    return (await getFolders()).find(({ id }) => id === list.folderId)?.name;
-  }
-  return "All";
-};
+export const RssItemsList = async ({
+  listId,
+  list: loading,
+}: {
+  listId: string;
+  list: Promise<ListDetails | null>; // null if the user has no such list
+}) => {
+  const list = await loading;
 
-export const RssItemsList = async ({ listKey }: { listKey: string }) => {
-  const list = parseList(listKey);
-  const title = await listTitle(listKey);
-
-  if (!list || title === undefined) {
+  if (!list) {
     return <Message>Feed not found.</Message>;
   }
 
-  const [all, { unreadOnly }] = await Promise.all([getChannels(), getSettings()]);
-  const channels = all.filter(
-    ({ id, folder_id, in_all }) =>
-      (in_all || list.channelId !== null || list.folderId !== null) &&
-      (list.channelId === null || id === list.channelId) &&
-      (list.folderId === null || folder_id === list.folderId)
-  );
-  // Before the articles: what arrives in between must not count as seen.
-  const { newest, hasUnread, hidden } = await getNewest(list);
-  const { items, more } = await getItems(list, unreadOnly);
-
-  // In a combined list, the sidebar marks the feeds with a problem.
-  const single = list.channelId === null ? undefined : channels[0];
-  const broken = single?.broken ? single : undefined;
-  const leftOut = broken ? null : single?.left_out;
-
-  const empty = () => {
-    if (newest.length > 0) {
-      return unreadOnly ? "No unread articles." : "No recent articles.";
-    }
-    if (channels.length === 0 && list.folderId === null) {
-      return "All your feeds are left out of this list. Choose “Show and hide” in the options of a feed.";
-    }
-    if (channels.length === 0) {
-      return "No feeds in this folder. Choose “Move to folder” in the options of a feed.";
-    }
-    if (list.channelId === null) return "No articles yet.";
-    if (broken || leftOut) return ""; // the notice says it
-    const [{ error, fetched }] = channels;
-    return error
-      ? `Could not load this feed: ${error}.`
-      : fetched
-        ? "This feed has no articles yet."
-        : "This feed is being loaded. Try refreshing in a moment.";
-  };
+  const { problem, leftOut, ...rest } = list;
 
   return (
     <ItemsList
-      list={listKey}
-      title={title}
-      page={{
-        rows: itemRows(items, list, all),
-        more,
-        scope: [
-          unreadOnly,
-          ...channels.map((channel) => `${channel.id}:${channel.hide_after_days}`),
-        ].join(),
-      }}
-      newest={newest}
-      hasUnread={hasUnread}
-      hidden={hidden}
-      showHidden={list.showHidden}
-      unreadOnly={unreadOnly}
-      empty={empty()}
+      listId={listId}
+      {...rest}
       notice={
-        broken ? (
+        problem ? (
           <div className="border-b bg-muted px-4 py-3 text-sm wrap-anywhere">
             <p className="font-medium">This feed is not updating</p>
             <p className="mb-2 text-muted-foreground">
-              {broken.error}.{" "}
-              {broken.succeeded_at
-                ? `It last worked ${formatDistanceToNow(broken.succeeded_at, { addSuffix: true })}.`
+              {problem.reason}.{" "}
+              {problem.lastWorked
+                ? `It last worked ${problem.lastWorked}.`
                 : "It has never worked."}
             </p>
-            <RetryFeed channelId={broken.id} />
+            <RetryFeed channelId={problem.channelId} />
           </div>
         ) : (
           leftOut && (
