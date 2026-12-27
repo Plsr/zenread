@@ -1,4 +1,4 @@
-import { BookmarkIcon } from "@heroicons/react/16/solid";
+import { BookmarkIcon, ExclamationTriangleIcon } from "@heroicons/react/16/solid";
 import Link from "next/link";
 import { getChannels } from "@/lib/database";
 import { Button } from "../ui/button";
@@ -26,7 +26,8 @@ export const ChannelsList = async ({
         id="feeds"
         tabIndex={-1}
         aria-label="Feeds"
-        className="order-last w-full -outline-offset-2 min-w-0 overflow-x-auto overscroll-contain lg:order-none lg:min-h-0 lg:flex-1 lg:overflow-y-auto"
+        // relative, or hidden text for screen readers widens the page on phones.
+        className="relative order-last w-full -outline-offset-2 min-w-0 overflow-x-auto overscroll-contain lg:order-none lg:min-h-0 lg:flex-1 lg:overflow-y-auto"
       >
         <ul className="flex gap-1 lg:flex-col">
           <li className="shrink-0">
@@ -48,6 +49,15 @@ export const ChannelsList = async ({
                 className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-2 text-sm -outline-offset-2 hover:bg-accent/60 aria-[current]:bg-accent aria-[current]:font-medium"
               >
                 <bdi className="min-w-0 flex-1 truncate">{feedName(channel)}</bdi>
+                {channel.broken && (
+                  <>
+                    <ExclamationTriangleIcon
+                      aria-hidden
+                      className="size-3.5 shrink-0 text-muted-foreground"
+                    />
+                    <span className="sr-only">(not updating)</span>
+                  </>
+                )}
                 {channel.unread && (
                   <span className="text-xs font-normal tabular-nums text-foreground/70">
                     {channel.unread}

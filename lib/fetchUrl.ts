@@ -14,6 +14,7 @@ export class LoadError extends Error {}
 
 export type Response = {
   url: string; // after redirects
+  movedTo: string | null; // where permanent redirects lead, before any other
   status: number;
   headers: IncomingHttpHeaders;
   body: Buffer; // decompressed; empty unless the status is 2xx
@@ -145,6 +146,8 @@ const follow = async (
   signal: AbortSignal
 ): Promise<Response> => {
   let url = URL.parse(start);
+  let movedTo: string | null = null;
+  let permanent = true;
 
   for (let hops = 0; hops <= MAX_REDIRECTS; hops++) {
     if (
@@ -163,6 +166,8 @@ const follow = async (
     if ([301, 302, 303, 307, 308].includes(status) && location) {
       res.destroy();
       url = URL.parse(location, url);
+      permanent &&= status === 301 || status === 308;
+      if (permanent) movedTo = url?.href ?? null;
       continue;
     }
 
@@ -171,6 +176,7 @@ const follow = async (
 
     return {
       url: url.href,
+      movedTo,
       status,
       headers: res.headers,
       body: ok ? await readBody(res, signal) : Buffer.alloc(0),
