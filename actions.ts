@@ -260,9 +260,10 @@ export const markAllRead = async (
 // Changes nothing, so there is nothing to revalidate.
 export const loadMore = async (
   listId: string,
-  after: { id: number; sort: number }
+  after: { id: number; sort: number },
+  unreadOnly: boolean
 ) => {
-  const { data, error } = await loadMoreService(listId, after);
+  const { data, error } = await loadMoreService(listId, after, unreadOnly);
   switch (error) {
     case "unauthenticated":
       redirect("/login");
