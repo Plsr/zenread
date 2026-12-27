@@ -11,7 +11,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "node --experimental-strip-types --test \"data/**/*.test.ts\" \"lint/**/*.test.mjs\""
+    "test": "node --experimental-strip-types --test \"{data,lib}/**/*.test.ts\" \"lint/**/*.test.mjs\""
   },
   "dependencies": {
     "@heroicons/react": "^2.2.0",

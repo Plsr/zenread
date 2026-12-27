@@ -1,5 +1,5 @@
 import { getUserId } from "@/data/context/session";
-import { removeChannel as deleteChannel } from "@/data/repositories/channels";
+import { removeChannel as deleteChannel } from "@/data/repositories/channels.repo";
 
 // Returns an error message, if any.
 export const removeChannel = async (id: number) => {

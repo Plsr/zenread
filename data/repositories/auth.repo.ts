@@ -1,8 +1,8 @@
 import { betterAuth } from "better-auth";
 import { nextCookies } from "better-auth/next-js";
 import { emailOTP } from "better-auth/plugins";
-import { authDatabase, db } from "@/data/db";
-import { sendOtpEmail } from "./mail";
+import { authDatabase, db } from "@/lib/db";
+import { sendOtpEmail } from "./mail.repo";
 
 const auth = betterAuth({
   database: authDatabase,

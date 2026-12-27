@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import type { Channel } from "@/data/types";
+import type { Channel } from "@/lib/types";
 import { ChannelsList } from "./ChannelsList";
 
 // Below lg only one of list and article shows: an element marked

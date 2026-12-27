@@ -1,6 +1,6 @@
-import { db, transaction } from "@/data/db";
-import type { Feed } from "@/data/feeds/feed";
-import { storeFeed } from "./feeds";
+import { db, transaction } from "@/lib/db";
+import type { Feed } from "@/lib/feeds/feed";
+import { storeFeed } from "./feeds.repo";
 
 export const listChannels = (userId: string) => db.channels.list(userId);
 

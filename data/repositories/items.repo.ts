@@ -1,4 +1,4 @@
-import { db, transaction } from "@/data/db";
+import { db, transaction } from "@/lib/db";
 
 export const listItems = (userId: string, channelId: number) =>
   db.items.listForChannel(userId, channelId);

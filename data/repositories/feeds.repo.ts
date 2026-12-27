@@ -1,9 +1,9 @@
-import { type ClaimedFeed, type Db, db, transaction } from "@/data/db";
-import type { Feed, Item } from "@/data/feeds/feed";
-import { isSameAddress } from "@/data/feeds/discover";
-import { itemGuids } from "@/data/feeds/itemGuids";
-import { htmlToText, MAX_LENGTH } from "@/data/feeds/sanitize";
-import { HOUR, jitter } from "@/data/feeds/schedule";
+import { type ClaimedFeed, type Db, db, transaction } from "@/lib/db";
+import type { Feed, Item } from "@/lib/feeds/feed";
+import { isSameAddress } from "@/lib/feeds/discover";
+import { itemGuids } from "@/lib/feeds/itemGuids";
+import { htmlToText, MAX_LENGTH } from "@/lib/feeds/sanitize";
+import { HOUR, jitter } from "@/lib/feeds/schedule";
 
 export type { ClaimedFeed };
 

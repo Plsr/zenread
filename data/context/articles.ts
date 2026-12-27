@@ -1,6 +1,6 @@
-import { sanitizeArticle } from "@/data/feeds/sanitize";
-import { findItem } from "@/data/repositories/items";
-import type { Article } from "@/data/types";
+import { sanitizeArticle } from "@/lib/feeds/sanitize";
+import { findItem } from "@/data/repositories/items.repo";
+import type { Article } from "@/lib/types";
 
 // Sanitizes the content, so the feed's own HTML never leaves the data layer.
 export const getArticle = async (userId: string, itemId: number) => {

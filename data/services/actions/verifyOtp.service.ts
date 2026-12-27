@@ -1,4 +1,4 @@
-import { signIn } from "@/data/repositories/auth";
+import { signIn } from "@/data/repositories/auth.repo";
 
 // Signs in, creating the user if new. Returns an error message, if any.
 export const verifyOtp = async (email: string, otp: string) => {

@@ -1,14 +1,14 @@
-import { LoadError } from "@/data/feeds/LoadError";
-import { parseFeed } from "@/data/feeds/feed";
-import { jitter, retryDelay } from "@/data/feeds/schedule";
+import { LoadError } from "@/lib/feeds/LoadError";
+import { parseFeed } from "@/lib/feeds/feed";
+import { jitter, retryDelay } from "@/lib/feeds/schedule";
 import {
   type ClaimedFeed,
   claimFeed,
   saveFailed,
   saveLoaded,
   saveUnchanged,
-} from "@/data/repositories/feeds";
-import { fetchFeed } from "@/data/repositories/remoteFeeds";
+} from "@/data/repositories/feeds.repo";
+import { fetchFeed } from "@/data/repositories/remoteFeeds.repo";
 
 const WORKERS = 8; // fewer than the connections in the pool
 

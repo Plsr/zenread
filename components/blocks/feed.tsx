@@ -1,5 +1,5 @@
 import { format } from "date-fns";
-import type { ListItem } from "@/data/types";
+import type { ListItem } from "@/lib/types";
 
 export const feedName = (channel: { name: string | null; url: string }) =>
   channel.name || new URL(channel.url).hostname;

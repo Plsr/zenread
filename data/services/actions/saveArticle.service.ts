@@ -1,5 +1,5 @@
 import { getUserId } from "@/data/context/session";
-import { setSaved } from "@/data/repositories/items";
+import { setSaved } from "@/data/repositories/items.repo";
 
 // Returns an error message, if any. With confirm, nothing changed yet: ask the
 // user and call again with confirmed.

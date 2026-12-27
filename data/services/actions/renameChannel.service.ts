@@ -1,5 +1,5 @@
 import { getUserId } from "@/data/context/session";
-import { renameChannel as saveName } from "@/data/repositories/channels";
+import { renameChannel as saveName } from "@/data/repositories/channels.repo";
 
 // Returns an error message, if any.
 export const renameChannel = async (id: number, name: string) => {

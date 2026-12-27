@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
-import { loadFeed, loadFeedOrLinks } from "./remoteFeeds.ts";
+import { loadFeed, loadFeedOrLinks } from "./remoteFeeds.repo.ts";
 
 const link = (href: string) =>
   `<link rel="alternate" type="application/rss+xml" href="${href}">`;

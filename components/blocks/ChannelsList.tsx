@@ -1,6 +1,6 @@
 import { BookmarkIcon, ExclamationTriangleIcon } from "@heroicons/react/16/solid";
 import Link from "next/link";
-import type { Channel } from "@/data/types";
+import type { Channel } from "@/lib/types";
 import { Button } from "../ui/button";
 import { AddChannel } from "./AddChannel";
 import { feedName } from "./feed";

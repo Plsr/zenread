@@ -1,7 +1,7 @@
 import { cache } from "react";
-import { listChannels } from "@/data/repositories/channels";
-import { listItems } from "@/data/repositories/items";
-import type { OpenChannel } from "@/data/types";
+import { listChannels } from "@/data/repositories/channels.repo";
+import { listItems } from "@/data/repositories/items.repo";
+import type { OpenChannel } from "@/lib/types";
 
 // Once per request, though a layout and its page both ask.
 export const getChannels = cache(listChannels);

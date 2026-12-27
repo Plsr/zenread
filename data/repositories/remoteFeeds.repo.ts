@@ -1,7 +1,7 @@
-import { type FeedLink, findFeedLinks, isFeed } from "../feeds/discover.ts";
-import { decodeBody, type Feed, parseFeed } from "../feeds/feed.ts";
-import { LoadError } from "../feeds/LoadError.ts";
-import { fetchUrl } from "../web/fetchUrl.ts";
+import { type FeedLink, findFeedLinks, isFeed } from "../../lib/feeds/discover.ts";
+import { decodeBody, type Feed, parseFeed } from "../../lib/feeds/feed.ts";
+import { LoadError } from "../../lib/feeds/LoadError.ts";
+import { fetchUrl } from "../../lib/web/fetchUrl.ts";
 
 // Throws a LoadError if there is no response. Any status counts as one.
 export const fetchFeed = (

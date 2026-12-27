@@ -1,5 +1,5 @@
 import { getUserId } from "@/data/context/session";
-import { setRead } from "@/data/repositories/items";
+import { setRead } from "@/data/repositories/items.repo";
 
 export const markUnread = async (itemId: number) => {
   const userId = await getUserId();

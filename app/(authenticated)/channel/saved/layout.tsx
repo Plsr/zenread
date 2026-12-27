@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { ReaderShell } from "@/components/blocks/ReaderShell";
 import { SavedItemsList } from "@/components/blocks/SavedItemsList";
-import { getSavedLayout } from "@/data/services/app/(authenticated)/channel/saved/layout";
+import { getSavedLayout } from "@/data/services/app/(authenticated)/channel/saved/layout.service";
 
 export const metadata: Metadata = { title: "Saved" };
 

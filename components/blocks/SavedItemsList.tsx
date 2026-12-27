@@ -1,4 +1,4 @@
-import type { SavedItem } from "@/data/types";
+import type { SavedItem } from "@/lib/types";
 import { feedName, ItemDate, itemTitle } from "./feed";
 import { ItemLink } from "./ItemLink";
 import { Message } from "./RssItemsList";

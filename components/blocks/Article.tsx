@@ -1,6 +1,6 @@
 import { ChevronLeftIcon } from "@heroicons/react/16/solid";
 import Link from "next/link";
-import type { Article as ArticleData } from "@/data/types";
+import type { Article as ArticleData } from "@/lib/types";
 import { feedName, ItemDate, itemTitle } from "./feed";
 import { ItemContent } from "./ItemContent";
 import { ReadState } from "./ReadState";

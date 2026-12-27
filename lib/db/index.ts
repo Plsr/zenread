@@ -48,5 +48,5 @@ export const transaction = async <T>(run: (tx: Db) => Promise<T>) => {
 };
 
 export const applySchema = async () => {
-  await pool.query(await readFile(join(process.cwd(), "data/db/schema.sql"), "utf8"));
+  await pool.query(await readFile(join(process.cwd(), "lib/db/schema.sql"), "utf8"));
 };

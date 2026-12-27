@@ -2,8 +2,8 @@ import {
   claimOtpCooldown,
   createOtp,
   removeOtpCooldown,
-} from "@/data/repositories/auth";
-import { sendOtpEmail } from "@/data/repositories/mail";
+} from "@/data/repositories/auth.repo";
+import { sendOtpEmail } from "@/data/repositories/mail.repo";
 
 // better-auth's rate limiter does not see these calls, hence the cooldown here.
 export const sendOtp = async (

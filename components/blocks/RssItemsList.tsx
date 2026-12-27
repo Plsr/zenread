@@ -1,5 +1,5 @@
 import { formatDistanceToNow } from "date-fns";
-import type { OpenChannel } from "@/data/types";
+import type { OpenChannel } from "@/lib/types";
 import { feedName, ItemDate, itemTitle } from "./feed";
 import { ItemLink } from "./ItemLink";
 import { MarkAllRead } from "./MarkAllRead";

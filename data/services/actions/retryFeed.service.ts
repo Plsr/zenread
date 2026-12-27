@@ -1,7 +1,7 @@
 import { refreshDueBriefly } from "@/data/context/refresh";
 import { getUserId } from "@/data/context/session";
-import { listChannels } from "@/data/repositories/channels";
-import { markFeedDue } from "@/data/repositories/feeds";
+import { listChannels } from "@/data/repositories/channels.repo";
+import { markFeedDue } from "@/data/repositories/feeds.repo";
 
 // Returns what to tell the user, empty if the feed works again.
 export const retryFeed = async (channelId: number) => {

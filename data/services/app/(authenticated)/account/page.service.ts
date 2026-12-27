@@ -1,5 +1,5 @@
 import { getUser } from "@/data/context/session";
-import { getShowCounts } from "@/data/repositories/settings";
+import { getShowCounts } from "@/data/repositories/settings.repo";
 
 // Undefined if signed out.
 export const getAccountPage = async () => {

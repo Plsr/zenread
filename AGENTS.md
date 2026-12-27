@@ -10,7 +10,7 @@ npm run dev        # http://localhost:3000
 npm run typecheck  # generates route types, then tsc
 npm run lint
 npm run build
-npm test           # data/**/*.test.ts and lint/**/*.test.mjs with Node's test runner
+npm test           # {data,lib}/**/*.test.ts and lint/**/*.test.mjs with Node's test runner
 ```
 
 Tests cover feed loading, parsing and sanitizing, how articles are identified, and the lint rules for the data layer. Verify other changes with `typecheck`, `lint`, `build` and by using the app.
@@ -30,29 +30,34 @@ To sign in during development, request a code at `/login` and read it with `curl
 ## Layout
 
 - `actions.ts` in the root holds all Server Actions.
-- `data/` is the data layer, see below. `lib/` holds helpers for everyone and must not import from `data/`.
+- `data/` is the data layer, see below. `lib/` holds helpers and must not import from `data/`.
 - App components are in `components/blocks/`, shadcn ones in `components/ui/`.
 - There is no `public/`: the Docker image would not include it. Icons go in `app/`.
 
 ## Data layer
 
-Pages, layouts, components and `actions.ts` are the presentation layer. Everything else goes through `data/`:
+Pages, layouts, components and `actions.ts` are the presentation layer. They get data only through `data/`, which holds nothing but these three folders:
 
 | Folder | Holds | May import |
 | --- | --- | --- |
-| `data/services/` | One service per page, layout, route, action and `instrumentation.ts`: who may do what, and what comes back | `context`, `repositories`, `feeds` |
-| `data/context/` | Logic that several services share, such as the session, the channel list and refreshing. Not for the presentation layer | `context`, `repositories`, `feeds` |
-| `data/repositories/` | Reading and writing data, transactions included: database, feeds on the web, sign-in, mail | `repositories`, `db`, `web`, `feeds` |
-| `data/db/` | All SQL, as named operations per table (`db.items.find`), and `schema.sql`. An ORM would replace this folder | `db` |
-| `data/web/` | `fetchUrl` | `web`, `feeds` |
-| `data/feeds/` | Parsing, sanitizing and identifying, without any I/O | `feeds` |
-| `data/types.ts` | The types that the presentation layer sees | |
+| `data/services/*.service.ts` | One service per page, layout, route, action and `instrumentation.ts`: who may do what, and what comes back | `context`, `repositories`, `lib/feeds` |
+| `data/context/` | Logic that several services share, such as the session, the channel list and refreshing. Not for the presentation layer | `context`, `repositories`, `lib/feeds` |
+| `data/repositories/*.repo.ts` | Reading and writing data, transactions included: database, feeds on the web, sign-in, mail | `repositories`, `lib/db`, `lib/web`, `lib/feeds` |
 
-- A service has the same path as its call site: `app/x/page.tsx` uses `data/services/app/x/page.ts`, the action `markRead` uses `data/services/actions/markRead.ts`. If two need the same logic, it goes to `data/context/`.
+They build on these parts of `lib/`:
+
+| Folder | Holds | Used by |
+| --- | --- | --- |
+| `lib/db/` | All SQL, as named operations per table (`db.items.find`), and `schema.sql`. An ORM would replace this folder | repositories |
+| `lib/web/` | `fetchUrl` | repositories |
+| `lib/feeds/` | Parsing, sanitizing and identifying, without any I/O | all of `data/` |
+| `lib/types.ts` | The types that the presentation layer sees | everyone |
+
+- A service has the same path as its call site: `app/x/page.tsx` uses `data/services/app/x/page.service.ts`, the action `markRead` uses `data/services/actions/markRead.service.ts`. If two need the same logic, it goes to `data/context/`.
 - Components do not call services. Pages and layouts pass data in as props, as a promise if it should not hold up the page.
 - Actions read the form, call their service, then set cookies, revalidate and redirect. Checks and error messages are in the service.
 - Repositories take the user's id as an argument. Services get it from `getUserId()` in `data/context/session`.
-- `lint/dataLayers.mjs` enforces the imports, the one call site per service, and that SQL stays in `data/db/`. Type imports are free within `data/`.
+- `lint/dataLayers.mjs` enforces the folders, file names and imports, the one call site per service, and that SQL stays in `lib/db/`. Type imports are free within `data/` and `lib/`.
 
 ## How it works
 
@@ -60,14 +65,14 @@ Pages, layouts, components and `actions.ts` are the presentation layer. Everythi
 - **Data:** `feeds` and `items` are stored once and shared by all users. `channels` is a user's subscription to a feed, unique per user and URL; a trigger sets its `feed_id` and creates the feed. `item_states` holds read and saved times per user; an article is unread without a `read_at`. Plus `otp_cooldown` and better-auth's tables.
 - **Refreshing:** a loop in the app process looks for due feeds (`next_fetch_at`) every minute and writes `heartbeat`. Feeds are due hourly, failing ones less often (up to a day). `claimFeed` reserves a feed, so several processes can run at once. Pages only read the database. A feed counts as broken (`getChannels`) after three failures in a row and three hours without success.
 - **Moved feeds:** when permanent redirects have led to the same address for a day without a failure, `moveFeed` follows them. Articles stay only if the address is the same apart from `https` or `www.`. They never go over to any other address, even on the same host, since a feed could plant articles that way; read and saved states do, and `start_channels` then decides about articles the old feed did not have.
-- **Read state:** changed only by Server Actions, never while rendering: links are prefetched, and feed images can point at our URLs. `start_channels` (SQL) marks all but the newest 5 articles as read for a new subscription. It runs from a trigger on `channels` and from `storeFeed` (`data/repositories/feeds.ts`), because articles may arrive before or after the subscription; `channels.started` says it is done. With `user_settings.show_counts` off, no unread number may appear anywhere.
-- **Saved articles:** `item_states.saved_at`. They outlive the subscription and the feed's own list, so single articles are looked up with `ACCESSIBLE` in `data/db/accessible.ts` (followed or saved), not through `channels`. Clean-up must lock the feed row before it checks for saved articles, because `setSaved` locks it too.
+- **Read state:** changed only by Server Actions, never while rendering: links are prefetched, and feed images can point at our URLs. `start_channels` (SQL) marks all but the newest 5 articles as read for a new subscription. It runs from a trigger on `channels` and from `storeFeed` (`data/repositories/feeds.repo.ts`), because articles may arrive before or after the subscription; `channels.started` says it is done. With `user_settings.show_counts` off, no unread number may appear anywhere.
+- **Saved articles:** `item_states.saved_at`. They outlive the subscription and the feed's own list, so single articles are looked up with `ACCESSIBLE` in `lib/db/accessible.ts` (followed or saved), not through `channels`. Clean-up must lock the feed row before it checks for saved articles, because `setSaved` locks it too.
 - **Articles:** identified within a feed by its own id, then link, then title and date, plus the text if those are not enough (`itemGuids`). An id that differs only in a trailing `#<number>` is the same article if link and date match (the BBC does this); any other new id is a new article. Articles are updated in place, so `items.id` in URLs is permanent. Articles are deleted 90 days after they left the feed (`left_at`), or earlier if more than 1,000 are stored; the last 100, saved ones and any still in the feed stay. Feeds nobody follows are dropped unless someone saved an article.
 - **Outgoing requests:** `fetchUrl` is the only way to request a URL that a user or feed supplied; never pass one to `fetch`. It connects only to the public address it checked, checks again on every redirect, and limits time (8 s in total), size (10 MB decompressed) and redirects. `ALLOW_PRIVATE_FEEDS=true` turns the address check off, for test feeds on localhost. Development only.
 - **Adding a feed:** `addChannel` accepts a site or feed address, with or without `https://`. A page that advertises one feed subscribes to it. For several it returns them as `feeds`, and the form submits the chosen URL to `addChannel` again.
 - **Feed HTML:** `Item.summary`, `Item.content` and the `items.content` column are unsafe HTML as the feed sent it. They must pass through `sanitizeArticle` or `htmlToText` before they leave the data layer; `getArticle` in `data/context/articles.ts` does it for articles.
 - **Caching:** nothing is cached between requests. Actions that change what pages show call `revalidatePath("/", "layout")` to clear the browser's copy.
-- **Database schema:** `data/db/schema.sql` runs on every server start and is retried until it succeeds, so requests wait while the database is down. Every statement must be safe to re-run (`IF NOT EXISTS`). Changing an existing table needs an `ALTER TABLE ... IF NOT EXISTS` style statement. Upgrading better-auth may require schema changes.
+- **Database schema:** `lib/db/schema.sql` runs on every server start and is retried until it succeeds, so requests wait while the database is down. Every statement must be safe to re-run (`IF NOT EXISTS`). Changing an existing table needs an `ALTER TABLE ... IF NOT EXISTS` style statement. Upgrading better-auth may require schema changes.
 - **Authorization:** there is no Row Level Security. Every service checks who is signed in. Every query on user data must filter by the signed-in user's id; queries on `feeds` and `items` must go through that user's `channels` or `item_states`.
 
 ## Conventions

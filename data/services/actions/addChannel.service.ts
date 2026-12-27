@@ -1,10 +1,10 @@
 import { getUserId } from "@/data/context/session";
-import { parseAddress } from "@/data/feeds/discover";
-import { LoadError } from "@/data/feeds/LoadError";
-import { addChannel as saveChannel, listChannels } from "@/data/repositories/channels";
-import { getFeedTitle } from "@/data/repositories/feeds";
-import { loadFeed, loadFeedOrLinks } from "@/data/repositories/remoteFeeds";
-import type { FeedLink } from "@/data/types";
+import { parseAddress } from "@/lib/feeds/discover";
+import { LoadError } from "@/lib/feeds/LoadError";
+import { addChannel as saveChannel, listChannels } from "@/data/repositories/channels.repo";
+import { getFeedTitle } from "@/data/repositories/feeds.repo";
+import { loadFeed, loadFeedOrLinks } from "@/data/repositories/remoteFeeds.repo";
+import type { FeedLink } from "@/lib/types";
 
 type Result =
   | { status: "added"; channelId: number }

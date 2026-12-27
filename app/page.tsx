@@ -2,7 +2,7 @@ import type { Viewport } from "next";
 import { Literata } from "next/font/google";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { getLandingPage } from "@/data/services/app/page";
+import { getLandingPage } from "@/data/services/app/page.service";
 import { cn } from "@/lib/utils";
 import styles from "./page.module.css";
 

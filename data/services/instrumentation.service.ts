@@ -1,7 +1,7 @@
 import { refreshDue } from "@/data/context/refresh";
-import { removeUnusedFeeds } from "@/data/repositories/feeds";
-import { beat } from "@/data/repositories/heartbeat";
-import { applySchema } from "@/data/repositories/schema";
+import { removeUnusedFeeds } from "@/data/repositories/feeds.repo";
+import { beat } from "@/data/repositories/heartbeat.repo";
+import { applySchema } from "@/data/repositories/schema.repo";
 
 const tick = async () => {
   try {

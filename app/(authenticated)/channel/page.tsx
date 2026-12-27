@@ -3,7 +3,7 @@ import { AddChannel } from "@/components/blocks/AddChannel";
 import { ChannelsList } from "@/components/blocks/ChannelsList";
 import { ReaderShell } from "@/components/blocks/ReaderShell";
 import { RssItemsList } from "@/components/blocks/RssItemsList";
-import { getChannelPage } from "@/data/services/app/(authenticated)/channel/page";
+import { getChannelPage } from "@/data/services/app/(authenticated)/channel/page.service";
 import SelectArticle from "./[channelId]/page";
 
 const ChannelPage = async () => {
