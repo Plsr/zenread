@@ -1,23 +1,95 @@
+import type { Viewport } from "next";
+import { Literata } from "next/font/google";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { getUserId } from "@/lib/auth";
+import { cn } from "@/lib/utils";
+import styles from "./page.module.css";
+
+const literata = Literata({ subsets: ["latin"], axes: ["opsz"] });
+
+// The theme colours match the desk in page.module.css.
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#e4dfd8" },
+    { media: "(prefers-color-scheme: dark)", color: "#131210" },
+  ],
+};
+
+const notes = [
+  {
+    title: "You pick the sites",
+    text: "Add a site’s feed and its new articles show up here. Nothing is suggested to you.",
+  },
+  {
+    title: "You start with five",
+    text: "A new feed opens with its five newest articles unread, not years of archive.",
+  },
+  {
+    title: "You can stop counting",
+    text: "Turn unread counts off and there are no numbers left to clear.",
+  },
+];
 
 const LandingPage = async () => {
   const signedIn = Boolean(await getUserId());
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center gap-6 p-6">
-      <div className="space-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight">zenread</h1>
-        <p className="text-sm text-muted-foreground">A quiet RSS reader</p>
-      </div>
-      <Button asChild>
-        {signedIn ? (
-          <Link href="/channel">Go to your feeds</Link>
-        ) : (
-          <Link href="/login">Sign in</Link>
+    <main
+      className={cn(
+        literata.className,
+        styles.desk,
+        "flex min-h-dvh items-center justify-center p-3 sm:p-8"
+      )}
+    >
+      <div
+        className={cn(
+          styles.sheet,
+          "grid w-full max-w-xl lg:min-h-[38rem] lg:max-w-6xl lg:grid-cols-2"
         )}
-      </Button>
+      >
+        <div
+          className={cn(
+            styles.front,
+            "flex flex-col gap-16 px-7 pt-8 pb-14 sm:px-12 sm:pt-12 lg:justify-between lg:p-16"
+          )}
+        >
+          <p className="text-lg font-medium">zenread</p>
+          <div>
+            <h1 className="text-[2.5rem] leading-[1.08] tracking-[-0.02em] sm:text-6xl sm:leading-[1.04]">
+              Read what’s new, then put it down.
+            </h1>
+            <p className="mt-6 max-w-[36ch] text-lg leading-relaxed text-muted-foreground">
+              zenread is a quiet RSS reader. It gathers new articles from the
+              sites you follow.
+            </p>
+            <Button asChild size="lg" className="mt-9 rounded-[3px] text-base">
+              {signedIn ? (
+                <Link href="/channel">Go to your feeds</Link>
+              ) : (
+                <Link href="/login">Sign in</Link>
+              )}
+            </Button>
+          </div>
+        </div>
+        <div
+          className={cn(
+            styles.back,
+            "flex flex-col justify-end px-7 pt-14 pb-10 sm:px-12 sm:pb-12 lg:p-16"
+          )}
+        >
+          <ul className="space-y-9">
+            {notes.map(({ title, text }) => (
+              <li key={title}>
+                <h2 className="text-xl font-medium">{title}</h2>
+                <p className="mt-1.5 max-w-[42ch] leading-relaxed text-muted-foreground">
+                  {text}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
     </main>
   );
 };
