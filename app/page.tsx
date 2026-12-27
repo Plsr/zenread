@@ -17,26 +17,9 @@ export const viewport: Viewport = {
 };
 
 const features = [
-  {
-    title: "Add a site by its address",
-    text: "zenread finds the feed. Coming from another reader? Import your list as an OPML file.",
-  },
-  {
-    title: "Read it all, or by folder",
-    text: "See every feed in one list, newest first, or sort your feeds into folders.",
-  },
-  {
-    title: "Search your articles",
-    text: "Find an article by its title or text, whichever feed it came from.",
-  },
-  {
-    title: "Mute words",
-    text: "Hide articles that mention a word or phrase, in one feed or in all of them.",
-  },
-  {
-    title: "Sync with reader apps",
-    text: "Connect an app that supports the Google Reader API and keep reading on your phone.",
-  },
+  "Simple, beautiful reader",
+  "Subscribe to your favorite feeds",
+  "Save favorites",
 ];
 
 const LandingPage = async () => {
@@ -86,14 +69,9 @@ const LandingPage = async () => {
             "flex flex-col justify-end px-7 pt-14 pb-10 sm:px-12 sm:pb-12 lg:p-16"
           )}
         >
-          <ul className="space-y-7">
-            {features.map(({ title, text }) => (
-              <li key={title}>
-                <h2 className="text-xl font-medium">{title}</h2>
-                <p className="mt-1 max-w-[44ch] leading-relaxed text-muted-foreground">
-                  {text}
-                </p>
-              </li>
+          <ul className="space-y-5 text-xl sm:text-2xl">
+            {features.map((feature) => (
+              <li key={feature}>{feature}</li>
             ))}
           </ul>
         </div>
