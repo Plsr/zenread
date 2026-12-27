@@ -16,18 +16,26 @@ export const viewport: Viewport = {
   ],
 };
 
-const notes = [
+const features = [
   {
-    title: "You pick the sites",
-    text: "Add a site’s feed and its new articles show up here. Nothing is suggested to you.",
+    title: "Add a site by its address",
+    text: "zenread finds the feed. Coming from another reader? Import your list as an OPML file.",
   },
   {
-    title: "You start with five",
-    text: "A new feed opens with its five newest articles unread, not years of archive.",
+    title: "Read it all, or by folder",
+    text: "See every feed in one list, newest first, or sort your feeds into folders.",
   },
   {
-    title: "You can stop counting",
-    text: "Turn unread counts off and there are no numbers left to clear.",
+    title: "Search your articles",
+    text: "Find an article by its title or text, whichever feed it came from.",
+  },
+  {
+    title: "Mute words",
+    text: "Hide articles that mention a word or phrase, in one feed or in all of them.",
+  },
+  {
+    title: "Sync with reader apps",
+    text: "Connect an app that supports the Google Reader API and keep reading on your phone.",
   },
 ];
 
@@ -78,11 +86,11 @@ const LandingPage = async () => {
             "flex flex-col justify-end px-7 pt-14 pb-10 sm:px-12 sm:pb-12 lg:p-16"
           )}
         >
-          <ul className="space-y-9">
-            {notes.map(({ title, text }) => (
+          <ul className="space-y-7">
+            {features.map(({ title, text }) => (
               <li key={title}>
                 <h2 className="text-xl font-medium">{title}</h2>
-                <p className="mt-1.5 max-w-[42ch] leading-relaxed text-muted-foreground">
+                <p className="mt-1 max-w-[44ch] leading-relaxed text-muted-foreground">
                   {text}
                 </p>
               </li>
