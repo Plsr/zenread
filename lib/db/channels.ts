@@ -70,14 +70,16 @@ export const channels = (sql: Executor) => ({
     return Boolean(res.rowCount);
   },
 
-  // Takes the feed out of its folder if folderId is null.
+  // Takes the feed out of its folder if folderId is null. Returns false, and
+  // changes nothing, if the user has no such feed or folder.
   setFolder: async (userId: string, id: number, folderId: number | null) => {
-    await sql.query(
-      `UPDATE channels SET folder_id =
-         (SELECT id FROM folders WHERE id = $3 AND user_id = $1)
-       WHERE id = $2 AND user_id = $1`,
+    const res = await sql.query(
+      `UPDATE channels SET folder_id = $3
+       WHERE id = $2 AND user_id = $1 AND ($3::int IS NULL OR
+         EXISTS (SELECT 1 FROM folders WHERE id = $3 AND user_id = $1))`,
       [userId, id, folderId]
     );
+    return Boolean(res.rowCount);
   },
 
   setDisplay: async (

@@ -16,7 +16,11 @@ export const RssItemsList = async ({
   const list = await loading;
 
   if (!list) {
-    return <Message>Feed not found.</Message>;
+    return (
+      <Message>
+        {listId.startsWith("folder-") ? "Folder" : "Feed"} not found.
+      </Message>
+    );
   }
 
   const { problem, leftOut, ...rest } = list;
