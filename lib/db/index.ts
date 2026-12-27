@@ -9,6 +9,7 @@ import { items } from "./items";
 import { itemStates } from "./itemStates";
 import { otpCooldown } from "./otpCooldown";
 import { rateLimits } from "./rateLimits";
+import { search } from "./search";
 import { storage } from "./storage";
 import { users } from "./users";
 import { userSettings } from "./userSettings";
@@ -23,12 +24,13 @@ const createDb = (sql: Executor) => ({
   itemStates: itemStates(sql),
   otpCooldown: otpCooldown(sql),
   rateLimits: rateLimits(sql),
+  search: search(sql),
   storage: storage(sql),
   users: users(sql),
   userSettings: userSettings(sql),
 });
 
-export { isAccountFull, isDeadlock, isInvalidData } from "./errors";
+export { isAccountFull, isDeadlock, isInvalidData, isTimeout } from "./errors";
 export type { ClaimedFeed } from "./feeds";
 
 export type Db = ReturnType<typeof createDb>;
