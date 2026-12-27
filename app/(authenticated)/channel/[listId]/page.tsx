@@ -1,8 +1,9 @@
 import { redirect } from "next/navigation";
-import { getUserId } from "@/lib/auth";
+import { getListPage } from "@/data/services/pages/listPage.service";
 
 const Page = async () => {
-  if (!(await getUserId())) {
+  const { error } = await getListPage();
+  if (error) {
     redirect("/login");
   }
 
