@@ -15,8 +15,8 @@ export const SidebarLink = ({
 }: {
   list: string; // see lib/list.ts
   name: string;
-  unread?: number | null; // not shown if null or 0
-  warning?: string; // for screen readers, others see an icon
+  unread?: number; // not shown if 0
+  warning?: string; // may be empty; for screen readers, others see an icon
   icon?: React.ReactNode;
   isFolder?: boolean;
 }) => (

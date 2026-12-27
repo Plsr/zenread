@@ -2,17 +2,18 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ImportForm } from "@/components/blocks/ImportForm";
-import { getUserId } from "@/lib/auth";
-import { getChannels } from "@/lib/database";
+import { getOpmlPage } from "@/data/services/pages/opmlPage.service";
 
 export const metadata: Metadata = { title: "Import and export" };
 
 const OpmlPage = async () => {
-  if (!(await getUserId())) {
+  const { data, error } = await getOpmlPage();
+
+  if (error) {
     redirect("/login");
   }
 
-  const { length } = await getChannels();
+  const { feedCount } = data;
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col gap-10 p-6 py-12">
@@ -39,13 +40,13 @@ const OpmlPage = async () => {
       </section>
       <section className="space-y-1">
         <h2 className="font-semibold">Export feeds</h2>
-        {length > 0 ? (
+        {feedCount > 0 ? (
           <a
             href="/opml/export"
             download
             className="text-sm underline underline-offset-4"
           >
-            Download {length} {length === 1 ? "feed" : "feeds"} as OPML
+            Download {feedCount} {feedCount === 1 ? "feed" : "feeds"} as OPML
           </a>
         ) : (
           <p className="text-sm text-muted-foreground">

@@ -1,9 +1,8 @@
 "use client";
 
-import { useParams } from "next/navigation";
+import { unstable_rethrow, useParams } from "next/navigation";
 import { useState, useTransition } from "react";
 import { moveChannel, removeChannel, renameChannel } from "@/actions";
-import type { Folder } from "@/lib/database";
 import { DialogFooter } from "../ui/dialog";
 import { Input } from "../ui/input";
 import {
@@ -18,7 +17,7 @@ type Props = {
   id: number;
   name: string;
   folderId: number | null;
-  folders: Folder[];
+  folders: { id: number; name: string }[];
 };
 
 const MoveForm = ({
@@ -41,9 +40,10 @@ const MoveForm = ({
         if (isPending) return;
         const formData = new FormData(event.currentTarget);
         startTransition(async () => {
-          const message = await moveChannel(id, formData).catch(
-            () => "Could not move the feed"
-          );
+          const message = await moveChannel(id, formData).catch((error) => {
+            unstable_rethrow(error); // the redirect to sign in
+            return "Could not move the feed";
+          });
           setError(message);
           if (!message) onSuccess();
         });
