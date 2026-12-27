@@ -269,6 +269,7 @@ export const moveChannel = async (id: number, formData: FormData) => {
     return {
       ...nameMessages,
       "too-many-moves": "You are moving feeds very fast. Try again in an hour",
+      "not-found": "That feed or folder no longer exists",
       failed: "Could not move the feed",
     }[error];
   }

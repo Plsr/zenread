@@ -30,8 +30,8 @@ export const mergeRows = <T extends Row>(
 ): Page<T> => {
   const ids = new Set(page.rows.map(({ id }) => id));
   const last = page.more ? page.rows.at(-1) : undefined;
-  // Nothing in common: articles in between would be missing.
-  if (last && !shown.rows.some(({ id }) => ids.has(id))) return page;
+  // All rows come after the page: articles in between would be missing.
+  if (last && shown.rows.every((row) => compare(last, row) < 0)) return page;
 
   const missing = shown.rows.filter(({ id }) => !ids.has(id));
   const further = missing.filter((row) => last && compare(last, row) < 0);
