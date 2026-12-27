@@ -30,24 +30,9 @@ To sign in during development, request a code at `/login` and read it with `curl
 
 ## Layout
 
-| Path | Contents |
-| --- | --- |
-| `app/(public)/` | `/login`, `/verify-otp` |
-| `app/(authenticated)/channel/` | Reader: `/channel`, `/channel/[channelId]`, `/channel/[channelId]/[itemId]`, `/channel/saved`, `/channel/saved/[itemId]` |
-| `app/(authenticated)/account/` | `/account`: unread counts setting, sign out |
-| `actions.ts` | Server Actions: `addChannel`, `refreshFeeds`, `retryFeed`, `renameChannel`, `removeChannel`, `markRead`, `markUnread`, `markAllRead`, `saveArticle`, `setShowCounts`, `signOut`, `sendOtp`, `verifyOtp`, `navigate` |
-| `lib/auth.ts` | better-auth setup, `getUser`, `getUserId`, the OTP email |
-| `lib/db.ts` | Postgres pool |
-| `db/schema.sql`, `instrumentation.ts` | Database schema, applied on server start; then the refresh loop starts |
-| `lib/database.ts` | Reads and writes of the `channels` table |
-| `lib/items.ts` | Stored articles and their read state |
-| `lib/refresh.ts` | Fetches due feeds in the background and stores their articles |
-| `lib/fetchUrl.ts` | `fetchUrl`: guarded requests to URLs from users and feeds |
-| `lib/discover.ts` | `parseAddress`, `loadFeedOrLinks`: from a typed address to a feed, or the feeds a page advertises |
-| `lib/feed.ts` | `loadFeed`, `parseFeed`: RSS, Atom and RDF to one `Feed` type |
-| `lib/sanitize.ts` | `sanitizeArticle`, `htmlToText` |
-| `components/blocks/` | App components; `ReaderShell.tsx` is the reader layout, `feed.tsx` formats feed and article fields |
-| `components/ui/` | shadcn components |
+- `actions.ts` in the root holds all Server Actions.
+- App components are in `components/blocks/`, shadcn ones in `components/ui/`.
+- There is no `public/`: the Docker image would not include it. Icons go in `app/`.
 
 ## How it works
 
@@ -67,9 +52,7 @@ To sign in during development, request a code at `/login` and read it with `curl
 
 ## Conventions
 
-- Server Components by default; add `"use client"` only for interactivity.
-- `cookies()` and `params` are async; await them.
-- Import with the `@/` alias. Modules under test import each other as `./name.ts` instead, because Node runs them directly.
+- Modules under test import each other as `./name.ts`, not with the `@/` alias, because Node runs them directly.
 - Get the signed-in user with `await getUserId()` from `lib/auth`.
 - Dark styles are keyed on a `.dark` class, which nothing sets yet.
 
