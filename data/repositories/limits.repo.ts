@@ -7,8 +7,7 @@ export const DAY = 24 * HOUR;
 export const claim = (key: string, max: number, seconds: number) =>
   db.rateLimits.claim(key, max, seconds);
 
-// Whether claim would succeed, without using anything up.
-export const isAvailable = (key: string, max: number) =>
-  db.rateLimits.isAvailable(key, max);
+// Gives back one claimed attempt.
+export const release = (key: string) => db.rateLimits.release(key);
 
 export const removeExpiredLimits = () => db.rateLimits.removeExpired();

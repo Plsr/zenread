@@ -9,7 +9,7 @@ import {
 } from "@/data/context/reader";
 import { getVisitor } from "@/data/context/visitor";
 import { findTokenUser } from "@/data/repositories/appPasswords.repo";
-import { claim, HOUR, isAvailable } from "@/data/repositories/limits.repo";
+import { claim, HOUR, release } from "@/data/repositories/limits.repo";
 import type { Result } from "@/lib/types";
 import { tokenFrom } from "@/lib/util/appPasswords";
 import { ReaderError, type ReaderErrorCode } from "@/lib/util/readerIds";
@@ -29,16 +29,17 @@ const signIn = async (
   form: () => Promise<URLSearchParams>
 ): Promise<Result<Answer, "too-many-attempts" | "unauthenticated">> => {
   const key = `reader:${await getVisitor()}`;
-  if (!(await isAvailable(key, 20))) return { error: "too-many-attempts" };
+  // Up front, or parallel requests could all pass before one has failed.
+  if (!(await claim(key, 20, HOUR))) return { error: "too-many-attempts" };
 
   const fields = await form();
   const token = tokenFrom(fields.get("Passwd") ?? "");
   // Postgres raises an error for NUL characters.
   const email = (fields.get("Email") ?? "").trim().replaceAll("\0", "");
   if (!(await findTokenUser(token, email))) {
-    await claim(key, 20, HOUR);
     return { error: "unauthenticated" };
   }
+  await release(key); // only failed ones count
   return { data: `SID=${token}\nLSID=null\nAuth=${token}\n` };
 };
 

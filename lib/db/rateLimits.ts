@@ -17,12 +17,11 @@ export const rateLimits = (sql: Executor) => ({
     return Boolean(res.rowCount);
   },
 
-  isAvailable: async (key: string, max: number) => {
-    const res = await sql.query(
-      "SELECT 1 FROM rate_limits WHERE key = $1 AND count >= $2 AND resets_at > now()",
-      [key, max]
+  release: async (key: string) => {
+    await sql.query(
+      "UPDATE rate_limits SET count = count - 1 WHERE key = $1 AND count > 0",
+      [key]
     );
-    return !res.rowCount;
   },
 
   removeExpired: async () => {
