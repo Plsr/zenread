@@ -1,4 +1,5 @@
 import { ReaderShell } from "@/components/blocks/ReaderShell";
+import { RssItemsList } from "@/components/blocks/RssItemsList";
 import { getUserId } from "@/lib/auth";
 import { redirect } from "next/navigation";
 
@@ -14,5 +15,11 @@ export default async function RSSReaderLayout({
     redirect("/login");
   }
 
-  return <ReaderShell channelId={parseInt(channelId)}>{children}</ReaderShell>;
+  const id = parseInt(channelId);
+
+  return (
+    <ReaderShell current={id} list={<RssItemsList channelId={id} />}>
+      {children}
+    </ReaderShell>
+  );
 }

@@ -1,3 +1,4 @@
+import { BookmarkIcon } from "@heroicons/react/16/solid";
 import Link from "next/link";
 import { getChannels } from "@/lib/database";
 import { Button } from "../ui/button";
@@ -7,7 +8,11 @@ import { FeedMenu } from "./FeedMenu";
 import { RefreshButton } from "./RefreshButton";
 
 // A column on large screens, a compact top bar with scrolling feeds below lg.
-export const ChannelsList = async ({ currentId }: { currentId?: number }) => {
+export const ChannelsList = async ({
+  current,
+}: {
+  current?: number | "saved"; // the channel id
+}) => {
   const channels = await getChannels();
 
   return (
@@ -24,12 +29,22 @@ export const ChannelsList = async ({ currentId }: { currentId?: number }) => {
         className="order-last w-full -outline-offset-2 min-w-0 overflow-x-auto overscroll-contain lg:order-none lg:min-h-0 lg:flex-1 lg:overflow-y-auto"
       >
         <ul className="flex gap-1 lg:flex-col">
+          <li className="shrink-0">
+            <Link
+              href="/channel/saved"
+              aria-current={current === "saved" ? "true" : undefined}
+              className="flex items-center gap-2 rounded-md px-3 py-2 text-sm -outline-offset-2 hover:bg-accent/60 aria-[current]:bg-accent aria-[current]:font-medium"
+            >
+              <BookmarkIcon className="size-4 shrink-0" />
+              Saved
+            </Link>
+          </li>
           {channels.map((channel) => (
             <li key={channel.id} className="flex shrink-0 items-center max-lg:max-w-60">
               <Link
                 href={`/channel/${channel.id}`}
                 title={feedName(channel)}
-                aria-current={channel.id === currentId ? "true" : undefined}
+                aria-current={channel.id === current ? "true" : undefined}
                 className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-2 text-sm -outline-offset-2 hover:bg-accent/60 aria-[current]:bg-accent aria-[current]:font-medium"
               >
                 <bdi className="min-w-0 flex-1 truncate">{feedName(channel)}</bdi>
@@ -43,7 +58,7 @@ export const ChannelsList = async ({ currentId }: { currentId?: number }) => {
               <FeedMenu
                 id={channel.id}
                 name={feedName(channel)}
-                isOpen={channel.id === currentId}
+                isOpen={channel.id === current}
               />
             </li>
           ))}
