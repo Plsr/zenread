@@ -30,32 +30,9 @@ To sign in during development, request a code at `/login` and read it with `curl
 
 ## Layout
 
-| Path | Contents |
-| --- | --- |
-| `app/(public)/`, `app/privacy/` | `/`, `/login`, `/verify-otp`, `/privacy` |
-| `app/(authenticated)/channel/` | Reader: `/channel/[listId]`, `/channel/[listId]/[itemId]`; `/channel` leads to `/channel/all`. The sidebar is in `channel/layout.tsx`, the list in `[listId]/layout.tsx` |
-| `app/(authenticated)/account/` | `/account`: unread counts setting, sign out, delete account |
-| `app/(authenticated)/mute/` | `/mute`: muted words |
-| `app/health/route.ts` | `/health` for an uptime monitor: database and refresh loop |
-| `app/(authenticated)/opml/`, `app/opml/export/` | `/opml`: import form and export link; `/opml/export`: the OPML file |
-| `actions.ts` | Server Actions: `addChannel`, `importOpml`, `refreshFeeds`, `retryFeed`, `showFullText`, `renameChannel`, `removeChannel`, `markRead`, `markUnread`, `markAllRead`, `saveArticle`, `loadMore`, `moveChannel`, `setDisplay`, `renameFolder`, `removeFolder`, `setFolderCollapsed`, `setUnreadOnly`, `setShortcuts`, `setShowCounts`, `mute`, `unmute`, `signOut`, `sendOtp`, `verifyOtp`, `deleteAccount`, `navigate` |
-| `lib/auth.ts` | better-auth setup, `getUser`, `getUserId`, the OTP email |
-| `lib/db.ts` | Postgres pool |
-| `db/schema.sql`, `instrumentation.ts` | Database schema, applied on server start; then the refresh loop starts |
-| `lib/database.ts` | Subscriptions, folders and settings of the user |
-| `lib/list.ts` | `parseList`: the `listId` in addresses; `mergeRows` |
-| `lib/items.ts` | Stored articles and their read state |
-| `lib/search.ts`, `lib/searchQuery.ts`, `lib/searchText.ts` | The search on `/search`, and the plain text it looks through |
-| `lib/mutes.ts` | Muted words of the user |
-| `lib/refresh.ts` | Fetches due feeds in the background and stores their articles |
-| `lib/fetchUrl.ts` | `fetchUrl`: guarded requests to URLs from users and feeds |
-| `lib/discover.ts` | `parseAddress`, `loadFeedOrLinks`: from a typed address to a feed, or the feeds a page advertises |
-| `lib/opml.ts` | `parseOpml`, `toOpml` |
-| `lib/feed.ts` | `loadFeed`, `parseFeed`: RSS, Atom and RDF to one `Feed` type |
-| `lib/fullText.ts`, `lib/fullText.worker.ts` | `loadFullText`: an article's text from its own page, extracted in a thread with time and memory limits |
-| `lib/sanitize.ts` | `sanitizeArticle`, `htmlToText` |
-| `components/blocks/` | App components; `ChannelsList.tsx` is the sidebar, `RssItemsList.tsx` and `ItemsList.tsx` the list of articles, `feed.tsx` formats feed and article fields |
-| `components/ui/` | shadcn components |
+- `actions.ts` in the root holds all Server Actions.
+- App components are in `components/blocks/`, shadcn ones in `components/ui/`.
+- There is no `public/`: the Docker image would not include it. Icons go in `app/`.
 
 ## How it works
 
@@ -87,9 +64,7 @@ To sign in during development, request a code at `/login` and read it with `curl
 
 ## Conventions
 
-- Server Components by default; add `"use client"` only for interactivity.
-- `cookies()` and `params` are async; await them.
-- Import with the `@/` alias. Modules under test import each other as `./name.ts` instead, because Node runs them directly.
+- Modules under test import each other as `./name.ts`, not with the `@/` alias, because Node runs them directly.
 - Get the signed-in user with `await getUserId()` from `lib/auth`.
 - Dark styles are keyed on a `.dark` class, which nothing sets yet.
 
