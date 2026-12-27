@@ -1,6 +1,7 @@
 "use client";
 
 import { EllipsisHorizontalIcon } from "@heroicons/react/16/solid";
+import { unstable_rethrow } from "next/navigation";
 import {
   type FormEvent,
   useActionState,
@@ -60,9 +61,10 @@ export const useSubmit = (
     if (isPending) return;
     const formData = new FormData(event.currentTarget);
     startTransition(async () => {
-      const message = await action(formData).catch(
-        () => "That did not work. Try again"
-      );
+      const message = await action(formData).catch((error) => {
+        unstable_rethrow(error); // the redirect to sign in
+        return "That did not work. Try again";
+      });
       setError(message);
       if (!message) onSuccess();
     });

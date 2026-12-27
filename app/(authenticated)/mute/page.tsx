@@ -1,25 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { feedName } from "@/components/blocks/feed";
 import { MuteForm } from "@/components/blocks/MuteForm";
 import { UnmuteButton } from "@/components/blocks/UnmuteButton";
-import { getUserId } from "@/lib/auth";
-import { getChannels } from "@/lib/database";
-import { getMutes } from "@/lib/mutes";
+import { getMutePage } from "@/data/services/pages/mutePage.service";
 
 export const metadata: Metadata = { title: "Muted words" };
 
 const MutePage = async () => {
-  if (!(await getUserId())) {
+  const { data, error } = await getMutePage();
+  if (error) {
     redirect("/login");
   }
-
-  const [channels, mutes] = await Promise.all([getChannels(), getMutes()]);
-  const feeds = channels.map((channel) => ({
-    id: channel.id,
-    name: feedName(channel),
-  }));
+  const { feeds, mutes } = data;
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col gap-10 p-6 py-12">
@@ -51,15 +44,12 @@ const MutePage = async () => {
           <p className="text-sm text-muted-foreground">Nothing is muted yet.</p>
         )}
         <ul className="divide-y">
-          {mutes.map(({ id, word, channel_id }) => (
+          {mutes.map(({ id, word, feedName }) => (
             <li key={id} className="flex items-center gap-4 py-2">
               <div className="min-w-0 flex-1 text-sm wrap-anywhere">
                 <bdi className="font-medium">{word}</bdi>
                 <p className="text-muted-foreground">
-                  <bdi>
-                    {feeds.find((feed) => feed.id === channel_id)?.name ??
-                      "All feeds"}
-                  </bdi>
+                  <bdi>{feedName ?? "All feeds"}</bdi>
                 </p>
               </div>
               <UnmuteButton id={id} word={word} />

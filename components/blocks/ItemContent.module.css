@@ -86,8 +86,10 @@
   outline-offset: -1px;
 }
 
-:global(.dark) .itemContent img {
-  outline-color: oklch(1 0 0 / 0.1);
+@media (prefers-color-scheme: dark) {
+  .itemContent img {
+    outline-color: oklch(1 0 0 / 0.1);
+  }
 }
 
 .itemContent table {

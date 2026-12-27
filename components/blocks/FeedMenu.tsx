@@ -8,7 +8,6 @@ import {
   renameChannel,
   setDisplay,
 } from "@/actions";
-import type { Folder } from "@/lib/database";
 import { withoutHidden } from "@/lib/list";
 import { DialogFooter } from "../ui/dialog";
 import { Input } from "../ui/input";
@@ -25,7 +24,7 @@ type Props = {
   id: number;
   name: string;
   folderId: number | null;
-  folders: Folder[];
+  folders: { id: number; name: string }[];
   inAll: boolean;
   hideAfterDays: number | null;
 };
