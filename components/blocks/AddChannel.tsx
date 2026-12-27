@@ -50,7 +50,7 @@ export const AddChannel = () => {
         <DialogHeader>
           <DialogTitle>Add feed</DialogTitle>
           <DialogDescription>
-            Paste the address of an RSS feed to subscribe to it.
+            Paste the address of a website or its feed to subscribe.
           </DialogDescription>
         </DialogHeader>
         {/* Unmounts on close, so the form is fresh every time. */}
