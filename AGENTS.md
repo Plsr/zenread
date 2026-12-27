@@ -19,6 +19,16 @@ Needs Node 22+ and Docker. `.env.example` holds working values for the local ser
 
 To sign in during development, request a code at `/login` and read it with `curl -s http://localhost:8025/view/latest.txt` (Mailpit; web UI on port 8025). Postgres is on `localhost:5433`: `docker compose -f compose.dev.yml exec db psql -U zenread`.
 
+## Checking the live site
+
+Agents have their own ordinary account on the production app, for checking a feature after a deploy. The repository is public, so keep the address of the site and of the inbox out of it.
+
+- Request a code at `/login` for the inbox named "zenread agent" and read it with the AgentMail connector (`list_inboxes`, then `list_messages`). It expires after 5 minutes, and a new one can be requested once a minute. Without the connector, ask the user to connect AgentMail; never use their own inbox or account.
+- The site's host must be allowed in the network settings of the agent's environment. If you do not know the address, ask the user.
+- Change only the agent's own data and keep its feeds few: feeds and articles are shared with real users.
+- Sign out when done. A session otherwise lasts 30 days.
+- The address must stay in `ALLOWED_EMAILS`. The inbox accepts mail only from the sender in `EMAIL_FROM`, so a new sender must also be added to its allow list.
+
 ## Stack
 
 - Next.js 16 (App Router, Server Components, Server Actions, Turbopack), React 19
