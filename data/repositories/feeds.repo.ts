@@ -61,7 +61,7 @@ export const storeFeed = async (tx: Db, feedId: number, feed: Feed) => {
       0
     )
   );
-  const size = sizes.reduce((sum, size) => sum + size, 0);
+  let size = sizes.reduce((sum, size) => sum + size, 0);
   const isFull = await tx.storage.isFull();
   let kept = items;
   if (isFull || size > MAX_FEED_BYTES) {
@@ -72,6 +72,11 @@ export const storeFeed = async (tx: Db, feedId: number, feed: Feed) => {
       isFull ? -1 : MAX_FEED_BYTES
     );
     kept = items.filter((_item, i) => fits[i]);
+    // What is left out must not push older articles out of the way.
+    size = keys.reduce(
+      (sum, guid, i) => sum + (fits[i] ? sizes[i] : (stored.get(guid) ?? 0)),
+      0
+    );
   }
   const leftOut = kept.length < items.length;
 
