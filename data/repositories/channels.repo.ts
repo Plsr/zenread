@@ -36,7 +36,8 @@ export const renameChannel = (userId: string, id: number, name: string) =>
 export const removeChannel = (userId: string, id: number) =>
   db.channels.remove(userId, id);
 
-// Takes the feed out of its folder if folderId is null.
+// Takes the feed out of its folder if folderId is null. Returns false if the
+// user has no such feed or folder.
 export const moveChannel = (userId: string, id: number, folderId: number | null) =>
   db.channels.setFolder(userId, id, folderId);
 
