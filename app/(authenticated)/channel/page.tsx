@@ -18,7 +18,7 @@ const ChannelPage = async () => {
   if (!channel) {
     return (
       <div className="flex h-dvh flex-col lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
-        <ChannelsList channels={sidebar} />
+        <ChannelsList sidebar={sidebar} />
         <main className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
           <h1 className="text-lg font-semibold">No subscriptions yet</h1>
           <p className="max-w-xs text-sm text-muted-foreground">
