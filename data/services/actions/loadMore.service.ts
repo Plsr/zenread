@@ -25,7 +25,7 @@ export const loadMore = async (
   // Reads only, but a lot.
   if (!(await claim(`more:${userId}`, 600, HOUR))) return { error: "too-many-pages" };
 
-  const mutedIds = await getMuted(userId);
+  const mutedIds = list.showHidden ? [] : await getMuted(userId);
   if (typeof mutedIds === "string") return { error: mutedIds };
   return { data: await getRows(userId, list, unreadOnly, mutedIds, after) };
 };
