@@ -1,6 +1,5 @@
 import { getRows } from "@/data/context/lists";
 import { getUserId } from "@/data/context/session";
-import { getSettings } from "@/data/context/settings";
 import { claim, HOUR } from "@/data/repositories/limits.repo";
 import { parseList } from "@/lib/list";
 import type { ListPage, Result } from "@/lib/types";
@@ -9,7 +8,8 @@ import type { ListPage, Result } from "@/lib/types";
 // with the list itself.
 export const loadMore = async (
   listId: string,
-  after: { id: number; sort: number }
+  after: { id: number; sort: number },
+  unreadOnly: boolean // as in the rows shown; the setting may have changed since
 ): Promise<
   Result<
     Omit<ListPage, "scope">,
@@ -24,6 +24,5 @@ export const loadMore = async (
   // Reads only, but a lot.
   if (!(await claim(`more:${userId}`, 600, HOUR))) return { error: "too-many-pages" };
 
-  const { unreadOnly } = await getSettings(userId);
   return { data: await getRows(userId, list, unreadOnly, after) };
 };

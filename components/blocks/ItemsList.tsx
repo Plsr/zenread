@@ -86,13 +86,18 @@ export const ItemsList = (props: Props) => {
   const markAll = () =>
     run(async () => {
       setShown((shown) => ({ ...shown, restart: true }));
-      await markAllRead(newest, showHidden);
+      try {
+        await markAllRead(newest, showHidden);
+      } catch (error) {
+        setShown((shown) => ({ ...shown, restart: false }));
+        throw error;
+      }
     });
 
   const showMore = () =>
     run(async () => {
       const { id, sort } = shown.rows[shown.rows.length - 1];
-      const result = await loadMore(listId, { id, sort });
+      const result = await loadMore(listId, { id, sort }, unreadOnly);
       if ("error" in result) return result.error;
       const { rows, more } = result;
       startTransition(() =>
