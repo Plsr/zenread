@@ -1,49 +1,48 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { feedName, ItemDate, itemTitle } from "@/components/blocks/feed";
+import { ArticleDate } from "@/components/blocks/feed";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { getUserId } from "@/lib/auth";
-import { LoadError } from "@/lib/fetchUrl";
-import { MAX_RESULTS, searchItems } from "@/lib/search";
+import { getSearchPage } from "@/data/services/pages/searchPage.service";
+import type { SearchResult } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Search" };
 
-// The matches are enclosed in \u0001 and \u0002, so every second part is one.
-const Excerpt = ({ text }: { text: string }) => (
+const Excerpt = ({ parts }: { parts: SearchResult["excerpt"] }) => (
   <p dir="auto" className="mt-1.5 text-sm text-muted-foreground">
-    {text.split(/[\u0001\u0002]/).map((part, i) =>
-      i % 2 ? (
+    {parts.map(({ text, isMatch }, i) =>
+      isMatch ? (
         <mark key={i} className="bg-transparent font-semibold text-foreground">
-          {part}
+          {text}
         </mark>
       ) : (
-        part
+        text
       )
     )}
   </p>
 );
+
+const messages = {
+  "still-searching": "Your last search is still running. Try again in a moment",
+  "too-many-searches": "Too many people are searching. Try again in a moment",
+  "search-too-slow": "This search took too long. Try more specific words",
+};
 
 const SearchPage = async ({
   searchParams,
 }: {
   searchParams: Promise<{ q?: string | string[] }>;
 }) => {
-  if (!(await getUserId())) {
+  const { q } = await searchParams;
+  const query = (Array.isArray(q) ? q[0] : (q ?? "")).trim();
+  const { data, error } = await getSearchPage(query);
+
+  if (error === "unauthenticated") {
     redirect("/login");
   }
 
-  const { q } = await searchParams;
-  const query = (Array.isArray(q) ? q[0] : (q ?? "")).trim();
-  let items: Awaited<ReturnType<typeof searchItems>> = [];
-  let error = "";
-  try {
-    items = await searchItems(query);
-  } catch (cause) {
-    if (!(cause instanceof LoadError)) throw cause;
-    error = cause.message;
-  }
+  const results = data?.results ?? [];
 
   return (
     <main className="mx-auto w-full max-w-2xl space-y-6 p-6 lg:py-12">
@@ -69,33 +68,33 @@ const SearchPage = async ({
       </form>
       {error && (
         <p role="alert" className="text-sm text-destructive">
-          {error}
+          {messages[error]}
         </p>
       )}
-      {query && !error && (
+      {query && data && (
         <p className="text-sm text-muted-foreground">
-          {items.length === 0
+          {results.length === 0
             ? "No articles found."
-            : items.length === MAX_RESULTS
-              ? `The newest ${MAX_RESULTS} matches. Add a word to narrow them down.`
-              : `${items.length} ${items.length === 1 ? "article" : "articles"} found`}
+            : data.isFull
+              ? `The newest ${results.length} matches. Add a word to narrow them down.`
+              : `${results.length} ${results.length === 1 ? "article" : "articles"} found`}
         </p>
       )}
       <ul className="divide-y">
-        {items.map((item) => (
-          <li key={item.id}>
+        {results.map((result) => (
+          <li key={result.id}>
             <Link
-              href={`/channel/${item.channel_id ?? "saved"}/${item.id}`}
+              href={`/channel/${result.listId}/${result.id}`}
               className="-mx-3 block rounded-md px-3 py-4 wrap-anywhere hover:bg-accent/60"
             >
               <h2 dir="auto" className="mb-1 text-sm font-medium leading-snug">
-                {itemTitle(item)}
+                {result.title}
               </h2>
               <div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
-                <bdi>{feedName(item)}</bdi>
-                <ItemDate item={item} />
+                <bdi>{result.feedName}</bdi>
+                <ArticleDate date={result.date} />
               </div>
-              {item.excerpt && <Excerpt text={item.excerpt} />}
+              {result.excerpt.length > 0 && <Excerpt parts={result.excerpt} />}
             </Link>
           </li>
         ))}

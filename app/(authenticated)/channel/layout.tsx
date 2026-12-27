@@ -1,8 +1,7 @@
 import { redirect } from "next/navigation";
 import { ChannelsList } from "@/components/blocks/ChannelsList";
 import { Shortcuts } from "@/components/blocks/Shortcuts";
-import { getUserId } from "@/lib/auth";
-import { getSettings } from "@/lib/database";
+import { getReaderLayout } from "@/data/services/pages/readerLayout.service";
 
 // Around all lists, so the sidebar stays as it is when moving between them.
 // Below lg only one of list and article shows: an element marked data-article
@@ -12,17 +11,17 @@ export default async function ReaderLayout({
 }: {
   children: React.ReactNode;
 }) {
-  if (!(await getUserId())) {
+  const { data, error } = await getReaderLayout();
+
+  if (error) {
     redirect("/login");
   }
 
-  const { shortcuts } = await getSettings();
-
   return (
     <div className="group/reader flex h-dvh flex-col overflow-hidden lg:grid lg:grid-cols-[15rem_22rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
-      <ChannelsList />
+      <ChannelsList sidebar={data.sidebar} />
       {children}
-      {shortcuts && <Shortcuts />}
+      {data.shortcuts && <Shortcuts />}
     </div>
   );
 }

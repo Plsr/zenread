@@ -3,8 +3,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { RssItemsList } from "@/components/blocks/RssItemsList";
 import { SavedItemsList } from "@/components/blocks/SavedItemsList";
-import { getUserId } from "@/lib/auth";
-import { getChannels } from "@/lib/database";
+import { getListLayout } from "@/data/services/pages/listLayout.service";
 
 type Params = { params: Promise<{ listId: string }> };
 
@@ -16,12 +15,13 @@ export default async function ListLayout({
   params,
 }: Params & { children: React.ReactNode }) {
   const { listId } = await params;
-  if (!(await getUserId())) {
-    redirect("/login");
-  }
-  // That page says how to start.
-  if (listId !== "saved" && (await getChannels()).length === 0) {
-    redirect("/channel");
+  const { data, error } = await getListLayout(listId);
+
+  switch (error) {
+    case "unauthenticated":
+      redirect("/login");
+    case "no-feeds":
+      redirect("/channel"); // it says how to start
   }
 
   return (
@@ -41,7 +41,11 @@ export default async function ListLayout({
             </p>
           }
         >
-          {listId === "saved" ? <SavedItemsList /> : <RssItemsList listKey={listId} />}
+          {"saved" in data ? (
+            <SavedItemsList articles={data.saved} />
+          ) : (
+            <RssItemsList listId={listId} list={data.list} />
+          )}
         </Suspense>
       </section>
       <main

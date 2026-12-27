@@ -1,31 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useSelectedLayoutSegment } from "next/navigation";
+import { unstable_rethrow, useSelectedLayoutSegment } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { loadMore, markAllRead, setUnreadOnly } from "@/actions";
 import { focusFirst } from "@/lib/focus";
 import { mergeRows, withoutHidden } from "@/lib/list";
+import type { ListDetails } from "@/lib/types";
 import { Button } from "../ui/button";
-import type { ItemRow } from "./itemRows";
+import { ArticleDate } from "./feed";
 
-type Page = {
-  rows: ItemRow[];
-  more: boolean;
-  scope: string; // what the rows were chosen by; if it changes, start over
-};
-
-type Props = {
-  list: string;
-  title: string;
-  page: Page;
-  newest: [number, number][];
-  hasUnread: boolean;
-  old: number; // hidden for their age
-  muted: number; // hidden for a word
-  showHidden: boolean; // whether the hidden articles are in the rows
-  unreadOnly: boolean;
-  empty: string;
+type Props = Omit<ListDetails, "problem" | "leftOut"> & {
+  listId: string;
   notice?: React.ReactNode; // above the articles
 };
 
@@ -40,8 +26,8 @@ const headerButton =
   "px-2 text-xs aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:bg-transparent";
 
 export const ItemsList = (props: Props) => {
-  const { list, title, page, newest, hasUnread, unreadOnly, empty, notice } = props;
-  const { old, muted, showHidden } = props;
+  const { listId, title, page, newest, hasUnread, unreadOnly } = props;
+  const { old, muted, showHidden, emptyMessage, notice } = props;
   const hidden = old + muted;
   const openId = useSelectedLayoutSegment();
   const [shown, setShown] = useState({ ...page, page, restart: false });
@@ -91,7 +77,8 @@ export const ItemsList = (props: Props) => {
     startTransition(async () => {
       try {
         setError((await action()) ?? "");
-      } catch {
+      } catch (error) {
+        unstable_rethrow(error); // the redirect to sign in
         setError("That did not work. Try again");
       }
     });
@@ -100,13 +87,13 @@ export const ItemsList = (props: Props) => {
   const markAll = () =>
     run(async () => {
       setShown((shown) => ({ ...shown, restart: true }));
-      return markAllRead(newest, showHidden);
+      await markAllRead(newest, showHidden);
     });
 
   const showMore = () =>
     run(async () => {
       const { id, sort } = shown.rows[shown.rows.length - 1];
-      const result = await loadMore(list, { id, sort });
+      const result = await loadMore(listId, { id, sort });
       if ("error" in result) return result.error;
       const { rows, more } = result;
       startTransition(() =>
@@ -180,7 +167,7 @@ export const ItemsList = (props: Props) => {
           {hidden > 0 && (showHidden ? "shown" : "hidden")}{" "}
           <Link
             id="toggle-hidden"
-            href={`/channel/${showHidden ? withoutHidden(list) : `${list}-hidden`}`}
+            href={`/channel/${showHidden ? withoutHidden(listId) : `${listId}-hidden`}`}
             onClick={() => {
               toggledHidden = true;
             }}
@@ -188,7 +175,7 @@ export const ItemsList = (props: Props) => {
           >
             {!showHidden ? "Show" : hidden ? "Hide" : "Back"}
             <span className="sr-only">
-              {showHidden && !hidden ? " to the list" : " hidden articles"}
+              {showHidden && !hidden ? " to the list" : " older articles"}
             </span>
           </Link>
         </p>
@@ -199,15 +186,15 @@ export const ItemsList = (props: Props) => {
         </p>
       )}
       {notice}
-      {shown.rows.length === 0 && empty && (
-        <p className="p-4 text-sm text-muted-foreground">{empty}</p>
+      {shown.rows.length === 0 && emptyMessage && (
+        <p className="p-4 text-sm text-muted-foreground">{emptyMessage}</p>
       )}
       <ul className="min-h-0 flex-1 divide-y overflow-y-auto overscroll-contain">
-        {shown.rows.map(({ id, read, content }) => (
+        {shown.rows.map(({ id, read, title, feedName, date, excerpt }) => (
           <li key={id}>
             <Link
               id={`item-${id}`}
-              href={`/channel/${list}/${id}`}
+              href={`/channel/${listId}/${id}`}
               aria-current={openId === String(id) ? "page" : undefined}
               data-read={read || undefined}
               className="group/item relative block px-4 py-3 wrap-anywhere -outline-offset-2 hover:bg-accent/60 aria-[current]:bg-accent"
@@ -221,7 +208,21 @@ export const ItemsList = (props: Props) => {
                   <span className="sr-only">Unread</span>
                 </>
               )}
-              {content}
+              <h3
+                dir="auto"
+                className="mb-1 text-sm leading-snug font-semibold group-data-read/item:font-normal group-data-read/item:text-foreground/70"
+              >
+                {title}
+              </h3>
+              <div className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+                {feedName && <bdi>{feedName}</bdi>}
+                <ArticleDate date={date} />
+              </div>
+              {excerpt && (
+                <p dir="auto" className="mt-1.5 line-clamp-2 text-sm text-muted-foreground">
+                  {excerpt}
+                </p>
+              )}
             </Link>
           </li>
         ))}
