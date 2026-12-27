@@ -19,7 +19,9 @@ export const RssItemsList = async ({
   if (error) {
     return (
       <Message>
-        {error === "list-not-found" ? "Feed not found." : mutedErrors[error]}
+        {error === "list-not-found"
+          ? `${listId.startsWith("folder-") ? "Folder" : "Feed"} not found.`
+          : mutedErrors[error]}
       </Message>
     );
   }
