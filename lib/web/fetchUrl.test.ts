@@ -4,7 +4,8 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, afterEach, before, beforeEach, mock, test } from "node:test";
 import { brotliCompressSync, gzipSync } from "node:zlib";
-import { fetchUrl, isPublicAddress, LoadError } from "./fetchUrl.ts";
+import { LoadError } from "../feeds/LoadError.ts";
+import { fetchUrl, isPublicAddress } from "./fetchUrl.ts";
 
 let handler: http.RequestListener;
 const server = http.createServer((req, res) => handler(req, res));

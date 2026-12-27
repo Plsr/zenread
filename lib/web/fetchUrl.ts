@@ -4,13 +4,11 @@ import https from "node:https";
 import { BlockList, type LookupFunction } from "node:net";
 import { pipeline } from "node:stream/promises";
 import { createBrotliDecompress, createGunzip } from "node:zlib";
+import { LoadError } from "../feeds/LoadError.ts";
 
 const TIMEOUT = 8_000;
 const MAX_REDIRECTS = 5;
 const MAX_BYTES = 10 * 1024 * 1024;
-
-// The message is written for the person who entered the URL.
-export class LoadError extends Error {}
 
 export type Response = {
   url: string; // after redirects

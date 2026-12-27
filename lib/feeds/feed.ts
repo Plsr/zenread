@@ -1,6 +1,7 @@
 import { decode, escape } from "he";
 import { DomHandler, DomUtils, Parser } from "htmlparser2";
-import { fetchUrl, LoadError, type Response } from "./fetchUrl.ts";
+import type { Response } from "../web/fetchUrl.ts";
+import { LoadError } from "./LoadError.ts";
 import { htmlToText } from "./sanitize.ts";
 
 export type Item = {
@@ -205,5 +206,3 @@ export const parseFeed = (response: Response): Feed => {
     })),
   };
 };
-
-export const loadFeed = async (url: string) => parseFeed(await fetchUrl(url));

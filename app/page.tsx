@@ -2,7 +2,7 @@ import type { Viewport } from "next";
 import { Literata } from "next/font/google";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { getUserId } from "@/lib/auth";
+import { getLandingPage } from "@/data/services/pages/landingPage.service";
 import { cn } from "@/lib/utils";
 import styles from "./page.module.css";
 
@@ -23,7 +23,7 @@ const features = [
 ];
 
 const LandingPage = async () => {
-  const signedIn = Boolean(await getUserId());
+  const { data } = await getLandingPage();
 
   return (
     <main
@@ -55,7 +55,7 @@ const LandingPage = async () => {
               sites you follow.
             </p>
             <Button asChild size="lg" className="mt-9 rounded-[3px] text-base">
-              {signedIn ? (
+              {data.signedIn ? (
                 <Link href="/channel">Go to your feeds</Link>
               ) : (
                 <Link href="/login">Sign in</Link>

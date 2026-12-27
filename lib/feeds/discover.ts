@@ -1,6 +1,4 @@
 import { Parser } from "htmlparser2";
-import { decodeBody, type Feed, parseFeed } from "./feed.ts";
-import { fetchUrl, LoadError } from "./fetchUrl.ts";
 
 export type FeedLink = { url: string; title: string };
 
@@ -17,7 +15,7 @@ const MAX_DEPTH = 500;
 const MAX_SEARCHED = 2_000_000;
 
 // A feed that is too complex to load must not pass for a page.
-const isFeed = (text: string) =>
+export const isFeed = (text: string) =>
   /^(rss|feed|rdf:RDF)$/.test(text.match(/<([a-z][\w:]*)/i)?.[1] ?? "");
 
 const isHttp = (url: URL | null): url is URL =>
@@ -76,19 +74,10 @@ export const findFeedLinks = (html: string, pageUrl: string): FeedLink[] => {
   return [...found.values()];
 };
 
-// The feed at this address or, if it is a web page, the feeds that page lists.
-export const loadFeedOrLinks = async (
-  url: string
-): Promise<{ feed: Feed } | { links: FeedLink[] }> => {
-  const response = await fetchUrl(url);
+// The same for http and https, with and without "www.". The host alone does not
+// tell the owner: some have a path for each user.
+const withoutVariants = (url: string) =>
+  new URL(url).href.replace(/^https?:\/\/(www\.)?/, "");
 
-  try {
-    return { feed: parseFeed(response) };
-  } catch (error) {
-    const isPage = response.status >= 200 && response.status < 300;
-    if (!isPage || !(error instanceof LoadError)) throw error;
-    const text = decodeBody(response);
-    if (isFeed(text)) throw error;
-    return { links: findFeedLinks(text, response.url) };
-  }
-};
+export const isSameAddress = (a: string, b: string) =>
+  withoutVariants(a) === withoutVariants(b);
