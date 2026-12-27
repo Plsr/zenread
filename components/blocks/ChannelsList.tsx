@@ -2,6 +2,7 @@ import { BookmarkIcon, MagnifyingGlassIcon } from "@heroicons/react/16/solid";
 import Link from "next/link";
 import type { Sidebar, SidebarFeed } from "@/lib/types";
 import { Button } from "../ui/button";
+import { AccountDialog } from "./AccountDialog";
 import { AddChannel } from "./AddChannel";
 import { FeedMenu } from "./FeedMenu";
 import { RefreshButton } from "./RefreshButton";
@@ -81,9 +82,7 @@ export const ChannelsList = ({ sidebar }: { sidebar: Sidebar }) => {
         </ul>
         <AddChannel />
         <div className="flex flex-col border-t pt-2">
-          <Button asChild variant="ghost" size="sm">
-            <Link href="/account">Account</Link>
-          </Button>
+          <AccountDialog {...sidebar.account} />
         </div>
       </nav>
     </aside>

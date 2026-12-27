@@ -1,7 +1,6 @@
 import { getRows } from "@/data/context/lists";
 import { getUserId } from "@/data/context/session";
-import { HOUR } from "@/data/context/visitor";
-import { claim } from "@/data/repositories/limits.repo";
+import { claim, HOUR } from "@/data/repositories/limits.repo";
 import { getSettings } from "@/data/repositories/settings.repo";
 import { parseList } from "@/lib/list";
 import type { ListPage, Result } from "@/lib/types";
