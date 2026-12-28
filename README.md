@@ -53,7 +53,7 @@ Only the addresses in `ALLOWED_EMAILS` can sign in. If you remove that limit, an
 ### Limits
 
 - Per account: 200 feeds, 60 new feeds an hour, 10 imports a day and 100 MB of saved articles.
-- Per feed: 5 MB of articles, without saved ones that left the feed, and 5 MB of extracted articles.
+- Per feed: 5 MB of articles, without saved ones that left the feed.
 - Above 5 GB of database, no new articles are stored, for anyone, until it is smaller. Reading still works, and the log says why. Set `MAX_DATABASE_MB` to at most a third of the free disk: backups and cleaning up need space too.
 
 Deleting articles makes room for new ones but does not make the database smaller. `vacuum full items;` does. It blocks the site for minutes and needs free space for a copy of the table.

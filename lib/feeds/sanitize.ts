@@ -23,8 +23,7 @@ export const MAX_LENGTH = 1_000_000;
 // articles from long-form blogs was 18,276, for a post with highlighted code.
 const MAX_MARKUP = 25_000;
 
-// Whether sanitizeArticle would return null
-export const isTooLong = (html: string) => {
+const isTooLong = (html: string) => {
   if (html.length > MAX_LENGTH) return true;
   let count = 0;
   for (let i = 0; i < html.length; i++) {
