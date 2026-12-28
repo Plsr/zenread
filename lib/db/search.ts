@@ -66,7 +66,7 @@ export const search = (sql: Executor) => ({
   // it, so that its text cannot change before the transaction ends.
   lockUnindexed: async () => {
     const res = await sql.query<{ id: number; html: string }>(
-      `SELECT id, concat_ws('<p>', coalesce(content, excerpt), full_html) AS html
+      `SELECT id, coalesce(content, excerpt) AS html
        FROM items
        WHERE search_text IS NULL ORDER BY id DESC LIMIT 1 FOR UPDATE SKIP LOCKED`
     );

@@ -48,22 +48,11 @@ export const findItems = (userId: string, ids: number[], maxBytes: number) =>
 
 export const listSavedItems = (userId: string) => db.items.listSaved(userId);
 
-// Ids come from the browser; Postgres raises an error for anything else.
-const isId = (id: number) => Number.isInteger(id) && Math.abs(id) <= 2 ** 31 - 1;
-
 export const findItem = async (userId: string, itemId: number) => {
-  if (isId(itemId)) return db.items.find(userId, itemId);
-};
+  // Ids come from the URL; Postgres raises an error for anything else.
+  if (!Number.isInteger(itemId) || Math.abs(itemId) > 2 ** 31 - 1) return;
 
-// The text from the article's own page, if any reader has asked for it before,
-// and what is needed to extract it. Undefined if the user cannot open the article.
-export const findFullText = async (userId: string, itemId: number) => {
-  if (isId(itemId)) return db.items.findFullText(userId, itemId);
-};
-
-// Keeps the text for every reader of the feed, if there is room.
-export const storeFullText = async (itemId: number, html: string, baseUrl: string) => {
-  if (!(await db.storage.isFull())) await db.items.setFullText(itemId, html, baseUrl);
+  return db.items.find(userId, itemId);
 };
 
 export const setRead = (userId: string, itemId: number, read: boolean) =>
