@@ -1,4 +1,4 @@
-import { getRows } from "@/data/context/lists";
+import { getListName, getRows } from "@/data/context/lists";
 import { getMuted } from "@/data/context/mutes";
 import { getUserId } from "@/data/context/session";
 import { claim, HOUR } from "@/data/repositories/limits.repo";
@@ -27,5 +27,10 @@ export const loadMore = async (
 
   const mutedIds = list.showHidden ? [] : await getMuted(userId);
   if (typeof mutedIds === "string") return { error: mutedIds };
-  return { data: await getRows(userId, list, unreadOnly, mutedIds, after) };
+  const page = await getRows(userId, list, unreadOnly, mutedIds, after);
+  // The end of the list, or it was deleted since.
+  if (page.rows.length === 0 && !(await getListName(userId, listId))) {
+    return { error: "list-not-found" };
+  }
+  return { data: page };
 };
