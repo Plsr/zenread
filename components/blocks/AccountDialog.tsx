@@ -14,7 +14,7 @@ import {
 } from "../ui/dialog";
 import { AccountSettings } from "./AccountSettings";
 
-export const AccountDialog = ({ email, showCounts }: Account) => {
+export const AccountDialog = ({ email, ...settings }: Account) => {
   const trigger = useRef<HTMLButtonElement>(null);
 
   return (
@@ -42,7 +42,7 @@ export const AccountDialog = ({ email, showCounts }: Account) => {
             <bdi className="font-medium wrap-anywhere text-foreground">{email}</bdi>
           </DialogDescription>
         </DialogHeader>
-        <AccountSettings showCounts={showCounts} />
+        <AccountSettings {...settings} />
       </DialogContent>
     </Dialog>
   );

@@ -1,6 +1,6 @@
 import { getChannels, getFolders } from "@/data/context/channels";
 import { getUser } from "@/data/context/session";
-import { getSettings } from "@/data/repositories/settings.repo";
+import { getSettings } from "@/data/context/settings";
 import { feedName } from "@/lib/feeds/display";
 import type { Result, Sidebar, SidebarFeed } from "@/lib/types";
 
@@ -13,7 +13,7 @@ export const getReaderLayout = async (): Promise<
   const user = await getUser();
   if (!user) return { error: "unauthenticated" };
 
-  const [channels, folders, { showCounts }] = await Promise.all([
+  const [channels, folders, { showCounts, shortcuts }] = await Promise.all([
     getChannels(user.id),
     getFolders(user.id),
     getSettings(user.id),
@@ -53,7 +53,7 @@ export const getReaderLayout = async (): Promise<
         };
       }),
       feeds: feedsIn(null),
-      account: { email: user.email, showCounts },
+      account: { email: user.email, showCounts, shortcuts },
     },
   };
 };

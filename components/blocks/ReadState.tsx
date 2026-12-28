@@ -12,7 +12,7 @@ type Props = {
   read: boolean;
 };
 
-const report = (id: number, read: boolean) =>
+export const report = (id: number, read: boolean) =>
   window.dispatchEvent(new CustomEvent(READ_EVENT, { detail: { id, read } }));
 
 // Marks the article read when it is opened, and offers to undo that.
@@ -49,6 +49,7 @@ export const ReadState = ({ list, itemId, read }: Props) => {
   return (
     <div className="space-y-2">
       <Button
+        id="mark-unread"
         variant="outline"
         size="sm"
         className="aria-disabled:opacity-50"

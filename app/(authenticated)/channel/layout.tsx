@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { ChannelsList } from "@/components/blocks/ChannelsList";
+import { Shortcuts } from "@/components/blocks/Shortcuts";
 import { getReaderLayout } from "@/data/services/pages/readerLayout.service";
 
 // Around all lists, so the sidebar stays as it is when moving between them.
@@ -20,6 +21,7 @@ export default async function ReaderLayout({
     <div className="group/reader flex h-dvh flex-col overflow-hidden lg:grid lg:grid-cols-[15rem_22rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
       <ChannelsList sidebar={data} />
       {children}
+      {data.account.shortcuts && <Shortcuts />}
     </div>
   );
 }
