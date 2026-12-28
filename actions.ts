@@ -24,7 +24,6 @@ import { setFolderCollapsed as setFolderCollapsedService } from "@/data/services
 import { setShortcuts as setShortcutsService } from "@/data/services/actions/setShortcuts.service";
 import { setShowCounts as setShowCountsService } from "@/data/services/actions/setShowCounts.service";
 import { setUnreadOnly as setUnreadOnlyService } from "@/data/services/actions/setUnreadOnly.service";
-import { showFullText as showFullTextService } from "@/data/services/actions/showFullText.service";
 import { signOut as signOutService } from "@/data/services/actions/signOut.service";
 import { unmute as unmuteService } from "@/data/services/actions/unmute.service";
 import { verifyOtp as verifyOtpService } from "@/data/services/actions/verifyOtp.service";
@@ -228,19 +227,6 @@ export const saveArticle = async (
     redirect("/channel/saved", RedirectType.replace);
   }
   return { error: "" };
-};
-
-export const showFullText = async (itemId: number) => {
-  const { data, error } = await showFullTextService(itemId);
-  if (error === undefined) return data;
-  if (error === "unauthenticated") redirect("/login");
-
-  const messages: Record<string, string> = {
-    "article-not-found": "This article is no longer available",
-    "too-many-articles": "You have loaded 60 articles in an hour. Try again later",
-    failed: "Could not load the full article",
-  };
-  return { error: messages[error] ?? error }; // else it says why there is no text
 };
 
 // Returns an error message, if any.

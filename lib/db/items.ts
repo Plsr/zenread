@@ -1,7 +1,7 @@
 import { ACCESSIBLE } from "./accessible";
 import type { List } from "@/lib/list";
 import type { Executor } from "./client";
-import { roomToSave, SAVED_SIZE, SIZE } from "./storage";
+import { roomToSave, SIZE } from "./storage";
 
 type ListItem = {
   id: number;
@@ -53,17 +53,6 @@ const OLD = `(hide_after_days IS NOT NULL AND item_states.item_id IS NULL
 const muted = (ids: string) => `(saved_at IS NULL AND items.id = ANY (${ids}::int[]))`;
 
 export const hidden = (ids: string) => `(${OLD} OR ${muted(ids)})`;
-
-// Of all extracted texts of a feed, whose pages may be made up just to fill the disk.
-const MAX_FULL_TEXTS = 5_000_000; // bytes
-
-type FullText = {
-  link: string; // may be empty
-  content: string | null; // from the feed
-  full_html: string | null; // unsafe HTML, null if nobody has asked for it yet
-  full_base_url: string;
-  full_fetched_at: Date;
-};
 
 export const items = (sql: Executor) => ({
   // Newest first, by a date that is never missing or in the future (sort_at).
@@ -160,34 +149,6 @@ export const items = (sql: Executor) => ({
       [userId, itemId]
     );
     return res.rows[0] as StoredItem | undefined;
-  },
-
-  findFullText: async (userId: string, itemId: number) => {
-    const res = await sql.query<FullText>(
-      `SELECT link, content, full_html, full_base_url, full_fetched_at
-       FROM ${ACCESSIBLE} AND items.id = $2`,
-      [userId, itemId]
-    );
-    return res.rows[0] as FullText | undefined;
-  },
-
-  // Changes nothing if the feed, or everyone who saved the article, has no room.
-  setFullText: async (itemId: number, html: string, baseUrl: string) => {
-    await sql.query(
-      `UPDATE items SET full_html = $2, full_base_url = $3, full_fetched_at = now(),
-         search_text = NULL
-       WHERE id = $1 AND $4 >= octet_length($2) + (
-         SELECT coalesce(sum(octet_length(full_html)), 0) FROM items AS others
-         WHERE others.feed_id = items.feed_id
-       ) AND (
-         NOT EXISTS (SELECT 1 FROM item_states WHERE item_id = $1 AND saved_at IS NOT NULL)
-         OR EXISTS (
-           SELECT 1 FROM item_states AS saver WHERE item_id = $1 AND saved_at IS NOT NULL
-             AND ${roomToSave("saver.user_id", "octet_length($2)")}
-         )
-       )`,
-      [itemId, html, baseUrl, MAX_FULL_TEXTS]
-    );
   },
 
   // The BBC counts edits in its ids ("...#1", "...#2"). A new number continues
@@ -292,7 +253,7 @@ export const items = (sql: Executor) => ({
   // user first, so that parallel requests cannot exceed the limit.
   hasRoomToSave: async (userId: string, itemId: number) => {
     const res = await sql.query(
-      `SELECT 1 FROM (SELECT id, feed_id, ${SAVED_SIZE} AS size FROM items) AS new
+      `SELECT 1 FROM (SELECT id, feed_id, ${SIZE} AS size FROM items) AS new
        WHERE id = $2 AND feed_id IN (SELECT feed_id FROM channels WHERE user_id = $1)
          AND NOT ${roomToSave("$1", "new.size")}
          AND NOT EXISTS (SELECT 1 FROM item_states
