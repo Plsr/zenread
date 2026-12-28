@@ -8,20 +8,28 @@ export const listItems = async (
   userId: string,
   list: List,
   unreadOnly: boolean,
+  mutedIds: number[],
   after?: { id: number; sort: number }
 ) => {
-  const items = await db.items.list(userId, list, unreadOnly, PAGE + 1, after);
+  const items = await db.items.list(userId, list, unreadOnly, mutedIds, PAGE + 1, after);
   return { items: items.slice(0, PAGE), more: items.length > PAGE };
 };
 
 // For "Mark all as read": the highest article id of each subscription in the
-// list, and whether anything in it is unread. Also how many articles are hidden.
-export const getNewest = async (userId: string, list: List) => {
-  const rows = await db.items.newest(userId, list);
+// list, and whether anything in it is unread. Also how many articles are hidden
+// for their age and for a muted word.
+export const getNewest = async (
+  userId: string,
+  list: List,
+  unreadOnly: boolean,
+  mutedIds: number[]
+) => {
+  const rows = await db.items.newest(userId, list, unreadOnly, mutedIds);
   return {
     newest: rows.map((row): [number, number] => [row.id, row.newest]),
     hasUnread: rows.some((row) => row.unread),
-    hidden: rows.reduce((sum, row) => sum + row.hidden, 0),
+    old: rows.reduce((sum, row) => sum + row.old, 0),
+    muted: rows.reduce((sum, row) => sum + row.muted, 0),
   };
 };
 
@@ -67,5 +75,6 @@ export const setSaved = (
 export const markAllRead = (
   userId: string,
   newest: [number, number][],
-  showHidden: boolean
-) => db.itemStates.markAllRead(userId, newest, showHidden);
+  showHidden: boolean,
+  mutedIds: number[]
+) => db.itemStates.markAllRead(userId, newest, showHidden, mutedIds);

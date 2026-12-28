@@ -2,7 +2,7 @@ import { toArticleDetails } from "@/data/context/articleDetails";
 import { getListName } from "@/data/context/lists";
 import { getUserId } from "@/data/context/session";
 import { findItem } from "@/data/repositories/items.repo";
-import { withoutOld } from "@/lib/list";
+import { withoutHidden } from "@/lib/list";
 import type { ArticleDetails, Result } from "@/lib/types";
 
 export const getArticlePage = async (
@@ -27,6 +27,6 @@ export const getArticlePage = async (
   }
 
   const article = toArticleDetails(item);
-  if (withoutOld(listId) === String(item.channel_id)) article.feedName = "";
+  if (withoutHidden(listId) === String(item.channel_id)) article.feedName = "";
   return { data: { article, listName } };
 };

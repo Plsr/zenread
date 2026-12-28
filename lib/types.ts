@@ -56,12 +56,17 @@ export type ListPage = {
   scope: string; // what the rows were chosen by; if it changes, start over
 };
 
+// Why the articles with a muted word could not be found. A list is not shown
+// then, rather than with the wrong articles.
+export type MutedError = "lists-loading" | "too-many-lists" | "mutes-too-slow";
+
 export type ListDetails = {
   title: string;
   page: ListPage; // the first
   newest: [number, number][]; // for "Mark all as read"
   hasUnread: boolean;
-  hidden: number; // articles hidden for their age
+  old: number; // articles hidden for their age
+  muted: number; // articles hidden for a word
   showCounts: boolean; // hidden articles are unread, so their number is a count too
   showHidden: boolean; // whether these are in the rows
   unreadOnly: boolean;

@@ -124,6 +124,7 @@ const moveFeed = async (
   // they had for the old one unless they renamed the new one.
   await tx.channels.copyNames(id, newId);
   await tx.channels.copyFolders(id, newId);
+  await tx.mutes.move(id, newId);
   await tx.channels.removeDuplicates(id, newId);
 
   const pairs = await tx.items.match(id, newId);

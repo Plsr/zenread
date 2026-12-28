@@ -4,7 +4,7 @@ import { ExclamationTriangleIcon } from "@heroicons/react/16/solid";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { closeFeeds } from "@/lib/focus";
-import { withoutOld } from "@/lib/list";
+import { withoutHidden } from "@/lib/list";
 
 export const SidebarLink = ({
   list,
@@ -24,7 +24,7 @@ export const SidebarLink = ({
   <Link
     href={`/channel/${list}`}
     title={name}
-    aria-current={withoutOld(String(useParams().listId)) === list ? "true" : undefined}
+    aria-current={withoutHidden(String(useParams().listId)) === list ? "true" : undefined}
     onClick={closeFeeds}
     className={`flex min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-2 text-sm -outline-offset-2 hover:bg-accent/60 aria-[current]:bg-accent ${
       isFolder ? "font-semibold" : "aria-[current]:font-medium"

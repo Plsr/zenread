@@ -32,7 +32,7 @@ export const importOpml = async (
       return { error: "too-many-imports" };
     }
 
-    const known = new Set((await listChannels(userId)).map(({ url }) => url));
+    const known = new Set((await listChannels(userId, null)).map(({ url }) => url));
     const result: ImportResult = { added: 0, skipped: 0, overLimit: 0, invalid: [] };
     let full = false;
 

@@ -1,12 +1,13 @@
 import { formatDistanceToNow } from "date-fns";
 import { getChannels } from "@/data/context/channels";
 import { getListName, getRows } from "@/data/context/lists";
+import { getMuted, getMutes } from "@/data/context/mutes";
 import { getUserId } from "@/data/context/session";
 import { getSettings } from "@/data/context/settings";
 import { getNewest, listSavedItems } from "@/data/repositories/items.repo";
 import { articleTitle, displayDate, feedName } from "@/lib/feeds/display";
 import { parseList } from "@/lib/list";
-import type { ListDetails, Result, SavedArticle } from "@/lib/types";
+import type { ListDetails, MutedError, Result, SavedArticle } from "@/lib/types";
 
 const getSaved = async (userId: string): Promise<SavedArticle[]> =>
   (await listSavedItems(userId)).map((item) => ({
@@ -17,15 +18,20 @@ const getSaved = async (userId: string): Promise<SavedArticle[]> =>
     date: displayDate(item.published_at),
   }));
 
-// Null if the user has no such list.
-const getList = async (userId: string, listId: string): Promise<ListDetails | null> => {
+type List = Result<ListDetails, "list-not-found" | MutedError>;
+
+const getList = async (userId: string, listId: string): Promise<List> => {
   const list = parseList(listId);
   const title = await getListName(userId, listId);
-  if (!list || title === undefined) return null;
+  if (!list || title === undefined) return { error: "list-not-found" };
 
-  const [all, { unreadOnly, showCounts }] = await Promise.all([
+  const mutedIds = await getMuted(userId);
+  if (typeof mutedIds === "string") return { error: mutedIds };
+
+  const [all, { unreadOnly, showCounts }, mutes] = await Promise.all([
     getChannels(userId),
     getSettings(userId),
+    getMutes(userId),
   ]);
   const channels = all.filter(
     ({ id, folder_id, in_all }) =>
@@ -34,8 +40,13 @@ const getList = async (userId: string, listId: string): Promise<ListDetails | nu
       (list.folderId === null || folder_id === list.folderId)
   );
   // Before the articles: what arrives in between must not count as seen.
-  const { newest, hasUnread, hidden } = await getNewest(userId, list);
-  const { rows, more } = await getRows(userId, list, unreadOnly);
+  const { newest, hasUnread, old, muted } = await getNewest(
+    userId,
+    list,
+    unreadOnly,
+    mutedIds
+  );
+  const { rows, more } = await getRows(userId, list, unreadOnly, mutedIds);
 
   // In a combined list, the sidebar marks the feeds with a problem.
   const single = list.channelId === null ? undefined : channels[0];
@@ -44,7 +55,7 @@ const getList = async (userId: string, listId: string): Promise<ListDetails | nu
 
   const emptyMessage = () => {
     if (newest.length > 0) {
-      return unreadOnly ? "No unread articles." : "No recent articles.";
+      return unreadOnly ? "No unread articles." : "All articles are hidden.";
     }
     if (channels.length === 0 && list.folderId === null) {
       return "All your feeds are left out of this list. Choose “Show and hide” in the options of a feed.";
@@ -61,32 +72,36 @@ const getList = async (userId: string, listId: string): Promise<ListDetails | nu
   };
 
   return {
-    title,
-    page: {
-      rows,
-      more,
-      scope: [
-        unreadOnly,
-        ...channels.map((channel) => `${channel.id}:${channel.hide_after_days}`),
-      ].join(),
+    data: {
+      title,
+      page: {
+        rows,
+        more,
+        scope: [
+          unreadOnly,
+          mutes.map(({ id }) => id).join("."),
+          ...channels.map((channel) => `${channel.id}:${channel.hide_after_days}`),
+        ].join(),
+      },
+      newest,
+      hasUnread,
+      old,
+      muted,
+      showCounts,
+      showHidden: list.showHidden,
+      unreadOnly,
+      emptyMessage: emptyMessage(),
+      problem: broken
+        ? {
+            channelId: broken.id,
+            reason: `${broken.error}`,
+            lastWorked:
+              broken.succeeded_at &&
+              formatDistanceToNow(broken.succeeded_at, { addSuffix: true }),
+          }
+        : null,
+      leftOut,
     },
-    newest,
-    hasUnread,
-    hidden,
-    showCounts,
-    showHidden: list.showHidden,
-    unreadOnly,
-    emptyMessage: emptyMessage(),
-    problem: broken
-      ? {
-          channelId: broken.id,
-          reason: `${broken.error}`,
-          lastWorked:
-            broken.succeeded_at &&
-            formatDistanceToNow(broken.succeeded_at, { addSuffix: true }),
-        }
-      : null,
-    leftOut,
   };
 };
 
@@ -95,7 +110,7 @@ export const getListLayout = async (
   listId: string
 ): Promise<
   Result<
-    { saved: Promise<SavedArticle[]> } | { list: Promise<ListDetails | null> },
+    { saved: Promise<SavedArticle[]> } | { list: Promise<List> },
     "unauthenticated" | "no-feeds"
   >
 > => {

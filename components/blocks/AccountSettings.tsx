@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { setShortcuts, setShowCounts, signOut } from "@/actions";
 import type { Account } from "@/lib/types";
 import { Button } from "../ui/button";
@@ -30,6 +31,12 @@ export const AccountSettings = ({
         {shortcuts ? "Turn off shortcuts" : "Turn on shortcuts"}
       </Button>
     </form>
+    <Link
+      href="/mute"
+      className="justify-self-start self-start text-sm underline underline-offset-4"
+    >
+      Muted words
+    </Link>
     <form action={signOut}>
       <Button variant="outline" className="w-full">
         Sign out

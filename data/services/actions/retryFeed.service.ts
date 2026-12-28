@@ -17,7 +17,7 @@ export const retryFeed = async (
 
   const isDone = await refreshDueBriefly();
 
-  const channel = (await listChannels(userId)).find(({ id }) => id === channelId);
+  const channel = (await listChannels(userId, null)).find(({ id }) => id === channelId);
   if (!channel?.broken) return { data: null };
   return { error: isDone ? "still-failing" : "still-loading" };
 };
