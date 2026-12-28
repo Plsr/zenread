@@ -1,5 +1,7 @@
 // What services return to pages and components, ready to render. Types only.
 
+import type { Teaser } from "./feeds/teaser";
+
 // Every service returns this: the data its call site needs, or a string that says
 // what went wrong. The call site decides what to do about each error; the
 // service's return type lists them all.
@@ -83,6 +85,8 @@ export type ArticleDetails = {
   link: string; // may be empty
   // Sanitized, null if too long to show
   body: { html: string; direction: "ltr" | "rtl" } | null;
+  // Set if this is probably not the whole article, with the site that has it
+  teaser: { kind: Teaser; site: string } | null;
   read: boolean;
   saved: boolean;
 };
