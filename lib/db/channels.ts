@@ -79,9 +79,10 @@ export const channels = (sql: Executor) => ({
     return Boolean(res.rowCount);
   },
 
-  // A folder that already has this name is used as it is.
+  // A folder that already has this name is used as it is. Returns false, and
+  // changes nothing, if the user has no such feed.
   moveToNewFolder: async (userId: string, id: number, name: string) => {
-    await sql.query(
+    const res = await sql.query(
       `WITH folder AS (
          INSERT INTO folders (user_id, name)
          SELECT user_id, $3 FROM channels WHERE id = $2 AND user_id = $1
@@ -92,6 +93,7 @@ export const channels = (sql: Executor) => ({
        WHERE channels.id = $2 AND user_id = $1`,
       [userId, id, name]
     );
+    return Boolean(res.rowCount);
   },
 
   rename: async (userId: string, id: number, name: string) => {

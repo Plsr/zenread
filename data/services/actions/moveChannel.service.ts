@@ -28,11 +28,11 @@ export const moveChannel = async (
     if (!(await claim(`move:${userId}`, 600, HOUR))) {
       return { error: "too-many-moves" };
     }
-    if (typeof folder === "object" && folder) {
-      await moveToNewFolder(userId, id, folder.newFolder);
-    } else if (!(await saveFolder(userId, id, folder))) {
-      return { error: "not-found" };
-    }
+    const isMoved =
+      typeof folder === "object" && folder
+        ? await moveToNewFolder(userId, id, folder.newFolder)
+        : await saveFolder(userId, id, folder);
+    if (!isMoved) return { error: "not-found" };
   } catch (error) {
     console.error("Failed to move feed", error);
     return { error: "failed" };
