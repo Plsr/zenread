@@ -12,7 +12,7 @@ import { longId, parseItemId, ReaderError } from "@/lib/util/readerIds";
 import { getFolders } from "./channels";
 import { getMuted } from "./mutes";
 
-// The parts of the Google Reader API that Newsboat and Capy Reader use, served
+// The parts of the Google Reader API that reader apps use, served
 // by app/api/greader. Every function takes the user and only touches articles
 // of feeds they follow, or that they saved. They throw a ReaderError if the
 // request is wrong.
@@ -154,7 +154,9 @@ const getContents = async (userId: string, ids: number[]) => {
       id: longId(item.id),
       title: articleTitle(item.title),
       published: Math.floor(item.sort_at.getTime() / 1000),
+      // NetNewsWire takes the link only from "alternate".
       canonical: item.link ? [{ href: item.link }] : [],
+      alternate: item.link ? [{ href: item.link }] : [],
       summary: { content: html ?? TOO_LONG },
       categories: [
         `${STATE}reading-list`,
