@@ -28,7 +28,7 @@ const getList = async (userId: string, listId: string): Promise<List> => {
   const mutedIds = await getMuted(userId);
   if (typeof mutedIds === "string") return { error: mutedIds };
 
-  const [all, { unreadOnly }, mutes] = await Promise.all([
+  const [all, { unreadOnly, showCounts }, mutes] = await Promise.all([
     getChannels(userId),
     getSettings(userId),
     getMutes(userId),
@@ -87,6 +87,7 @@ const getList = async (userId: string, listId: string): Promise<List> => {
       hasUnread,
       old,
       muted,
+      showCounts,
       showHidden: list.showHidden,
       unreadOnly,
       emptyMessage: emptyMessage(),
