@@ -20,6 +20,7 @@ import { saveArticle as saveArticleService } from "@/data/services/actions/saveA
 import { sendOtp as sendOtpService } from "@/data/services/actions/sendOtp.service";
 import { setDisplay as setDisplayService } from "@/data/services/actions/setDisplay.service";
 import { setFolderCollapsed as setFolderCollapsedService } from "@/data/services/actions/setFolderCollapsed.service";
+import { setShortcuts as setShortcutsService } from "@/data/services/actions/setShortcuts.service";
 import { setShowCounts as setShowCountsService } from "@/data/services/actions/setShowCounts.service";
 import { setUnreadOnly as setUnreadOnlyService } from "@/data/services/actions/setUnreadOnly.service";
 import { signOut as signOutService } from "@/data/services/actions/signOut.service";
@@ -181,12 +182,14 @@ export const markRead = async (itemId: number) => {
   revalidatePath("/", "layout");
 };
 
-// Back to the list, because an open article counts as read.
-export const markUnread = async (listId: string, itemId: number) => {
+// Back to the list, because an open article counts as read. Pass null as the
+// list if the article is not open.
+export const markUnread = async (listId: string | null, itemId: number) => {
   const { error } = await markUnreadService(itemId);
   if (error) redirect("/login");
 
   revalidatePath("/", "layout");
+  if (listId === null) return;
   redirect(`/channel/${parseList(listId) ? listId : ""}`, RedirectType.replace);
 };
 
@@ -337,6 +340,13 @@ export const removeFolder = async (id: number, isOpen: boolean) => {
 export const setFolderCollapsed = async (id: number, collapsed: boolean) => {
   const { error } = await setFolderCollapsedService(id, collapsed);
   if (error) redirect("/login");
+};
+
+export const setShortcuts = async (shortcuts: boolean) => {
+  const { error } = await setShortcutsService(shortcuts);
+  if (error) redirect("/login");
+
+  revalidatePath("/", "layout");
 };
 
 export const setShowCounts = async (show: boolean) => {

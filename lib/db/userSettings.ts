@@ -1,14 +1,18 @@
 import type { Executor } from "./client";
 
-type Settings = { showCounts: boolean; unreadOnly: boolean };
+type Settings = { showCounts: boolean; unreadOnly: boolean; shortcuts: boolean };
 
-const COLUMNS = { showCounts: "show_counts", unreadOnly: "unread_only" };
+const COLUMNS = {
+  showCounts: "show_counts",
+  unreadOnly: "unread_only",
+  shortcuts: "shortcuts",
+};
 
 export const userSettings = (sql: Executor) => ({
   // Undefined if the user never changed a setting.
   find: async (userId: string) => {
     const res = await sql.query<Settings>(
-      `SELECT show_counts AS "showCounts", unread_only AS "unreadOnly"
+      `SELECT show_counts AS "showCounts", unread_only AS "unreadOnly", shortcuts
        FROM user_settings WHERE user_id = $1`,
       [userId]
     );

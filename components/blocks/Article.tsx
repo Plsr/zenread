@@ -40,6 +40,7 @@ export const Article = ({ article, list, listName }: Props) => {
           </div>
           {article.link && (
             <a
+              id="open-original"
               href={article.link}
               target="_blank"
               rel="noopener noreferrer"

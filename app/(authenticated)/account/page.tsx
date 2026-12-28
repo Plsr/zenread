@@ -13,7 +13,7 @@ const AccountPage = async () => {
     redirect("/login");
   }
 
-  const { email, showCounts } = data;
+  const { email, showCounts, shortcuts } = data;
 
   return (
     <main className="mx-auto flex w-full max-w-sm flex-col gap-8 p-6 lg:pt-16">
@@ -30,7 +30,7 @@ const AccountPage = async () => {
           <bdi className="font-medium wrap-anywhere text-foreground">{email}</bdi>
         </p>
       </div>
-      <AccountSettings showCounts={showCounts} />
+      <AccountSettings showCounts={showCounts} shortcuts={shortcuts} />
     </main>
   );
 };
