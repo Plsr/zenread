@@ -14,6 +14,7 @@ test("a text that says there is more is a teaser", () => {
     `${PARAGRAPH}<p><a href="https://example.com/1">Continue reading <b>Bees</b> →</a></p>`,
     `${PARAGRAPH}<p>And then… <a href="https://example.com/1">more</a></p>`,
     `${PARAGRAPH}<p><a href="https://example.com/1">Weiterlesen</a></p>`,
+    `${PARAGRAPH}<p>“And then…”</p>`,
     `${PARAGRAPH}<p>And then [&#8230;]</p><p>The post <a href="https://example.com/1">Bees</a> appeared first on <a href="https://example.com">Blog</a>.</p>`,
   ]) {
     assert.equal(findTeaser(html), "cut", html.slice(PARAGRAPH.length));
@@ -37,6 +38,15 @@ test("anything else is a whole article", () => {
     `${PARAGRAPH}<p>The post <a href="https://example.com/1">Bees</a> appeared first on <a href="https://example.com">Blog</a>.</p>`,
     `${PARAGRAPH.repeat(5)}<p>And so on...</p>`,
     `${PARAGRAPH.repeat(5)}<p><a href="https://example.com/2">Read more</a> about wasps</p>`,
+    `${PARAGRAPH}<p><a href="https://example.com/2">Read more</a> about wasps</p>`,
+    `${PARAGRAPH}<p><a href="https://example.com/2">Read more about wasps</a></p>`,
+    `${PARAGRAPH}<p><a href="https://example.com/2">Learn more about wasps</a></p>`,
+    `${PARAGRAPH}<p><a href="https://example.com/a.png">View full size</a></p>`,
+    `${PARAGRAPH}<p><a href="https://example.com/2">Пчёлы: read more</a></p>`,
+    `${PARAGRAPH}<p><a href="https://example.com/2">more</a> пчёл</p>`,
+    `${PARAGRAPH}<p>Then call log(...)</p>`,
+    `${PARAGRAPH}<p>Then look at items[...]</p>`,
+    `<p>The post <a href="https://example.com/2">Wasps</a> is good.</p>${PARAGRAPH}<p>It first appeared on <a href="https://example.com">Blog</a>.</p>`,
     `${PARAGRAPH.repeat(100)}<p>And so on...</p>`,
     '<img src="https://example.com/comic.png">',
     `<p>${SENTENCE}</p><iframe src="https://www.youtube.com/embed/1"></iframe>`,

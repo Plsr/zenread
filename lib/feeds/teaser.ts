@@ -15,12 +15,14 @@ const MAX_HTML = 20_000;
 const MEDIA = /<(img|video|audio|iframe)\b/i;
 // What is complete as it is: something to play, code or a table.
 const WHOLE = /<(video|audio|iframe|pre|table)\b/i;
-const ELLIPSIS = /(…|\.\.\.)[\])}"”’»\s]*$/;
+// At the end of a sentence or in brackets of its own, unlike "log(...)" in code.
+const ELLIPSIS = /((…|\.\.\.)|(^|\s)[[(]\s?(…|\.\.\.)\s?[\])])["”’»\s]*$/;
+// What a link to the rest says. It may go on with the title of the article.
 const READ_MORE =
-  /^\W*(((read|see|view|learn) (the )?(more|full|rest|entire|whole)|(continue|keep) reading|full (story|article|post)|weiterlesen|mehr lesen|lire (la suite|plus)|leer más|seguir leyendo|leggi (tutto|di più)|continua a leggere|leia mais|continuar? lendo|lees (meer|verder)|læs mere|läs mer|les mer)(?!\p{L})|(more|mehr)\W*$)/iu;
+  /^[^\p{L}\p{N}]*(((read|see) (the )?(more|full|rest|entire|whole)(?! about)|(continue|keep) reading|full (story|article|post)|weiterlesen|mehr lesen|lire (la suite|plus)|leer más|seguir leyendo|leggi (tutto|di più)|continua a leggere|leia mais|continuar? lendo|lees (meer|verder)|læs mere|läs mer|les mer)(?!\p{L})|(more|mehr)[^\p{L}\p{N}]*$)/iu;
 // WordPress adds this to whole articles and teasers alike.
 const WORDPRESS_FOOTER =
-  /<p>\s*The post <a [\s\S]*?(appeared first on|first appeared on) <a [\s\S]*$/i;
+  /<p>\s*The post <a (?:(?!<\/p>)[\s\S])*?(appeared first on|first appeared on) <a [\s\S]*$/i;
 
 const plain = (html: string) =>
   decode(html.replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
@@ -33,10 +35,13 @@ export const findTeaser = (html: string): Teaser | null => {
   if (!text) return MEDIA.test(article) ? null : "empty";
   if (text.length > CUT_TEXT) return null;
 
-  // The last link, with whatever follows it.
-  const link = article.lastIndexOf("<a ");
-  const last = link === -1 ? "" : plain(article.slice(link));
-  if (ELLIPSIS.test(text) || (last.length < 300 && READ_MORE.test(last))) return "cut";
+  if (ELLIPSIS.test(text)) return "cut";
+  // Only a link at the very end leads to the rest.
+  const start = article.lastIndexOf("<a ");
+  if (start !== -1) {
+    const [link, after = ""] = article.slice(start).split("</a>");
+    if (READ_MORE.test(plain(link)) && !/[\p{L}\p{N}]/u.test(plain(after))) return "cut";
+  }
 
   return text.length < SHORT_TEXT && !WHOLE.test(article) ? "short" : null;
 };
