@@ -1,4 +1,4 @@
-import { getRows } from "@/data/context/lists";
+import { getListName, getRows } from "@/data/context/lists";
 import { getUserId } from "@/data/context/session";
 import { claim, HOUR } from "@/data/repositories/limits.repo";
 import { parseList } from "@/lib/list";
@@ -24,5 +24,10 @@ export const loadMore = async (
   // Reads only, but a lot.
   if (!(await claim(`more:${userId}`, 600, HOUR))) return { error: "too-many-pages" };
 
-  return { data: await getRows(userId, list, unreadOnly, after) };
+  const page = await getRows(userId, list, unreadOnly, after);
+  // The end of the list, or it was deleted since.
+  if (page.rows.length === 0 && !(await getListName(userId, listId))) {
+    return { error: "list-not-found" };
+  }
+  return { data: page };
 };
