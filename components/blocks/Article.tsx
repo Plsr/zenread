@@ -6,6 +6,7 @@ import { FullText } from "./FullText";
 import { ItemContent } from "./ItemContent";
 import { ReadState } from "./ReadState";
 import { SaveButton } from "./SaveButton";
+import { TeaserNote } from "./TeaserNote";
 
 type Props = {
   article: ArticleDetails;
@@ -64,6 +65,7 @@ export const Article = ({ article, list, listName }: Props) => {
           }
         >
           <ItemContent body={article.body} />
+          {article.teaser && <TeaserNote teaser={article.teaser} link={article.link} />}
         </FullText>
       </article>
     </div>
