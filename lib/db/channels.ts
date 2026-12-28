@@ -43,6 +43,24 @@ export const channels = (sql: Executor) => ({
     return res.rows;
   },
 
+  // For phone apps, with the feed's own title where the user gave no name.
+  listNamed: async (userId: string) => {
+    const res = await sql.query<{
+      id: number;
+      url: string;
+      name: string | null;
+      folder: string | null;
+    }>(
+      `SELECT channels.id, channels.url, folders.name AS folder,
+         coalesce(nullif(channels.name, ''), nullif(title, '')) AS name
+       FROM channels JOIN feeds ON feeds.id = feed_id
+         LEFT JOIN folders ON folders.id = folder_id
+       WHERE channels.user_id = $1 ORDER BY channels.id`,
+      [userId]
+    );
+    return res.rows;
+  },
+
   // Returns the subscription, which may already exist.
   insert: async (userId: string, url: string, name: string) => {
     // The no-op update makes RETURNING include an existing row.

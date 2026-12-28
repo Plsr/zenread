@@ -1,7 +1,7 @@
 import { ACCESSIBLE } from "./accessible";
 import type { List } from "@/lib/list";
 import type { Executor } from "./client";
-import { roomToSave, SIZE } from "./storage";
+import { roomToSave, savingRoom, SIZE } from "./storage";
 
 type ListItem = {
   id: number;
@@ -53,6 +53,35 @@ const OLD = `(hide_after_days IS NOT NULL AND item_states.item_id IS NULL
 const muted = (ids: string) => `(saved_at IS NULL AND items.id = ANY (${ids}::int[]))`;
 
 export const hidden = (ids: string) => `(${OLD} OR ${muted(ids)})`;
+
+// What a phone app asks for: a feed, a folder by its name, all followed feeds,
+// or one of two states
+export type Stream =
+  | { channelId: number }
+  | { folderName: string }
+  | "followed"
+  | "read"
+  | "saved";
+
+type ReaderItem = {
+  id: number;
+  title: string; // may be empty
+  link: string; // may be empty
+  content: string | null; // unsafe HTML, null if too long to show
+  sort_at: Date;
+  read: boolean;
+  saved: boolean;
+  channel_id: number | null; // null if the user no longer follows the feed
+  name: string | null; // of the feed
+  url: string; // of the feed
+  base_url: string; // of the feed, for articles without a link
+};
+
+const IN_STREAM = {
+  followed: "channels.id IS NOT NULL",
+  read: "channels.id IS NOT NULL AND read_at IS NOT NULL",
+  saved: "saved_at IS NOT NULL",
+};
 
 export const items = (sql: Executor) => ({
   // Newest first, by a date that is never missing or in the future (sort_at).
@@ -121,6 +150,63 @@ export const items = (sql: Executor) => ({
          OFFSET 0 -- so that each condition is evaluated once
        ) AS list GROUP BY id`,
       [userId, channelId, folderId, showHidden, unreadOnly, mutedIds]
+    );
+    return res.rows;
+  },
+
+  // Ids for phone apps, newest arrival first, from below `before`. Paging by id
+  // stays correct while articles arrive or are marked read between two pages.
+  // Hidden articles are left out as on the web, but feeds outside "All" are not:
+  // apps take what is missing for read.
+  listIds: async (
+    userId: string,
+    stream: Stream,
+    options: { unreadOnly: boolean; since: number; before: number; limit: number },
+    mutedIds: number[]
+  ) => {
+    const [inStream, value] =
+      typeof stream === "string"
+        ? [IN_STREAM[stream]]
+        : "channelId" in stream
+          ? ["channels.id = $6", stream.channelId]
+          : [
+              "channels.folder_id = (SELECT id FROM folders WHERE user_id = $1 AND name = $6)",
+              stream.folderName,
+            ];
+    const res = await sql.query<{ id: number }>(
+      `SELECT items.id FROM ${ACCESSIBLE} AND ${inStream} AND NOT ${hidden("$5")}
+         ${options.unreadOnly ? "AND read_at IS NULL" : ""}
+         AND items.id < $2 AND items.created_at >= to_timestamp($3)
+       ORDER BY items.id DESC LIMIT $4`,
+      [
+        userId,
+        options.before,
+        options.since,
+        options.limit,
+        mutedIds,
+        ...(value === undefined ? [] : [value]),
+      ]
+    );
+    return res.rows.map(({ id }) => id);
+  },
+
+  // Leaves out the older ones after `maxBytes` of articles.
+  listByIds: async (userId: string, ids: number[], maxBytes: number) => {
+    const res = await sql.query<ReaderItem>(
+      `SELECT items.id, items.title, link, content, sort_at,
+         read_at IS NOT NULL AS read, saved_at IS NOT NULL AS saved,
+         channels.id AS channel_id, feeds.url, base_url,
+         coalesce(nullif(channels.name, ''), nullif(feeds.title, '')) AS name
+       FROM ${ACCESSIBLE} AND items.id IN (
+         SELECT id FROM (
+           SELECT id, sum(bytes) OVER (ORDER BY id DESC) - bytes AS bytes_before
+           FROM items, coalesce(octet_length(content), 0) AS bytes
+           WHERE id = ANY ($2::int[])
+         ) AS sized
+         WHERE bytes_before < $3
+       )
+       ORDER BY items.id DESC`,
+      [userId, ids, maxBytes]
     );
     return res.rows;
   },
@@ -249,18 +335,21 @@ export const items = (sql: Executor) => ({
     return new Set(frozen.rows.map((row) => row.guid));
   },
 
-  // Whether the user has room to save this article, or already has. Lock the
-  // user first, so that parallel requests cannot exceed the limit.
-  hasRoomToSave: async (userId: string, itemId: number) => {
-    const res = await sql.query(
-      `SELECT 1 FROM (SELECT id, feed_id, ${SIZE} AS size FROM items) AS new
-       WHERE id = $2 AND feed_id IN (SELECT feed_id FROM channels WHERE user_id = $1)
-         AND NOT ${roomToSave("$1", "new.size")}
+  // Those of these articles of followed feeds that the user has not saved, newest
+  // first, and how many bytes they can still save. Lock the user first, so that
+  // parallel requests cannot exceed the limit.
+  sizesToSave: async (userId: string, itemIds: number[]) => {
+    const res = await sql.query<{ id: number; size: number; room: number }>(
+      `SELECT id, ${SIZE} AS size, room
+       FROM items, (SELECT ${savingRoom("$1")}::float8 AS room) AS saved
+       WHERE id = ANY ($2::int[])
+         AND feed_id IN (SELECT feed_id FROM channels WHERE user_id = $1)
          AND NOT EXISTS (SELECT 1 FROM item_states
-           WHERE item_id = $2 AND user_id = $1 AND saved_at IS NOT NULL)`,
-      [userId, itemId]
+           WHERE item_id = items.id AND user_id = $1 AND saved_at IS NOT NULL)
+       ORDER BY id DESC`,
+      [userId, itemIds]
     );
-    return !res.rowCount;
+    return res.rows;
   },
 
   // Deletes the articles that left the feed first until the others, without

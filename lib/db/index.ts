@@ -1,6 +1,7 @@
 import "server-only";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { appPasswords } from "./appPasswords";
 import { channels } from "./channels";
 import { type Executor, pool } from "./client";
 import { feeds } from "./feeds";
@@ -20,6 +21,7 @@ import { userSettings } from "./userSettings";
 // The only way to the database, and the only folder with SQL. Repositories see
 // tables with named operations, so an ORM can replace what is behind them.
 const createDb = (sql: Executor) => ({
+  appPasswords: appPasswords(sql),
   channels: channels(sql),
   feeds: feeds(sql),
   folders: folders(sql),
@@ -44,6 +46,7 @@ const createDb = (sql: Executor) => ({
 
 export { isAccountFull, isDuplicate, isInvalidData } from "./errors";
 export type { ClaimedFeed } from "./feeds";
+export type { Stream } from "./items";
 
 export type Db = ReturnType<typeof createDb>;
 

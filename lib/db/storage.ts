@@ -7,11 +7,17 @@ const MAX_SAVED_BYTES = 100 * 1024 * 1024;
 export const SIZE = `(octet_length(guid) + octet_length(title) + octet_length(link)
   + octet_length(excerpt) + coalesce(octet_length(content), 0))`;
 
-// SQL: whether the saved articles of a user, plus some bytes, are within the limit
-export const roomToSave = (user: string, extra: string) => `(
-  SELECT coalesce(sum(${SIZE}), 0) + ${extra} <= ${MAX_SAVED_BYTES}
-  FROM item_states JOIN items ON items.id = item_id
+// SQL: how much the saved articles of a user take up
+const savedBytes = (user: string) => `(
+  SELECT coalesce(sum(${SIZE}), 0) FROM item_states JOIN items ON items.id = item_id
   WHERE user_id = ${user} AND saved_at IS NOT NULL)`;
+
+// SQL: how many bytes the user can still save, negative if over the limit
+export const savingRoom = (user: string) => `(${MAX_SAVED_BYTES} - ${savedBytes(user)})`;
+
+// SQL: whether the saved articles of a user, plus some bytes, are within the limit
+export const roomToSave = (user: string, extra: string) =>
+  `(${savedBytes(user)} + ${extra} <= ${MAX_SAVED_BYTES})`;
 
 export const storage = (sql: Executor) => ({
   // Above this size no new articles are stored, so that feeds cannot fill the

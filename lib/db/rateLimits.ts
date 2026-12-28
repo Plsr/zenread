@@ -17,6 +17,13 @@ export const rateLimits = (sql: Executor) => ({
     return Boolean(res.rowCount);
   },
 
+  release: async (key: string) => {
+    await sql.query(
+      "UPDATE rate_limits SET count = count - 1 WHERE key = $1 AND count > 0",
+      [key]
+    );
+  },
+
   removeExpired: async () => {
     await sql.query("DELETE FROM rate_limits WHERE resets_at <= now()");
   },

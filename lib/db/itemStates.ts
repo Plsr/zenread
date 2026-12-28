@@ -28,6 +28,48 @@ export const itemStates = (sql: Executor) => ({
     return Boolean(res.rowCount);
   },
 
+  // Marks several articles as read or saved, or not. Unread keeps the row, as in
+  // setRead. What is already set keeps its time.
+  setMany: async (
+    userId: string,
+    itemIds: number[],
+    state: "read" | "saved",
+    value: boolean
+  ) => {
+    const column = state === "read" ? "read_at" : "saved_at";
+    await sql.query(
+      `INSERT INTO item_states AS state (user_id, item_id, ${column})
+       SELECT $1, items.id, CASE WHEN $3 THEN now() END
+       FROM ${ACCESSIBLE} AND items.id = ANY ($2::int[])
+       ORDER BY items.id
+       ON CONFLICT (user_id, item_id) DO UPDATE
+         SET ${column} = CASE WHEN $3 THEN coalesce(state.${column}, now()) END`,
+      [userId, itemIds, value]
+    );
+  },
+
+  // Those that arrived until then, in microseconds, or all if it is 0. Hidden
+  // articles stay unread.
+  markFeedRead: async (
+    userId: string,
+    channelId: number,
+    until: number,
+    mutedIds: number[]
+  ) => {
+    await sql.query(
+      `INSERT INTO item_states AS state (user_id, item_id, read_at)
+       SELECT channels.user_id, items.id, now()
+       FROM items JOIN channels USING (feed_id)
+         LEFT JOIN item_states ON item_id = items.id AND item_states.user_id = channels.user_id
+       WHERE channels.id = $2 AND channels.user_id = $1 AND NOT ${hidden("$4")}
+         AND ($3::float8 = 0 OR items.created_at <= to_timestamp($3 / 1000000))
+       ORDER BY items.id
+       ON CONFLICT (user_id, item_id) DO UPDATE SET read_at = excluded.read_at
+       WHERE state.read_at IS NULL`,
+      [userId, channelId, until, mutedIds]
+    );
+  },
+
   // Up to and including the article with this id.
   markAllRead: async (
     userId: string,

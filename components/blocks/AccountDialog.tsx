@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRef } from "react";
 import { closeFeeds, returnFocus } from "@/lib/focus";
 import type { Account } from "@/lib/types";
@@ -43,6 +44,12 @@ export const AccountDialog = ({ email, ...settings }: Account) => {
           </DialogDescription>
         </DialogHeader>
         <AccountSettings {...settings} />
+        <Link
+          href="/account#app-passwords"
+          className="justify-self-start text-sm underline underline-offset-4"
+        >
+          Connect a phone app
+        </Link>
       </DialogContent>
     </Dialog>
   );
