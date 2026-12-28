@@ -1,4 +1,5 @@
-import type { ListDetails } from "@/lib/types";
+import type { ListDetails, MutedError, Result } from "@/lib/types";
+import { mutedErrors } from "@/lib/util/mutedErrors";
 import { ItemsList } from "./ItemsList";
 import { RetryFeed } from "./RetryFeed";
 
@@ -11,19 +12,21 @@ export const RssItemsList = async ({
   list: loading,
 }: {
   listId: string;
-  list: Promise<ListDetails | null>; // null if the user has no such list
+  list: Promise<Result<ListDetails, "list-not-found" | MutedError>>;
 }) => {
-  const list = await loading;
+  const { data, error } = await loading;
 
-  if (!list) {
+  if (error) {
     return (
       <Message>
-        {listId.startsWith("folder-") ? "Folder" : "Feed"} not found.
+        {error === "list-not-found"
+          ? `${listId.startsWith("folder-") ? "Folder" : "Feed"} not found.`
+          : mutedErrors[error]}
       </Message>
     );
   }
 
-  const { problem, leftOut, ...rest } = list;
+  const { problem, leftOut, ...rest } = data;
 
   return (
     <ItemsList

@@ -13,13 +13,6 @@ type FoundItem = {
 };
 
 export const search = (sql: Executor) => ({
-  // For the rest of the transaction. isTimeout recognizes the error.
-  limitTime: async (milliseconds: number) => {
-    await sql.query("SELECT set_config('statement_timeout', $1, true)", [
-      String(milliseconds),
-    ]);
-  },
-
   // The articles that contain every word, newest first. They must contain the
   // literal words as they are. The pattern finds the first match.
   // Words are quoted, so nothing the user types is read as an operator. The

@@ -5,7 +5,7 @@ import { unstable_rethrow, useSelectedLayoutSegment } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { loadMore, markAllRead, setUnreadOnly } from "@/actions";
 import { focusFirst } from "@/lib/focus";
-import { mergeRows, withoutOld } from "@/lib/list";
+import { mergeRows, withoutHidden } from "@/lib/list";
 import type { ListDetails } from "@/lib/types";
 import { Button } from "../ui/button";
 import { ArticleDate } from "./feed";
@@ -27,7 +27,8 @@ const headerButton =
 
 export const ItemsList = (props: Props) => {
   const { listId, title, page, newest, hasUnread, unreadOnly } = props;
-  const { hidden, showCounts, showHidden, emptyMessage, notice } = props;
+  const { old, muted, showCounts, showHidden, emptyMessage, notice } = props;
+  const hidden = old + muted;
   const openId = useSelectedLayoutSegment();
   const [shown, setShown] = useState({ ...page, page, restart: false });
   const [pending, startTransition] = useTransition();
@@ -86,11 +87,13 @@ export const ItemsList = (props: Props) => {
   const markAll = () =>
     run(async () => {
       setShown((shown) => ({ ...shown, restart: true }));
+      let failed = true;
       try {
-        await markAllRead(newest, showHidden);
-      } catch (error) {
-        setShown((shown) => ({ ...shown, restart: false }));
-        throw error;
+        const message = await markAllRead(newest, showHidden);
+        failed = Boolean(message);
+        return message;
+      } finally {
+        if (failed) setShown((shown) => ({ ...shown, restart: false }));
       }
     });
 
@@ -163,14 +166,18 @@ export const ItemsList = (props: Props) => {
         </div>
       </div>
       {(hidden > 0 || showHidden) && (
-        <p className="border-b px-4 py-2 text-xs text-muted-foreground">
-          {hidden > 0 && !showCounts
-            ? "Older articles"
-            : `${hidden || "No"} older ${hidden === 1 ? "article" : "articles"}`}{" "}
-          {showHidden && hidden ? "shown" : "hidden"}{" "}
+        <p className="border-b px-4 py-2 text-xs text-muted-foreground first-letter:uppercase">
+          {[
+            old && (showCounts ? `${old} older` : "older"),
+            muted && (showCounts ? `${muted} muted` : "muted"),
+          ]
+            .filter(Boolean)
+            .join(" and ") || "No hidden"}{" "}
+          {hidden === 1 && showCounts ? "article" : "articles"}{" "}
+          {hidden > 0 && (showHidden ? "shown" : "hidden")}{" "}
           <Link
             id="toggle-hidden"
-            href={`/channel/${showHidden ? withoutOld(listId) : `${listId}-old`}`}
+            href={`/channel/${showHidden ? withoutHidden(listId) : `${listId}-hidden`}`}
             onClick={() => {
               toggledHidden = true;
             }}
@@ -178,7 +185,7 @@ export const ItemsList = (props: Props) => {
           >
             {!showHidden ? "Show" : hidden ? "Hide" : "Back"}
             <span className="sr-only">
-              {showHidden && !hidden ? " to the list" : " older articles"}
+              {showHidden && !hidden ? " to the list" : " hidden articles"}
             </span>
           </Link>
         </p>

@@ -31,7 +31,7 @@ export const addChannel = async (
   if (!url) return { error: "invalid-address" };
 
   // Opens the feed even if its server is down right now.
-  const channels = await listChannels(userId);
+  const channels = await listChannels(userId, null);
   const subscribed = (url: string) => channels.find((c) => c.url === url)?.id;
   let channelId = subscribed(url);
   if (channelId !== undefined) return { data: { channelId } };

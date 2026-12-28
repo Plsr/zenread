@@ -5,8 +5,8 @@ import { mergeRows, parseList } from "./list.ts";
 test("reads the address of a list", () => {
   assert.deepEqual(parseList("all"), { channelId: null, folderId: null, showHidden: false });
   assert.deepEqual(parseList("folder-7"), { channelId: null, folderId: 7, showHidden: false });
-  assert.deepEqual(parseList("42-old"), { channelId: 42, folderId: null, showHidden: true });
-  for (const key of ["", "0", "-1", "1.5", "4x", "folder-", "-old", "42-old-old", "9999999999", "All"]) {
+  assert.deepEqual(parseList("42-hidden"), { channelId: 42, folderId: null, showHidden: true });
+  for (const key of ["", "0", "-1", "1.5", "4x", "folder-", "-hidden", "42-hidden-hidden", "9999999999", "All"]) {
     assert.equal(parseList(key), undefined);
   }
 });

@@ -2,7 +2,9 @@ import { db, isAccountFull, isInvalidData, transaction } from "@/lib/db";
 import type { Feed } from "@/lib/feeds/feed";
 import { storeFeed } from "./feeds.repo";
 
-export const listChannels = (userId: string) => db.channels.list(userId);
+// Without unread counts if mutedIds, the articles with a muted word, is null.
+export const listChannels = (userId: string, mutedIds: number[] | null) =>
+  db.channels.list(userId, mutedIds);
 
 // Returns the id of the subscription, which may already exist, or "full" if the
 // account has its maximum of feeds. Pass the feed if it was just loaded, so that

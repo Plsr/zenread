@@ -8,6 +8,8 @@ import { folders } from "./folders";
 import { heartbeat } from "./heartbeat";
 import { items } from "./items";
 import { itemStates } from "./itemStates";
+import { createLimiter } from "./limiter";
+import { mutes } from "./mutes";
 import { otpCooldown } from "./otpCooldown";
 import { rateLimits } from "./rateLimits";
 import { search } from "./search";
@@ -24,15 +26,23 @@ const createDb = (sql: Executor) => ({
   heartbeat: heartbeat(sql),
   items: items(sql),
   itemStates: itemStates(sql),
+  mutes: mutes(sql),
   otpCooldown: otpCooldown(sql),
   rateLimits: rateLimits(sql),
   search: search(sql),
   storage: storage(sql),
   users: users(sql),
   userSettings: userSettings(sql),
+
+  // For the rest of the transaction. isTimeout recognizes the error.
+  limitTime: async (milliseconds: number) => {
+    await sql.query("SELECT set_config('statement_timeout', $1, true)", [
+      String(milliseconds),
+    ]);
+  },
 });
 
-export { isAccountFull, isDuplicate, isInvalidData, isTimeout } from "./errors";
+export { isAccountFull, isDuplicate, isInvalidData } from "./errors";
 export type { ClaimedFeed } from "./feeds";
 
 export type Db = ReturnType<typeof createDb>;
@@ -57,6 +67,8 @@ export const transaction = async <T>(run: (tx: Db) => Promise<T>) => {
     throw error;
   }
 };
+
+export const limiter = createLimiter(transaction);
 
 export const applySchema = async () => {
   await pool.query(await readFile(join(process.cwd(), "lib/db/schema.sql"), "utf8"));

@@ -1,5 +1,5 @@
 // A list of articles, named by the first part of its address: "all",
-// "folder-7", or "42" for the subscription with that id. With "-old" after it,
+// "folder-7", or "42" for the subscription with that id. With "-hidden" after it,
 // the list includes the articles its feeds hide.
 export type List = {
   channelId: number | null;
@@ -7,10 +7,10 @@ export type List = {
   showHidden: boolean;
 };
 
-export const withoutOld = (key: string) => key.replace(/-old$/, "");
+export const withoutHidden = (key: string) => key.replace(/-hidden$/, "");
 
 export const parseList = (key: string): List | undefined => {
-  const name = withoutOld(key);
+  const name = withoutHidden(key);
   const showHidden = name !== key;
   if (name === "all") return { channelId: null, folderId: null, showHidden };
 

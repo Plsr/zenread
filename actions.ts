@@ -10,6 +10,7 @@ import { markAllRead as markAllReadService } from "@/data/services/actions/markA
 import { markRead as markReadService } from "@/data/services/actions/markRead.service";
 import { markUnread as markUnreadService } from "@/data/services/actions/markUnread.service";
 import { moveChannel as moveChannelService } from "@/data/services/actions/moveChannel.service";
+import { mute as muteService } from "@/data/services/actions/mute.service";
 import { refreshFeeds as refreshFeedsService } from "@/data/services/actions/refreshFeeds.service";
 import { removeChannel as removeChannelService } from "@/data/services/actions/removeChannel.service";
 import { removeFolder as removeFolderService } from "@/data/services/actions/removeFolder.service";
@@ -25,10 +26,12 @@ import { setShowCounts as setShowCountsService } from "@/data/services/actions/s
 import { setUnreadOnly as setUnreadOnlyService } from "@/data/services/actions/setUnreadOnly.service";
 import { showFullText as showFullTextService } from "@/data/services/actions/showFullText.service";
 import { signOut as signOutService } from "@/data/services/actions/signOut.service";
+import { unmute as unmuteService } from "@/data/services/actions/unmute.service";
 import { verifyOtp as verifyOtpService } from "@/data/services/actions/verifyOtp.service";
 import { parseList } from "@/lib/list";
 import type { FeedLink, ImportResult } from "@/lib/types";
 import { COOKIE_NAME } from "@/lib/util/constants";
+import { mutedErrors } from "@/lib/util/mutedErrors";
 
 type AddChannelState = {
   status: string;
@@ -240,12 +243,14 @@ export const showFullText = async (itemId: number) => {
   return { error: messages[error] ?? error }; // else it says why there is no text
 };
 
+// Returns an error message, if any.
 export const markAllRead = async (
   newest: [number, number][],
   showHidden: boolean
 ) => {
   const { error } = await markAllReadService(newest, showHidden);
-  if (error) redirect("/login");
+  if (error === "unauthenticated") redirect("/login");
+  if (error) return mutedErrors[error];
 
   revalidatePath("/", "layout");
 };
@@ -265,6 +270,7 @@ export const loadMore = async (
     case "too-many-pages":
       return { error: "You are loading articles very fast. Try again in an hour" };
   }
+  if (error) return { error: mutedErrors[error] };
   return data;
 };
 
@@ -368,6 +374,39 @@ export const setShowCounts = async (show: boolean) => {
   if (error) redirect("/login");
 
   revalidatePath("/", "layout");
+};
+
+// The field "feed" is the id of a subscription, or empty for all feeds. Returns
+// an error message, if any.
+export const mute = async (formData: FormData) => {
+  const { error } = await muteService(
+    String(formData.get("word") ?? ""),
+    Number(formData.get("feed")) || null
+  );
+  if (error === "unauthenticated") redirect("/login");
+  if (error) {
+    return {
+      "word-too-long": "Enter at most 100 characters",
+      "no-word": "Enter a word with letters or digits",
+      "not-followed": "You no longer follow this feed",
+      "too-many": "You can mute at most 50 words. Remove one first",
+      "too-long": "Your muted words can have 1000 characters together. Remove one first",
+      failed: "Could not mute the word",
+    }[error];
+  }
+
+  revalidatePath("/", "layout");
+  return "";
+};
+
+// Returns an error message, if any.
+export const unmute = async (id: number) => {
+  const { error } = await unmuteService(id);
+  if (error === "unauthenticated") redirect("/login");
+  if (error) return "Could not remove the word";
+
+  revalidatePath("/", "layout");
+  return "";
 };
 
 export const signOut = async () => {

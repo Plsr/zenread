@@ -1,5 +1,5 @@
 import type { Executor } from "./client";
-import { HIDDEN } from "./items";
+import { hidden } from "./items";
 
 type FollowedChannel = {
   id: number;
@@ -19,7 +19,8 @@ type FollowedChannel = {
 // There is no Row Level Security: every query for a user must be scoped to
 // user_id. Those that take a feed instead are for refreshing.
 export const channels = (sql: Executor) => ({
-  list: async (userId: string) => {
+  // Without unread counts if mutedIds is null.
+  list: async (userId: string, mutedIds: number[] | null) => {
     const res = await sql.query<FollowedChannel>(
       // The time matters too: pressing refresh during a short outage quickly
       // adds up failures.
@@ -31,12 +32,13 @@ export const channels = (sql: Executor) => ({
            SELECT items.feed_id, count(*)::int AS unread
            FROM channels JOIN items USING (feed_id)
              LEFT JOIN item_states ON item_id = items.id AND item_states.user_id = $1
-           WHERE channels.user_id = $1 AND read_at IS NULL AND NOT ${HIDDEN}
+           WHERE channels.user_id = $1 AND read_at IS NULL AND $2::int[] IS NOT NULL
+             AND NOT ${hidden("$2")}
              AND NOT EXISTS (SELECT 1 FROM user_settings WHERE user_id = $1 AND NOT show_counts)
            GROUP BY items.feed_id
          ) AS counts USING (feed_id)
        WHERE user_id = $1 ORDER BY channels.id`,
-      [userId]
+      [userId, mutedIds]
     );
     return res.rows;
   },
