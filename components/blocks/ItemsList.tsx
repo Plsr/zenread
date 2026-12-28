@@ -125,7 +125,7 @@ export const ItemsList = (props: Props) => {
           id="feed-title"
           tabIndex={-1}
           title={title}
-          className="truncate text-sm font-semibold"
+          className="truncate font-semibold"
         >
           <bdi>{title}</bdi>
         </h2>
@@ -207,7 +207,7 @@ export const ItemsList = (props: Props) => {
               href={`/channel/${listId}/${id}`}
               aria-current={openId === String(id) ? "page" : undefined}
               data-read={read || undefined}
-              className="group/item relative block px-4 py-3 wrap-anywhere -outline-offset-2 hover:bg-accent/60 aria-[current]:bg-accent"
+              className="relative block px-4 py-3 wrap-anywhere -outline-offset-2 hover:bg-accent/60 aria-[current]:bg-accent"
             >
               {!read && (
                 <>
@@ -220,7 +220,13 @@ export const ItemsList = (props: Props) => {
               )}
               <h3
                 dir="auto"
-                className="mb-1 text-sm leading-snug font-semibold group-data-read/item:font-normal group-data-read/item:text-foreground/70"
+                className={`mb-1 text-sm leading-snug ${
+                  !read
+                    ? "font-semibold"
+                    : openId === String(id)
+                      ? "font-medium"
+                      : "text-foreground/70"
+                }`}
               >
                 {title}
               </h3>

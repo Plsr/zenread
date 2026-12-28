@@ -2,6 +2,14 @@
   line-height: 1.6;
 }
 
+.itemContent > :first-child {
+  margin-top: 0;
+}
+
+.itemContent > :last-child {
+  margin-bottom: 0;
+}
+
 .itemContent :is(p, ul, ol, blockquote, pre, table, figure, img) {
   margin-bottom: 1.25em;
 }
@@ -90,6 +98,21 @@
   .itemContent img {
     outline-color: oklch(1 0 0 / 0.1);
   }
+}
+
+.itemContent figure :is(p, img, pre, table) {
+  margin-bottom: 0;
+}
+
+.itemContent figcaption {
+  margin-top: 0.75em;
+  font-size: 0.875em;
+  line-height: 1.5;
+  color: hsl(var(--muted-foreground));
+}
+
+.itemContent hr {
+  margin-block: 2em;
 }
 
 .itemContent table {

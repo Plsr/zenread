@@ -26,7 +26,7 @@ export const AccountDialog = ({ email, ...settings }: Account) => {
           variant="ghost"
           size="sm"
           title={email}
-          className="min-w-0"
+          className="min-w-0 justify-start"
         >
           <span className="sr-only">Account settings: </span>
           <bdi className="truncate">{email}</bdi>

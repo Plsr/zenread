@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { RssItemsList } from "@/components/blocks/RssItemsList";
@@ -6,9 +5,6 @@ import { SavedItemsList } from "@/components/blocks/SavedItemsList";
 import { getListLayout } from "@/data/services/pages/listLayout.service";
 
 type Params = { params: Promise<{ listId: string }> };
-
-export const generateMetadata = async ({ params }: Params): Promise<Metadata> =>
-  (await params).listId === "saved" ? { title: "Saved" } : {};
 
 export default async function ListLayout({
   children,

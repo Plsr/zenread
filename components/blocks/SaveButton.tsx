@@ -52,6 +52,8 @@ export const SaveButton = ({ itemId, saved }: Props) => {
         variant="outline"
         size="sm"
         className="gap-2 aria-disabled:opacity-50"
+        aria-label={saved ? "Saved: remove from saved" : undefined}
+        title={saved ? "Remove from saved" : undefined}
         aria-disabled={pending}
         onClick={() => {
           if (pending) return;
@@ -59,8 +61,9 @@ export const SaveButton = ({ itemId, saved }: Props) => {
           save();
         }}
       >
-        <Icon className="size-4" />
-        {saved ? "Remove from saved" : "Save"}
+        {/* The outline is drawn for 24px; at 16px its lines need more weight. */}
+        <Icon className="size-4" strokeWidth={saved ? undefined : 2.25} />
+        {saved ? "Saved" : "Save"}
       </Button>
       {!asking && alert}
 

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { closeFeeds, focusFirst, returnFocus } from "@/lib/focus";
-import { Button } from "../ui/button";
+import { Button, type ButtonProps } from "../ui/button";
 import {
   Dialog,
   DialogTrigger,
@@ -15,7 +15,7 @@ import {
 } from "../ui/dialog";
 import { AddChannelForm } from "./AddChannelForm";
 
-export const AddChannel = () => {
+export const AddChannel = ({ variant }: Pick<ButtonProps, "variant">) => {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   // With the first feed the empty page goes away, button included, so focus
@@ -48,7 +48,7 @@ export const AddChannel = () => {
       }}
     >
       <DialogTrigger asChild>
-        <Button ref={trigger}>Add feed</Button>
+        <Button ref={trigger} variant={variant}>Add feed</Button>
       </DialogTrigger>
       <DialogContent
         onCloseAutoFocus={(event) => returnFocus(event, trigger.current)}

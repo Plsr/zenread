@@ -127,9 +127,11 @@ export const RenameForm = ({
 export const ConfirmForm = ({
   action,
   label,
+  pendingLabel,
 }: {
   action: () => Promise<string>;
   label: string;
+  pendingLabel: string;
 }) => {
   const [error, formAction, isPending] = useActionState(action, "");
 
@@ -143,7 +145,7 @@ export const ConfirmForm = ({
           </Button>
         </DialogClose>
         <SubmitButton isPending={isPending}>
-          {isPending ? "Removing…" : label}
+          {isPending ? pendingLabel : label}
         </SubmitButton>
       </DialogFooter>
     </form>

@@ -217,6 +217,7 @@ export const FeedMenu = ({
             <ConfirmForm
               action={() => removeChannel(id, isOpen)}
               label="Remove feed"
+              pendingLabel="Removing…"
             />
           ),
         },

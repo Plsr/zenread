@@ -11,14 +11,12 @@ export const SidebarLink = ({
   name,
   unread,
   warning,
-  icon,
   isFolder,
 }: {
   list: string; // see lib/list.ts
   name: string;
   unread?: number; // not shown if 0
   warning?: string; // may be empty; for screen readers, others see an icon
-  icon?: React.ReactNode;
   isFolder?: boolean;
 }) => (
   <Link
@@ -30,7 +28,6 @@ export const SidebarLink = ({
       isFolder ? "font-semibold" : "aria-[current]:font-medium"
     }`}
   >
-    {icon}
     <bdi className="min-w-0 flex-1 truncate">{name}</bdi>
     {warning && (
       <>

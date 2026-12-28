@@ -42,6 +42,7 @@ const FolderMenu = ({ id, name }: Pick<Folder, "id" | "name">) => {
             <ConfirmForm
               action={() => removeFolder(id, isOpen)}
               label="Delete folder"
+              pendingLabel="Deleting…"
             />
           ),
         },

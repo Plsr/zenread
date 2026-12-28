@@ -1,4 +1,4 @@
-import { BookmarkIcon, MagnifyingGlassIcon } from "@heroicons/react/16/solid";
+import { MagnifyingGlassIcon } from "@heroicons/react/16/solid";
 import Link from "next/link";
 import type { Sidebar, SidebarFeed } from "@/lib/types";
 import { Button } from "../ui/button";
@@ -66,12 +66,8 @@ export const ChannelsList = ({ sidebar }: { sidebar: Sidebar }) => {
               <SidebarLink list="all" name="All" unread={sidebar.unread} />
             </li>
           )}
-          <li className="flex">
-            <SidebarLink
-              list="saved"
-              name="Saved"
-              icon={<BookmarkIcon className="size-4 shrink-0" />}
-            />
+          <li className="mb-3 flex">
+            <SidebarLink list="saved" name="Saved" />
           </li>
           {sidebar.folders.map((folder) => (
             <SidebarFolder key={folder.id} folder={folder}>
@@ -80,7 +76,7 @@ export const ChannelsList = ({ sidebar }: { sidebar: Sidebar }) => {
           ))}
           {renderFeeds(sidebar.feeds, null)}
         </ul>
-        <AddChannel />
+        <AddChannel variant="outline" />
         <div className="flex flex-col border-t pt-2">
           <AccountDialog {...sidebar.account} />
         </div>
