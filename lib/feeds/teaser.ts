@@ -20,17 +20,18 @@ const ELLIPSIS = /((…|\.\.\.)|(^|\s)[[(]\s?(…|\.\.\.)\s?[\])])["”’»\s]*
 // What a link to the rest says. It may go on with the title of the article.
 const READ_MORE =
   /^[^\p{L}\p{N}]*(((read|see) (the )?(more|full|rest|entire|whole)(?! about)|(continue|keep) reading|full (story|article|post)|weiterlesen|mehr lesen|lire (la suite|plus)|leer más|seguir leyendo|leggi (tutto|di più)|continua a leggere|leia mais|continuar? lendo|lees (meer|verder)|læs mere|läs mer|les mer)(?!\p{L})|(more|mehr)[^\p{L}\p{N}]*$)/iu;
-// WordPress adds this to whole articles and teasers alike.
-const WORDPRESS_FOOTER =
-  /<p>\s*The post <a (?:(?!<\/p>)[\s\S])*?(appeared first on|first appeared on) <a [\s\S]*$/i;
+// WordPress ends whole articles and teasers alike with this paragraph.
+const WORDPRESS_FOOTER = /^<p>\s*The post <a .*(appeared first on|first appeared on) <a /is;
 
 const plain = (html: string) =>
-  decode(html.replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
+  decode(html.replace(/<[^<>]*>/g, " ")).replace(/\s+/g, " ").trim();
 
 // Whether an article, given as sanitized HTML, is probably only its beginning.
 export const findTeaser = (html: string): Teaser | null => {
   if (html.length > MAX_HTML) return null;
-  const article = html.replace(WORDPRESS_FOOTER, "");
+  const last = html.lastIndexOf("<p>");
+  const article =
+    last !== -1 && WORDPRESS_FOOTER.test(html.slice(last)) ? html.slice(0, last) : html;
   const text = plain(article);
   if (!text) return MEDIA.test(article) ? null : "empty";
   if (text.length > CUT_TEXT) return null;
