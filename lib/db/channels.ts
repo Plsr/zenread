@@ -1,4 +1,5 @@
 import type { Executor } from "./client";
+import { HIDDEN } from "./items";
 
 type FollowedChannel = {
   id: number;
@@ -7,6 +8,8 @@ type FollowedChannel = {
   fetched: boolean; // whether it ever loaded
   error: string | null;
   folder_id: number | null;
+  hide_after_days: number | null;
+  in_all: boolean;
   unread: number | null; // null if none, or if the user turned counts off
   broken: boolean; // failing for a while
   succeeded_at: Date | null;
@@ -21,14 +24,14 @@ export const channels = (sql: Executor) => ({
       // The time matters too: pressing refresh during a short outage quickly
       // adds up failures.
       `SELECT channels.id, channels.url, name, succeeded_at IS NOT NULL AS fetched, error, unread,
-         folder_id, succeeded_at, left_out,
+         folder_id, hide_after_days, in_all, succeeded_at, left_out,
          error_count >= 3 AND coalesce(succeeded_at < now() - interval '3 hours', true) AS broken
        FROM channels JOIN feeds ON feeds.id = feed_id
          LEFT JOIN (
            SELECT items.feed_id, count(*)::int AS unread
            FROM channels JOIN items USING (feed_id)
              LEFT JOIN item_states ON item_id = items.id AND item_states.user_id = $1
-           WHERE channels.user_id = $1 AND read_at IS NULL
+           WHERE channels.user_id = $1 AND read_at IS NULL AND NOT ${HIDDEN}
              AND NOT EXISTS (SELECT 1 FROM user_settings WHERE user_id = $1 AND NOT show_counts)
            GROUP BY items.feed_id
          ) AS counts USING (feed_id)
@@ -77,6 +80,19 @@ export const channels = (sql: Executor) => ({
       [userId, id, folderId]
     );
     return Boolean(res.rowCount);
+  },
+
+  setDisplay: async (
+    userId: string,
+    id: number,
+    inAll: boolean,
+    hideAfterDays: number | null
+  ) => {
+    await sql.query(
+      `UPDATE channels SET in_all = $3, hide_after_days = $4
+       WHERE id = $2 AND user_id = $1`,
+      [userId, id, inAll, hideAfterDays]
+    );
   },
 
   // A folder that already has this name is used as it is. Returns false, and

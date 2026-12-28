@@ -41,6 +41,13 @@ export const moveChannel = (userId: string, id: number, folderId: number | null)
 export const moveToNewFolder = (userId: string, id: number, name: string) =>
   db.channels.moveToNewFolder(userId, id, name);
 
+export const setDisplay = (
+  userId: string,
+  id: number,
+  inAll: boolean,
+  hideAfterDays: number | null
+) => db.channels.setDisplay(userId, id, inAll, hideAfterDays);
+
 // Subscribes without loading the feed. "full" means that the account has its
 // maximum of feeds, "invalid" that the database cannot store this one.
 export const importChannel = async (

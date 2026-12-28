@@ -30,12 +30,14 @@ export const getReaderLayout = async (): Promise<
           : channel.left_out
             ? "new articles are missing"
             : "",
+        inAll: channel.in_all,
+        hideAfterDays: channel.hide_after_days,
       }));
 
   return {
     data: {
       hasFeeds: channels.length > 0,
-      unread: totalUnread(channels),
+      unread: totalUnread(channels.filter((channel) => channel.in_all)),
       folders: folders.map(({ id, name, collapsed }) => {
         const feeds = feedsIn(id);
         return {

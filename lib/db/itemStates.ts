@@ -1,5 +1,6 @@
 import { ACCESSIBLE } from "./accessible";
 import type { Executor } from "./client";
+import { HIDDEN } from "./items";
 
 export const itemStates = (sql: Executor) => ({
   // Unread keeps the row, so that start_channels does not mark it read again.
@@ -28,22 +29,33 @@ export const itemStates = (sql: Executor) => ({
   },
 
   // Up to and including the article with this id.
-  markAllRead: async (userId: string, newest: [number, number][]) => {
+  markAllRead: async (
+    userId: string,
+    newest: [number, number][],
+    includeHidden: boolean
+  ) => {
     await sql.query(
       `INSERT INTO item_states AS state (user_id, item_id, read_at)
-       SELECT user_id, items.id, now()
+       SELECT channels.user_id, items.id, now()
        FROM (
            -- A feed sent several times would multiply its articles.
            SELECT channel_id, max(newest) AS newest
            FROM unnest($2::int[], $3::int[]) AS sent (channel_id, newest)
            GROUP BY channel_id
          ) AS seen
-         JOIN channels ON channels.id = channel_id AND user_id = $1
+         JOIN channels ON channels.id = channel_id AND channels.user_id = $1
          JOIN items ON items.feed_id = channels.feed_id AND items.id <= newest
+         LEFT JOIN item_states ON item_id = items.id AND item_states.user_id = channels.user_id
+       WHERE $4 OR NOT ${HIDDEN}
        ORDER BY items.id
        ON CONFLICT (user_id, item_id) DO UPDATE SET read_at = excluded.read_at
        WHERE state.read_at IS NULL`,
-      [userId, newest.map(([id]) => id), newest.map(([, id]) => id)]
+      [
+        userId,
+        newest.map(([id]) => id),
+        newest.map(([, id]) => id),
+        includeHidden,
+      ]
     );
   },
 

@@ -40,14 +40,20 @@ export type NewItem = {
 // The one condition that says which articles a list of followed feeds has.
 const IN_LIST = `channels.user_id = $1
   AND ($2::int IS NULL OR channels.id = $2)
-  AND ($3::int IS NULL OR folder_id = $3)`;
+  AND ($3::int IS NULL OR folder_id = $3)
+  AND (in_all OR $2 IS NOT NULL OR $3 IS NOT NULL)`;
+
+// Articles a feed hides for their age. Any row in item_states prevents it: the
+// article was read, saved, or marked as unread on purpose.
+export const HIDDEN = `(hide_after_days IS NOT NULL AND item_states.item_id IS NULL
+  AND sort_at < now() - hide_after_days * interval '1 day')`;
 
 export const items = (sql: Executor) => ({
   // Newest first, by a date that is never missing or in the future (sort_at).
   // Pass the last article shown to get the ones after it.
   list: async (
     userId: string,
-    { channelId, folderId }: List,
+    { channelId, folderId, showHidden }: List,
     unreadOnly: boolean,
     limit: number,
     after?: { id: number; sort: number }
@@ -60,23 +66,40 @@ export const items = (sql: Executor) => ({
          LEFT JOIN item_states ON item_id = items.id AND item_states.user_id = channels.user_id
        WHERE ${IN_LIST}
          AND (NOT $4 OR read_at IS NULL)
+         AND ($8 OR NOT ${HIDDEN})
          AND ($5::bigint IS NULL OR
            (sort_at, items.id) < ('epoch'::timestamptz + $5 * interval '1 microsecond', $6::int))
        ORDER BY sort_at DESC, items.id DESC LIMIT $7`,
-      [userId, channelId, folderId, unreadOnly, after?.sort, after?.id, limit]
+      [
+        userId,
+        channelId,
+        folderId,
+        unreadOnly,
+        after?.sort,
+        after?.id,
+        limit,
+        showHidden,
+      ]
     );
     return res.rows;
   },
 
-  // The highest article id of each subscription in the list, and whether it has
-  // anything unread.
-  newest: async (userId: string, { channelId, folderId }: List) => {
-    const res = await sql.query<{ id: number; newest: number; unread: boolean }>(
-      `SELECT channels.id, max(items.id) AS newest, bool_or(read_at IS NULL) AS unread
+  // The highest article id of each subscription in the list, whether anything in
+  // the list is unread, and how many articles are hidden.
+  newest: async (userId: string, { channelId, folderId, showHidden }: List) => {
+    const res = await sql.query<{
+      id: number;
+      newest: number;
+      unread: boolean;
+      hidden: number;
+    }>(
+      `SELECT channels.id, max(items.id) AS newest,
+         bool_or(read_at IS NULL AND ($4 OR NOT ${HIDDEN})) AS unread,
+         count(*) FILTER (WHERE ${HIDDEN})::int AS hidden
        FROM items JOIN channels USING (feed_id)
          LEFT JOIN item_states ON item_id = items.id AND item_states.user_id = channels.user_id
        WHERE ${IN_LIST} GROUP BY channels.id`,
-      [userId, channelId, folderId]
+      [userId, channelId, folderId, showHidden]
     );
     return res.rows;
   },

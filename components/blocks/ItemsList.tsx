@@ -4,7 +4,8 @@ import Link from "next/link";
 import { unstable_rethrow, useSelectedLayoutSegment } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { loadMore, markAllRead, setUnreadOnly } from "@/actions";
-import { mergeRows } from "@/lib/list";
+import { focusFirst } from "@/lib/focus";
+import { mergeRows, withoutOld } from "@/lib/list";
 import type { ListDetails } from "@/lib/types";
 import { Button } from "../ui/button";
 import { ArticleDate } from "./feed";
@@ -18,12 +19,15 @@ type Props = Omit<ListDetails, "problem" | "leftOut"> & {
 export const READ_EVENT = "zenread:read";
 export type ReadEvent = CustomEvent<{ id: number; read: boolean }>;
 
+// "Show" and "Hide" replace the list, and with it the link that was used.
+let toggledHidden = false;
+
 const headerButton =
   "px-2 text-xs aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:bg-transparent";
 
 export const ItemsList = (props: Props) => {
   const { listId, title, page, newest, hasUnread, unreadOnly } = props;
-  const { emptyMessage, notice } = props;
+  const { hidden, showCounts, showHidden, emptyMessage, notice } = props;
   const openId = useSelectedLayoutSegment();
   const [shown, setShown] = useState({ ...page, page, restart: false });
   const [pending, startTransition] = useTransition();
@@ -60,6 +64,11 @@ export const ItemsList = (props: Props) => {
     focusNext.current = undefined;
   }, [shown.rows]);
 
+  useEffect(() => {
+    if (toggledHidden) focusFirst("toggle-hidden", "unread-only");
+    toggledHidden = false;
+  }, []);
+
   // The action may return an error message.
   const run = (action: () => Promise<string | void>) => {
     if (pending) return;
@@ -78,7 +87,7 @@ export const ItemsList = (props: Props) => {
     run(async () => {
       setShown((shown) => ({ ...shown, restart: true }));
       try {
-        await markAllRead(newest);
+        await markAllRead(newest, showHidden);
       } catch (error) {
         setShown((shown) => ({ ...shown, restart: false }));
         throw error;
@@ -122,6 +131,7 @@ export const ItemsList = (props: Props) => {
             variant="ghost"
             size="sm"
             role="switch"
+            id="unread-only"
             aria-checked={unreadOnly}
             aria-disabled={pending}
             className={`${headerButton} gap-2`}
@@ -152,6 +162,27 @@ export const ItemsList = (props: Props) => {
           </Button>
         </div>
       </div>
+      {(hidden > 0 || showHidden) && (
+        <p className="border-b px-4 py-2 text-xs text-muted-foreground">
+          {hidden > 0 && !showCounts
+            ? "Older articles"
+            : `${hidden || "No"} older ${hidden === 1 ? "article" : "articles"}`}{" "}
+          {showHidden && hidden ? "shown" : "hidden"}{" "}
+          <Link
+            id="toggle-hidden"
+            href={`/channel/${showHidden ? withoutOld(listId) : `${listId}-old`}`}
+            onClick={() => {
+              toggledHidden = true;
+            }}
+            className="ml-1 font-medium text-foreground underline underline-offset-4"
+          >
+            {!showHidden ? "Show" : hidden ? "Hide" : "Back"}
+            <span className="sr-only">
+              {showHidden && !hidden ? " to the list" : " older articles"}
+            </span>
+          </Link>
+        </p>
+      )}
       {error && (
         <p role="alert" className="px-4 py-2 text-sm text-destructive">
           {error}

@@ -25,6 +25,8 @@ export const ChannelsList = ({ sidebar }: { sidebar: Sidebar }) => {
           name={feed.name}
           folderId={folderId}
           folders={sidebar.folders}
+          inAll={feed.inAll}
+          hideAfterDays={feed.hideAfterDays}
         />
       </li>
     ));

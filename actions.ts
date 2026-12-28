@@ -18,6 +18,7 @@ import { renameFolder as renameFolderService } from "@/data/services/actions/ren
 import { retryFeed as retryFeedService } from "@/data/services/actions/retryFeed.service";
 import { saveArticle as saveArticleService } from "@/data/services/actions/saveArticle.service";
 import { sendOtp as sendOtpService } from "@/data/services/actions/sendOtp.service";
+import { setDisplay as setDisplayService } from "@/data/services/actions/setDisplay.service";
 import { setFolderCollapsed as setFolderCollapsedService } from "@/data/services/actions/setFolderCollapsed.service";
 import { setShowCounts as setShowCountsService } from "@/data/services/actions/setShowCounts.service";
 import { setUnreadOnly as setUnreadOnlyService } from "@/data/services/actions/setUnreadOnly.service";
@@ -222,8 +223,11 @@ export const saveArticle = async (
   return { error: "" };
 };
 
-export const markAllRead = async (newest: [number, number][]) => {
-  const { error } = await markAllReadService(newest);
+export const markAllRead = async (
+  newest: [number, number][],
+  showHidden: boolean
+) => {
+  const { error } = await markAllReadService(newest, showHidden);
   if (error) redirect("/login");
 
   revalidatePath("/", "layout");
@@ -271,6 +275,25 @@ export const moveChannel = async (id: number, formData: FormData) => {
       "too-many-moves": "You are moving feeds very fast. Try again in an hour",
       "not-found": "That feed or folder no longer exists",
       failed: "Could not move the feed",
+    }[error];
+  }
+
+  revalidatePath("/", "layout");
+  return "";
+};
+
+// Returns an error message, if any.
+export const setDisplay = async (id: number, formData: FormData) => {
+  const { error } = await setDisplayService(
+    id,
+    formData.has("inAll"),
+    String(formData.get("days") ?? "").trim()
+  );
+  if (error === "unauthenticated") redirect("/login");
+  if (error) {
+    return {
+      "invalid-days": "Enter a number of days from 1 to 9999, or leave it empty",
+      failed: "Could not save the settings",
     }[error];
   }
 

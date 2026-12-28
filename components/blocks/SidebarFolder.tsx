@@ -4,12 +4,13 @@ import { ChevronDownIcon } from "@heroicons/react/16/solid";
 import { useParams } from "next/navigation";
 import { useRef } from "react";
 import { removeFolder, renameFolder, setFolderCollapsed } from "@/actions";
+import { withoutOld } from "@/lib/list";
 import type { SidebarFolder as Folder } from "@/lib/types";
 import { ConfirmForm, OptionsMenu, RenameForm } from "./OptionsMenu";
 import { SidebarLink } from "./SidebarLink";
 
 const FolderMenu = ({ id, name }: Pick<Folder, "id" | "name">) => {
-  const isOpen = useParams().listId === `folder-${id}`;
+  const isOpen = withoutOld(String(useParams().listId)) === `folder-${id}`;
 
   return (
     <OptionsMenu

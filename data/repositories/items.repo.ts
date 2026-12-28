@@ -15,12 +15,13 @@ export const listItems = async (
 };
 
 // For "Mark all as read": the highest article id of each subscription in the
-// list, and whether anything is unread.
+// list, and whether anything in it is unread. Also how many articles are hidden.
 export const getNewest = async (userId: string, list: List) => {
   const rows = await db.items.newest(userId, list);
   return {
     newest: rows.map((row): [number, number] => [row.id, row.newest]),
     hasUnread: rows.some((row) => row.unread),
+    hidden: rows.reduce((sum, row) => sum + row.hidden, 0),
   };
 };
 
@@ -62,5 +63,9 @@ export const setSaved = (
 
 // Pass what getNewest returned with the list the user saw: ids only grow within
 // a feed, so articles that arrived since stay unread, whatever their date.
-export const markAllRead = (userId: string, newest: [number, number][]) =>
-  db.itemStates.markAllRead(userId, newest);
+// Hidden articles stay unread too, unless the list showed them.
+export const markAllRead = (
+  userId: string,
+  newest: [number, number][],
+  showHidden: boolean
+) => db.itemStates.markAllRead(userId, newest, showHidden);

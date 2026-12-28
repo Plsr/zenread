@@ -16,9 +16,11 @@ export type SidebarFeed = {
   name: string;
   unread: number; // 0 if the user turned counts off
   warning: string; // empty if all is well
+  inAll: boolean; // whether the list "All" has its articles
+  hideAfterDays: number | null;
 };
 
-export type SidebarFolder = SidebarFeed & {
+export type SidebarFolder = Pick<SidebarFeed, "id" | "name" | "unread" | "warning"> & {
   collapsed: boolean;
   feeds: SidebarFeed[];
 };
@@ -27,7 +29,7 @@ export type Account = { email: string; showCounts: boolean };
 
 export type Sidebar = {
   hasFeeds: boolean;
-  unread: number; // in all feeds
+  unread: number; // in the list "All"
   folders: SidebarFolder[];
   feeds: SidebarFeed[]; // outside of any folder
   account: Account;
@@ -57,6 +59,9 @@ export type ListDetails = {
   page: ListPage; // the first
   newest: [number, number][]; // for "Mark all as read"
   hasUnread: boolean;
+  hidden: number; // articles hidden for their age
+  showCounts: boolean; // hidden articles are unread, so their number is a count too
+  showHidden: boolean; // whether these are in the rows
   unreadOnly: boolean;
   emptyMessage: string; // to show if there are no articles
   // Set if this is a feed that has been failing for a while
