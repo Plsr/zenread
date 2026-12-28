@@ -13,7 +13,7 @@ export const SavedItemsList = async ({
 
   return (
     <>
-      <h2 className="border-b px-4 py-3 font-serif text-lg font-semibold">Saved</h2>
+      <h2 className="border-b pr-4 pl-7 py-3 font-serif text-lg font-semibold">Saved</h2>
       {articles.length === 0 && (
         <Message>
           Nothing saved yet. Use “Save” on an article to keep it here.

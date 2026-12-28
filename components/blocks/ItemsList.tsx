@@ -121,7 +121,7 @@ export const ItemsList = (props: Props) => {
 
   return (
     <>
-      <div className="border-b px-4 pt-3 pb-1">
+      <div className="border-b pr-4 pl-7 pt-3 pb-1">
         <h2
           // RetryFeed moves focus here once the feed works again.
           id="feed-title"
@@ -161,7 +161,7 @@ export const ItemsList = (props: Props) => {
         </div>
       </div>
       {(hidden > 0 || showHidden) && (
-        <p className="border-b px-4 py-2 text-xs text-muted-foreground first-letter:uppercase">
+        <p className="border-b pr-4 pl-7 py-2 text-xs text-muted-foreground first-letter:uppercase">
           {[
             old && (showCounts ? `${old} older` : "older"),
             muted && (showCounts ? `${muted} muted` : "muted"),
@@ -186,13 +186,13 @@ export const ItemsList = (props: Props) => {
         </p>
       )}
       {error && (
-        <p role="alert" className="px-4 py-2 text-sm text-destructive">
+        <p role="alert" className="pr-4 pl-7 py-2 text-sm text-destructive">
           {error}
         </p>
       )}
       {notice}
       {shown.rows.length === 0 && emptyMessage && (
-        <p className="p-4 text-sm text-muted-foreground">{emptyMessage}</p>
+        <p className="py-4 pr-4 pl-7 text-sm text-muted-foreground">{emptyMessage}</p>
       )}
       <ul className="min-h-0 flex-1 divide-y overflow-y-auto overscroll-contain">
         {shown.rows.map(({ id, read, title, feedName, date, excerpt }) => (
@@ -202,13 +202,13 @@ export const ItemsList = (props: Props) => {
               href={`/channel/${listId}/${id}`}
               aria-current={openId === String(id) ? "page" : undefined}
               data-read={read || undefined}
-              className="relative block px-4 py-3 wrap-anywhere -outline-offset-2 hover:bg-accent/50 aria-[current]:bg-accent/80 aria-[current]:shadow-[inset_3px_0_hsl(var(--mark))]"
+              className="relative block pr-4 pl-7 py-3 wrap-anywhere -outline-offset-2 hover:bg-accent/50 aria-[current]:bg-accent/80 aria-[current]:shadow-[inset_3px_0_hsl(var(--mark))]"
             >
               {!read && (
                 <>
                   <span
                     aria-hidden
-                    className="absolute top-5 left-1 size-2 rounded-full bg-mark"
+                    className="absolute top-[1.3125rem] left-3 size-1.5 rounded-full bg-mark/75"
                   />
                   <span className="sr-only">Unread</span>
                 </>
