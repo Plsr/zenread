@@ -1,6 +1,6 @@
 # zenread
 
-A small RSS reader built with Next.js and Postgres. Sign in with an emailed code, subscribe to feeds by pasting a site's address, and read them in three columns. Import and export your subscriptions as OPML. It follows the system's light or dark setting and can be added to a phone's home screen.
+A small RSS reader built with Next.js and Postgres. Sign in with an emailed code, subscribe to feeds by pasting a site's address, and read them in three columns. Import and export your subscriptions as OPML. Phone apps that support the Google Reader API can sync with it. zenread follows the system's light or dark setting and can be added to a phone's home screen.
 
 ## Local development
 
@@ -54,6 +54,7 @@ Only the addresses in `ALLOWED_EMAILS` can sign in. If you remove that limit, an
 
 - Per account: 200 feeds, 60 new feeds an hour, 10 imports a day and 100 MB of saved articles.
 - Per feed: 5 MB of articles, without saved ones that left the feed, and 5 MB of extracted articles.
+- Per visitor: 20 failed sign-ins of phone apps an hour. Visitors are told apart by the last `X-Forwarded-For` entry, which Coolify's proxy sets. Behind a CDN they all share one limit.
 - Above 5 GB of database, no new articles are stored, for anyone, until it is smaller. Reading still works, and the log says why. Set `MAX_DATABASE_MB` to at most a third of the free disk: backups and cleaning up need space too.
 
 Deleting articles makes room for new ones but does not make the database smaller. `vacuum full items;` does. It blocks the site for minutes and needs free space for a copy of the table.

@@ -6,6 +6,9 @@ import { storeFeed } from "./feeds.repo";
 export const listChannels = (userId: string, mutedIds: number[] | null) =>
   db.channels.list(userId, mutedIds);
 
+// Their names and folders, for phone apps.
+export const listNamedChannels = (userId: string) => db.channels.listNamed(userId);
+
 // Returns the id of the subscription, which may already exist, or "full" if the
 // account has its maximum of feeds. Pass the feed if it was just loaded, so that
 // its articles show right away.

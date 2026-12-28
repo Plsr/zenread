@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect, RedirectType } from "next/navigation";
 import { addChannel as addChannelService } from "@/data/services/actions/addChannel.service";
+import { createAppPassword as createAppPasswordService } from "@/data/services/actions/createAppPassword.service";
+import { deleteAppPassword as deleteAppPasswordService } from "@/data/services/actions/deleteAppPassword.service";
 import { importOpml as importOpmlService } from "@/data/services/actions/importOpml.service";
 import { loadMore as loadMoreService } from "@/data/services/actions/loadMore.service";
 import { markAllRead as markAllReadService } from "@/data/services/actions/markAllRead.service";
@@ -406,6 +408,35 @@ export const unmute = async (id: number) => {
   if (error) return "Could not remove the word";
 
   revalidatePath("/", "layout");
+  return "";
+};
+
+export const createAppPassword = async (_prevState: unknown, formData: FormData) => {
+  // Postgres raises an error for NUL characters.
+  const name = String(formData.get("name") ?? "").trim().replaceAll("\0", "");
+  const { data, error } = await createAppPasswordService(name);
+  if (error === "unauthenticated") redirect("/login");
+  if (error) {
+    const message = {
+      "name-missing": "Enter a name",
+      "name-too-long": "Use at most 100 characters",
+      "too-many": "You have 20 app passwords. Revoke one first",
+      failed: "Could not create a password",
+    }[error];
+    return { error: message, name, password: "" };
+  }
+
+  revalidatePath("/account");
+  return { error: "", name, password: data.password };
+};
+
+// Returns an error message, if any.
+export const deleteAppPassword = async (id: number) => {
+  const { error } = await deleteAppPasswordService(id);
+  if (error === "unauthenticated") redirect("/login");
+  if (error) return "Could not revoke the password";
+
+  revalidatePath("/account");
   return "";
 };
 

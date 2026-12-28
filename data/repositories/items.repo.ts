@@ -1,4 +1,5 @@
-import { db, transaction } from "@/lib/db";
+import { type Db, db, type Stream, transaction } from "@/lib/db";
+import { fitting } from "@/lib/feeds/fitting";
 import type { List } from "@/lib/list";
 
 const PAGE = 100;
@@ -33,6 +34,18 @@ export const getNewest = async (
   };
 };
 
+// Ids for phone apps, newest first, from below `before`.
+export const listItemIds = (
+  userId: string,
+  stream: Stream,
+  options: { unreadOnly: boolean; since: number; before: number; limit: number },
+  mutedIds: number[]
+) => db.items.listIds(userId, stream, options, mutedIds);
+
+// Leaves out the older ones after `maxBytes` of articles.
+export const findItems = (userId: string, ids: number[], maxBytes: number) =>
+  db.items.listByIds(userId, ids, maxBytes);
+
 export const listSavedItems = (userId: string) => db.items.listSaved(userId);
 
 // Ids come from the browser; Postgres raises an error for anything else.
@@ -56,6 +69,19 @@ export const storeFullText = async (itemId: number, html: string, baseUrl: strin
 export const setRead = (userId: string, itemId: number, read: boolean) =>
   db.itemStates.setRead(userId, itemId, read);
 
+// Which of these articles the user has no room to save, not counting those that
+// are saved already. Lock the feeds first, in the same order as addChannel.
+const withoutRoom = async (tx: Db, userId: string, itemIds: number[]) => {
+  await tx.users.lock(userId);
+  const items = await tx.items.sizesToSave(userId, itemIds);
+  const fits = fitting(
+    items.map((item) => item.size),
+    items.map(() => -1),
+    items[0]?.room ?? 0
+  );
+  return items.filter((_, i) => !fits[i]).map((item) => item.id);
+};
+
 // Unsaving an article of a feed the user no longer follows makes it unavailable,
 // so without confirmed, this changes nothing and returns "unconfirmed".
 export const setSaved = (
@@ -71,14 +97,38 @@ export const setSaved = (
     }
     // Waits for a clean-up that may be deleting this article, and makes the
     // next one wait: a DELETE would not notice that it was saved meanwhile.
-    await tx.feeds.lockForItem(itemId);
-    if (saved) {
-      // After the feed, in the same order as addChannel.
-      await tx.users.lock(userId);
-      if (!(await tx.items.hasRoomToSave(userId, itemId))) return "full";
-    }
+    await tx.feeds.lockForItems([itemId]);
+    if (saved && (await withoutRoom(tx, userId, [itemId])).length > 0) return "full";
     return (await tx.itemStates.setSaved(userId, itemId, saved)) ? "done" : "gone";
   });
+
+// Marks articles as read or saved, or not; undefined leaves that as it is.
+// Articles that the user has no room to save are left out.
+export const setStates = (
+  userId: string,
+  itemIds: number[],
+  { read, saved }: { read?: boolean; saved?: boolean }
+) =>
+  transaction(async (tx) => {
+    // As in setSaved
+    await tx.feeds.lockForItems(itemIds);
+    const tooLarge = new Set(saved ? await withoutRoom(tx, userId, itemIds) : []);
+    if (read !== undefined) {
+      await tx.itemStates.setMany(userId, itemIds, "read", read);
+    }
+    if (saved !== undefined) {
+      const small = itemIds.filter((id) => !tooLarge.has(id));
+      await tx.itemStates.setMany(userId, small, "saved", saved);
+    }
+  });
+
+// Those that arrived until then, in microseconds, or all if it is 0.
+export const markFeedRead = (
+  userId: string,
+  channelId: number,
+  until: number,
+  mutedIds: number[]
+) => db.itemStates.markFeedRead(userId, channelId, until, mutedIds);
 
 // Pass what getNewest returned with the list the user saw: ids only grow within
 // a feed, so articles that arrived since stay unread, whatever their date.
