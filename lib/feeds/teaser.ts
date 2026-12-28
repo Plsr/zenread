@@ -21,7 +21,8 @@ const ELLIPSIS = /((…|\.\.\.)|(^|\s)[[(]\s?(…|\.\.\.)\s?[\])])["”’»\s]*
 const READ_MORE =
   /^[^\p{L}\p{N}]*(((read|see) (the )?(more|full|rest|entire|whole)(?! about)|(continue|keep) reading|full (story|article|post)|weiterlesen|mehr lesen|lire (la suite|plus)|leer más|seguir leyendo|leggi (tutto|di più)|continua a leggere|leia mais|continuar? lendo|lees (meer|verder)|læs mere|läs mer|les mer)(?!\p{L})|(more|mehr)[^\p{L}\p{N}]*$)/iu;
 // WordPress ends whole articles and teasers alike with this paragraph.
-const WORDPRESS_FOOTER = /^<p>\s*The post <a .*(appeared first on|first appeared on) <a /is;
+const WORDPRESS_FOOTER =
+  /^<p>\s*The post <a .*(appeared first on|first appeared on) <a [^<]*<\/a>[.\s]*<\/p>\s*$/is;
 
 const plain = (html: string) =>
   decode(html.replace(/<[^<>]*>/g, " ")).replace(/\s+/g, " ").trim();

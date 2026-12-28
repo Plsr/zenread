@@ -36,6 +36,7 @@ test("anything else is a whole article", () => {
     PARAGRAPH,
     `${PARAGRAPH}<p><a href="https://example.com/2">More bees</a></p>`,
     `${PARAGRAPH}<p>The post <a href="https://example.com/1">Bees</a> appeared first on <a href="https://example.com">Blog</a>.</p>`,
+    `${PARAGRAPH}<p>And so on...</p><p>The post <a href="https://example.com/1">Bees</a> appeared first on <a href="https://example.com">Blog</a>.</p><p dir="ltr">More tomorrow.</p>`,
     `${PARAGRAPH.repeat(5)}<p>And so on...</p>`,
     `${PARAGRAPH.repeat(5)}<p><a href="https://example.com/2">Read more</a> about wasps</p>`,
     `${PARAGRAPH}<p><a href="https://example.com/2">Read more</a> about wasps</p>`,
