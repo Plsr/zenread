@@ -11,7 +11,7 @@ export const saveArticle = async (
 ): Promise<
   Result<
     null,
-    "unauthenticated" | "confirmation-needed" | "article-not-found" | "failed"
+    "unauthenticated" | "confirmation-needed" | "article-not-found" | "no-room" | "failed"
   >
 > => {
   const userId = await getUserId();
@@ -21,6 +21,7 @@ export const saveArticle = async (
     const result = await setSaved(userId, itemId, saved, confirmed);
     if (result === "unconfirmed") return { error: "confirmation-needed" };
     if (result === "gone") return { error: "article-not-found" };
+    if (result === "full") return { error: "no-room" };
   } catch (error) {
     console.error("Failed to save article", error);
     return { error: "failed" };

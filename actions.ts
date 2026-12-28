@@ -43,6 +43,8 @@ export const addChannel = async (
       "invalid-address": "Enter a web address, such as example.com",
       "no-feed":
         "No feed found at this address. If you know the feed’s own address, paste that instead.",
+      "too-many-added": "You are adding feeds very fast. Try again in an hour",
+      "account-full": "You have reached the limit of 200 feeds",
       failed: "Could not save the feed",
     };
     // The URL and any choice go back with every error so the form can keep them.
@@ -91,12 +93,11 @@ export const importOpml = async (
 
   revalidatePath("/", "layout"); // even after an error, some feeds may be added
   if (error !== undefined) {
-    return {
-      error:
-        error === "failed"
-          ? "Could not save every feed. Import the file again to add the rest"
-          : error, // says why the file cannot be read
+    const messages: Record<string, string> = {
+      "too-many-imports": "You have imported 10 files today. Try again tomorrow",
+      failed: "Could not save every feed. Import the file again to add the rest",
     };
+    return { error: messages[error] ?? error }; // else it says why the file cannot be read
   }
   return { error: "", result: data };
 };
@@ -192,6 +193,11 @@ export const saveArticle = async (
       return { error: "", confirm: true };
     case "article-not-found":
       return { error: "This article is no longer available" };
+    case "no-room":
+      return {
+        error:
+          "Your saved articles have reached the limit of 100 MB. Remove some of them first",
+      };
     case "failed":
       return {
         error: saved ? "Could not save the article" : "Could not remove the article",

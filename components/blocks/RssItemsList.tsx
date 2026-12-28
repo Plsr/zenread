@@ -51,6 +51,12 @@ export const RssItemsList = async ({ channel }: Props) => {
           <RetryFeed channelId={channel.id} />
         </div>
       )}
+      {channel.leftOut && (
+        <div className="border-b bg-muted px-4 py-3 text-sm">
+          <p className="font-medium">Some new articles are missing</p>
+          <p className="text-muted-foreground">{channel.leftOut}.</p>
+        </div>
+      )}
       {emptyMessage && <Message>{emptyMessage}</Message>}
       <ul className="min-h-0 flex-1 divide-y overflow-y-auto overscroll-contain">
         {articles.map((article) => (

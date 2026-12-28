@@ -11,10 +11,11 @@ export const displayDate = (date: Date | null): DisplayDate | null =>
   date && { iso: date.toISOString(), label: format(date, "d MMM yyyy") };
 
 // By majority, not dir="auto": that goes by the first letter, so a Latin byline
-// would flip a whole Hebrew or Arabic article.
+// would flip a whole Hebrew or Arabic article. The beginning is enough, and
+// counting all letters of a very long article would block the server.
 export const textDirection = (html: string) => {
   const text = decode(
-    html.replace(/<(pre|code)\b[\s\S]*?<\/\1>|<[^>]*>/gi, "")
+    html.slice(0, 50_000).replace(/<(pre|code)\b[\s\S]*?<\/\1>|<[^>]*>/gi, "")
   );
   const letters = text.match(/\p{L}/gu)?.length ?? 0;
   const rtl =

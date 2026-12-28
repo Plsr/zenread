@@ -1,5 +1,6 @@
 import { ACCESSIBLE } from "./accessible";
 import type { Executor } from "./client";
+import { roomToSave, SIZE } from "./storage";
 
 type ListItem = {
   id: number;
@@ -113,11 +114,11 @@ export const items = (sql: Executor) => ({
        ORDER BY position DESC
        ON CONFLICT (feed_id, md5(guid)) DO UPDATE SET
          title = excluded.title, link = excluded.link, excerpt = excluded.excerpt,
-         content = excluded.content, published_at = excluded.published_at, left_at = NULL,
+         content = excluded.content, published_at = excluded.published_at,
          search_text = NULL
-       WHERE (items.title, items.link, items.excerpt, items.content, items.published_at, items.left_at)
+       WHERE (items.title, items.link, items.excerpt, items.content, items.published_at)
          IS DISTINCT FROM
-         (excluded.title, excluded.link, excluded.excerpt, excluded.content, excluded.published_at, NULL)`,
+         (excluded.title, excluded.link, excluded.excerpt, excluded.content, excluded.published_at)`,
       [
         feedId,
         items.map((item) => item.guid),
@@ -130,11 +131,74 @@ export const items = (sql: Executor) => ({
     );
   },
 
-  // Notes when articles left the feed: all but those it lists now.
+  // Notes which articles left the feed, and which are back: `listed` are those
+  // it has now.
   markLeft: async (feedId: number, listed: string[]) => {
     await sql.query(
-      "UPDATE items SET left_at = now() WHERE feed_id = $1 AND left_at IS NULL AND guid <> ALL ($2::text[])",
+      `UPDATE items SET left_at = CASE WHEN left_at IS NULL THEN now() END
+       WHERE feed_id = $1 AND (left_at IS NULL) <> (guid = ANY ($2::text[]))`,
       [feedId, listed]
+    );
+  },
+
+  sizes: async (feedId: number, guids: string[]) => {
+    const res = await sql.query<{ guid: string; size: number }>(
+      `SELECT guid, ${SIZE} AS size FROM items WHERE feed_id = $1 AND guid = ANY ($2::text[])`,
+      [feedId, guids]
+    );
+    return new Map(res.rows.map((row) => [row.guid, row.size]));
+  },
+
+  // A saved article may grow only if someone who saved it has room, or a feed
+  // could get around that limit with updates. Returns those that may not.
+  // Adds up the saved articles of each saver once, not once per article.
+  frozen: async (feedId: number, guids: string[], sizes: number[]) => {
+    const frozen = await sql.query<{ guid: string }>(
+      `WITH grown AS MATERIALIZED (
+         SELECT items.id, items.guid FROM unnest($2::text[], $3::int[]) AS new (key, size)
+           JOIN items ON feed_id = $1 AND md5(items.guid) = md5(key)
+         WHERE size > ${SIZE}
+       ), saved AS MATERIALIZED (
+         SELECT item_id, user_id FROM grown JOIN item_states ON item_id = id AND saved_at IS NOT NULL
+       ), with_room AS MATERIALIZED (
+         SELECT user_id FROM (SELECT DISTINCT user_id FROM saved) AS saver
+         WHERE ${roomToSave("saver.user_id", "0")}
+       )
+       SELECT guid FROM grown
+       WHERE id IN (SELECT item_id FROM saved)
+         AND id NOT IN (SELECT item_id FROM saved JOIN with_room USING (user_id))`,
+      [feedId, guids, sizes]
+    );
+    return new Set(frozen.rows.map((row) => row.guid));
+  },
+
+  // Whether the user has room to save this article, or already has. Lock the
+  // user first, so that parallel requests cannot exceed the limit.
+  hasRoomToSave: async (userId: string, itemId: number) => {
+    const res = await sql.query(
+      `SELECT 1 FROM (SELECT id, feed_id, ${SIZE} AS size FROM items) AS new
+       WHERE id = $2 AND feed_id IN (SELECT feed_id FROM channels WHERE user_id = $1)
+         AND NOT ${roomToSave("$1", "new.size")}
+         AND NOT EXISTS (SELECT 1 FROM item_states
+           WHERE item_id = $2 AND user_id = $1 AND saved_at IS NOT NULL)`,
+      [userId, itemId]
+    );
+    return !res.rowCount;
+  },
+
+  // Deletes the articles that left the feed first until the others, without
+  // saved ones, take at most `bytes`.
+  makeRoom: async (feedId: number, bytes: number) => {
+    await sql.query(
+      `DELETE FROM items USING (
+         SELECT id, sum(${SIZE}) OVER (ORDER BY left_at DESC, sort_at DESC, id DESC) AS total
+         FROM items WHERE feed_id = $1 AND left_at IS NOT NULL
+           AND NOT EXISTS (
+             SELECT 1 FROM item_states WHERE item_id = items.id AND saved_at IS NOT NULL
+           )
+       ) AS gone
+       WHERE items.id = gone.id AND total > $2`,
+      [feedId, bytes]
     );
   },
 

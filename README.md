@@ -50,6 +50,14 @@ Until both secrets exist, the deploy job only prints a warning. A green deploy j
 
 Only the addresses in `ALLOWED_EMAILS` can sign in. If you remove that limit, anyone who can reach the site and receive email can sign up and make the server load feeds. Feeds are only loaded from public internet addresses, so feeds on your own network do not work.
 
+### Limits
+
+- Per account: 200 feeds, 60 new feeds an hour, 10 imports a day and 100 MB of saved articles.
+- Per feed: 5 MB of articles, without saved ones that left the feed.
+- Above 5 GB of database, no new articles are stored, for anyone, until it is smaller. Reading still works, and the log says why. Set `MAX_DATABASE_MB` to at most a third of the free disk: backups and cleaning up need space too.
+
+Deleting articles makes room for new ones but does not make the database smaller. `vacuum full items;` does. It blocks the site for minutes and needs free space for a copy of the table.
+
 ## Moving channels from Supabase
 
 Sign in to the new instance once with the same email address. Then run this in the Supabase SQL editor:

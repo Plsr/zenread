@@ -6,8 +6,8 @@ import { getChannels } from "./channels";
 
 type Channel = Awaited<ReturnType<typeof getChannels>>[number];
 
-const emptyMessage = ({ broken, error, fetched }: Channel) => {
-  if (broken) return ""; // the problem says it already
+const emptyMessage = ({ broken, error, fetched, left_out }: Channel) => {
+  if (broken || left_out) return ""; // the page says it already
   if (error) return `Could not load this feed: ${error}.`;
   return fetched
     ? "This feed has no articles yet."
@@ -49,6 +49,7 @@ export const getChannelDetails = async (
             formatDistanceToNow(channel.succeeded_at, { addSuffix: true }),
         }
       : null,
+    leftOut: (!channel.broken && channel.left_out) || "",
     list: getList(userId, channel),
   };
 };
