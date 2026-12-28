@@ -6,6 +6,7 @@ type FollowedChannel = {
   name: string | null;
   fetched: boolean; // whether it ever loaded
   error: string | null;
+  folder_id: number | null;
   unread: number | null; // null if none, or if the user turned counts off
   broken: boolean; // failing for a while
   succeeded_at: Date | null;
@@ -20,7 +21,7 @@ export const channels = (sql: Executor) => ({
       // The time matters too: pressing refresh during a short outage quickly
       // adds up failures.
       `SELECT channels.id, channels.url, name, succeeded_at IS NOT NULL AS fetched, error, unread,
-         succeeded_at, left_out,
+         folder_id, succeeded_at, left_out,
          error_count >= 3 AND coalesce(succeeded_at < now() - interval '3 hours', true) AS broken
        FROM channels JOIN feeds ON feeds.id = feed_id
          LEFT JOIN (
@@ -49,12 +50,48 @@ export const channels = (sql: Executor) => ({
     return res.rows[0];
   },
 
-  // Returns false if the user already follows it.
-  insertNew: async (userId: string, url: string, name: string) => {
+  // Puts it into the folder with this name, unless the name is empty. Returns
+  // false if the user already follows it.
+  insertNew: async (userId: string, url: string, name: string, folder: string) => {
     const res = await sql.query(
-      `INSERT INTO channels (url, name, user_id) VALUES ($1, $2, $3)
+      `WITH folder AS (
+         INSERT INTO folders (user_id, name) SELECT $3, $4 WHERE $4 <> ''
+         ON CONFLICT (user_id, name) DO UPDATE SET name = excluded.name
+         RETURNING id
+       )
+       INSERT INTO channels (url, name, user_id, folder_id)
+       VALUES ($1, $2, $3, (SELECT id FROM folder))
        ON CONFLICT (user_id, md5(url)) DO NOTHING`,
-      [url, name, userId]
+      [url, name, userId, folder]
+    );
+    return Boolean(res.rowCount);
+  },
+
+  // Takes the feed out of its folder if folderId is null. Returns false, and
+  // changes nothing, if the user has no such feed or folder.
+  setFolder: async (userId: string, id: number, folderId: number | null) => {
+    const res = await sql.query(
+      `UPDATE channels SET folder_id = $3
+       WHERE id = $2 AND user_id = $1 AND ($3::int IS NULL OR
+         EXISTS (SELECT 1 FROM folders WHERE id = $3 AND user_id = $1))`,
+      [userId, id, folderId]
+    );
+    return Boolean(res.rowCount);
+  },
+
+  // A folder that already has this name is used as it is. Returns false, and
+  // changes nothing, if the user has no such feed.
+  moveToNewFolder: async (userId: string, id: number, name: string) => {
+    const res = await sql.query(
+      `WITH folder AS (
+         INSERT INTO folders (user_id, name)
+         SELECT user_id, $3 FROM channels WHERE id = $2 AND user_id = $1
+         ON CONFLICT (user_id, name) DO UPDATE SET name = excluded.name
+         RETURNING id
+       )
+       UPDATE channels SET folder_id = folder.id FROM folder
+       WHERE channels.id = $2 AND user_id = $1`,
+      [userId, id, name]
     );
     return Boolean(res.rowCount);
   },
@@ -107,6 +144,15 @@ export const channels = (sql: Executor) => ({
        FROM channels AS old, feeds AS new_feed
        WHERE kept.feed_id = $2 AND old.feed_id = $1 AND kept.user_id = old.user_id
          AND new_feed.id = $2 AND kept.name = left(new_feed.title, 200)`,
+      [oldFeedId, newFeedId]
+    );
+  },
+
+  copyFolders: async (oldFeedId: number, newFeedId: number) => {
+    await sql.query(
+      `UPDATE channels AS kept SET folder_id = old.folder_id FROM channels AS old
+       WHERE kept.feed_id = $2 AND old.feed_id = $1 AND kept.user_id = old.user_id
+         AND kept.folder_id IS NULL`,
       [oldFeedId, newFeedId]
     );
   },

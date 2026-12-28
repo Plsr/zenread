@@ -36,7 +36,7 @@ export const importOpml = async (
     const result: ImportResult = { added: 0, skipped: 0, overLimit: 0, invalid: [] };
     let full = false;
 
-    for (const { title, url: address } of subscriptions) {
+    for (const { title, url: address, folder } of subscriptions) {
       const url = parseAddress(address);
       if (!url) {
         result.invalid.push(title || address || "Untitled");
@@ -53,7 +53,9 @@ export const importOpml = async (
       }
 
       const name = title.slice(0, 200) || url.host;
-      switch (await importChannel(userId, url.href, name)) {
+      // There is one level of folders here, so the outermost one counts.
+      const folderName = folder[0]?.slice(0, 200).trim() ?? "";
+      switch (await importChannel(userId, url.href, name, folderName)) {
         case "added":
           known.add(url.href);
           result.added++;

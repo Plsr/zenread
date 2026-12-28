@@ -8,7 +8,7 @@ export const ItemLink = ({
   itemId,
   children,
 }: {
-  list: number | "saved"; // the channel id
+  list: string;
   itemId: number;
   children: React.ReactNode;
 }) => {

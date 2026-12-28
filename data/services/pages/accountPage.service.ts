@@ -1,5 +1,5 @@
 import { getUser } from "@/data/context/session";
-import { getShowCounts } from "@/data/repositories/settings.repo";
+import { getSettings } from "@/data/repositories/settings.repo";
 import type { Result } from "@/lib/types";
 
 export const getAccountPage = async (): Promise<
@@ -8,5 +8,6 @@ export const getAccountPage = async (): Promise<
   const user = await getUser();
   if (!user) return { error: "unauthenticated" };
 
-  return { data: { email: user.email, showCounts: await getShowCounts(user.id) } };
+  const { showCounts } = await getSettings(user.id);
+  return { data: { email: user.email, showCounts } };
 };

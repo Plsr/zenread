@@ -123,6 +123,7 @@ const moveFeed = async (
   // Who follows both keeps the subscription to the new address, under the name
   // they had for the old one unless they renamed the new one.
   await tx.channels.copyNames(id, newId);
+  await tx.channels.copyFolders(id, newId);
   await tx.channels.removeDuplicates(id, newId);
 
   const pairs = await tx.items.match(id, newId);

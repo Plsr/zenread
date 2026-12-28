@@ -1,7 +1,10 @@
 import { db } from "@/lib/db";
 
-export const getShowCounts = async (userId: string) =>
-  (await db.userSettings.find(userId))?.show_counts ?? true;
+export const getSettings = async (userId: string) =>
+  (await db.userSettings.find(userId)) ?? { showCounts: true, unreadOnly: false };
 
 export const setShowCounts = (userId: string, show: boolean) =>
-  db.userSettings.setShowCounts(userId, show);
+  db.userSettings.set(userId, "showCounts", show);
+
+export const setUnreadOnly = (userId: string, unreadOnly: boolean) =>
+  db.userSettings.set(userId, "unreadOnly", unreadOnly);

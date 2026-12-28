@@ -1,7 +1,28 @@
 import { db, transaction } from "@/lib/db";
+import type { List } from "@/lib/list";
 
-export const listItems = (userId: string, channelId: number) =>
-  db.items.listForChannel(userId, channelId);
+const PAGE = 100;
+
+// Pass the last article shown to get the ones after it.
+export const listItems = async (
+  userId: string,
+  list: List,
+  unreadOnly: boolean,
+  after?: { id: number; sort: number }
+) => {
+  const items = await db.items.list(userId, list, unreadOnly, PAGE + 1, after);
+  return { items: items.slice(0, PAGE), more: items.length > PAGE };
+};
+
+// For "Mark all as read": the highest article id of each subscription in the
+// list, and whether anything is unread.
+export const getNewest = async (userId: string, list: List) => {
+  const rows = await db.items.newest(userId, list);
+  return {
+    newest: rows.map((row): [number, number] => [row.id, row.newest]),
+    hasUnread: rows.some((row) => row.unread),
+  };
+};
 
 export const listSavedItems = (userId: string) => db.items.listSaved(userId);
 
@@ -39,7 +60,7 @@ export const setSaved = (
     return (await tx.itemStates.setSaved(userId, itemId, saved)) ? "done" : "gone";
   });
 
-// Pass the highest id in the list the user saw: ids only grow within a feed, so
-// articles that arrived since stay unread, whatever their date.
-export const markAllRead = (userId: string, channelId: number, lastId: number) =>
-  db.itemStates.markAllRead(userId, channelId, lastId);
+// Pass what getNewest returned with the list the user saw: ids only grow within
+// a feed, so articles that arrived since stay unread, whatever their date.
+export const markAllRead = (userId: string, newest: [number, number][]) =>
+  db.itemStates.markAllRead(userId, newest);

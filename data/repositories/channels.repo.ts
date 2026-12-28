@@ -31,15 +31,26 @@ export const renameChannel = (userId: string, id: number, name: string) =>
 export const removeChannel = (userId: string, id: number) =>
   db.channels.remove(userId, id);
 
+// Takes the feed out of its folder if folderId is null. Returns false if the
+// user has no such feed or folder.
+export const moveChannel = (userId: string, id: number, folderId: number | null) =>
+  db.channels.setFolder(userId, id, folderId);
+
+// A folder that already has this name is used as it is. Returns false if the
+// user has no such feed.
+export const moveToNewFolder = (userId: string, id: number, name: string) =>
+  db.channels.moveToNewFolder(userId, id, name);
+
 // Subscribes without loading the feed. "full" means that the account has its
 // maximum of feeds, "invalid" that the database cannot store this one.
 export const importChannel = async (
   userId: string,
   url: string,
-  name: string
+  name: string,
+  folder: string // empty for none
 ): Promise<"added" | "exists" | "full" | "invalid"> => {
   try {
-    return (await db.channels.insertNew(userId, url, name)) ? "added" : "exists";
+    return (await db.channels.insertNew(userId, url, name, folder)) ? "added" : "exists";
   } catch (error) {
     if (isAccountFull(error)) return "full";
     if (isInvalidData(error)) return "invalid";

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { channels } from "./channels";
 import { type Executor, pool } from "./client";
 import { feeds } from "./feeds";
+import { folders } from "./folders";
 import { heartbeat } from "./heartbeat";
 import { items } from "./items";
 import { itemStates } from "./itemStates";
@@ -19,6 +20,7 @@ import { userSettings } from "./userSettings";
 const createDb = (sql: Executor) => ({
   channels: channels(sql),
   feeds: feeds(sql),
+  folders: folders(sql),
   heartbeat: heartbeat(sql),
   items: items(sql),
   itemStates: itemStates(sql),
@@ -30,7 +32,7 @@ const createDb = (sql: Executor) => ({
   userSettings: userSettings(sql),
 });
 
-export { isAccountFull, isInvalidData, isTimeout } from "./errors";
+export { isAccountFull, isDuplicate, isInvalidData, isTimeout } from "./errors";
 export type { ClaimedFeed } from "./feeds";
 
 export type Db = ReturnType<typeof createDb>;

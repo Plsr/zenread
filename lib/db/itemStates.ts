@@ -28,16 +28,22 @@ export const itemStates = (sql: Executor) => ({
   },
 
   // Up to and including the article with this id.
-  markAllRead: async (userId: string, channelId: number, lastId: number) => {
+  markAllRead: async (userId: string, newest: [number, number][]) => {
     await sql.query(
       `INSERT INTO item_states AS state (user_id, item_id, read_at)
        SELECT user_id, items.id, now()
-       FROM items JOIN channels USING (feed_id)
-       WHERE channels.id = $1 AND user_id = $2 AND items.id <= $3
+       FROM (
+           -- A feed sent several times would multiply its articles.
+           SELECT channel_id, max(newest) AS newest
+           FROM unnest($2::int[], $3::int[]) AS sent (channel_id, newest)
+           GROUP BY channel_id
+         ) AS seen
+         JOIN channels ON channels.id = channel_id AND user_id = $1
+         JOIN items ON items.feed_id = channels.feed_id AND items.id <= newest
        ORDER BY items.id
        ON CONFLICT (user_id, item_id) DO UPDATE SET read_at = excluded.read_at
        WHERE state.read_at IS NULL`,
-      [channelId, userId, lastId]
+      [userId, newest.map(([id]) => id), newest.map(([, id]) => id)]
     );
   },
 

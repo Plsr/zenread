@@ -5,18 +5,25 @@ import { cookies } from "next/headers";
 import { redirect, RedirectType } from "next/navigation";
 import { addChannel as addChannelService } from "@/data/services/actions/addChannel.service";
 import { importOpml as importOpmlService } from "@/data/services/actions/importOpml.service";
+import { loadMore as loadMoreService } from "@/data/services/actions/loadMore.service";
 import { markAllRead as markAllReadService } from "@/data/services/actions/markAllRead.service";
 import { markRead as markReadService } from "@/data/services/actions/markRead.service";
 import { markUnread as markUnreadService } from "@/data/services/actions/markUnread.service";
+import { moveChannel as moveChannelService } from "@/data/services/actions/moveChannel.service";
 import { refreshFeeds as refreshFeedsService } from "@/data/services/actions/refreshFeeds.service";
 import { removeChannel as removeChannelService } from "@/data/services/actions/removeChannel.service";
+import { removeFolder as removeFolderService } from "@/data/services/actions/removeFolder.service";
 import { renameChannel as renameChannelService } from "@/data/services/actions/renameChannel.service";
+import { renameFolder as renameFolderService } from "@/data/services/actions/renameFolder.service";
 import { retryFeed as retryFeedService } from "@/data/services/actions/retryFeed.service";
 import { saveArticle as saveArticleService } from "@/data/services/actions/saveArticle.service";
 import { sendOtp as sendOtpService } from "@/data/services/actions/sendOtp.service";
+import { setFolderCollapsed as setFolderCollapsedService } from "@/data/services/actions/setFolderCollapsed.service";
 import { setShowCounts as setShowCountsService } from "@/data/services/actions/setShowCounts.service";
+import { setUnreadOnly as setUnreadOnlyService } from "@/data/services/actions/setUnreadOnly.service";
 import { signOut as signOutService } from "@/data/services/actions/signOut.service";
 import { verifyOtp as verifyOtpService } from "@/data/services/actions/verifyOtp.service";
+import { parseList } from "@/lib/list";
 import type { FeedLink, ImportResult } from "@/lib/types";
 import { COOKIE_NAME } from "@/lib/util/constants";
 
@@ -124,6 +131,11 @@ export const retryFeed = async (channelId: number) => {
     : "";
 };
 
+const nameMessages = {
+  "name-missing": "Enter a name",
+  "name-too-long": "Use at most 200 characters",
+};
+
 export const renameChannel = async (
   id: number,
   _prevState: unknown,
@@ -135,8 +147,7 @@ export const renameChannel = async (
 
   if (error) {
     const message = {
-      "name-missing": "Enter a name",
-      "name-too-long": "Use at most 200 characters",
+      ...nameMessages,
       failed: "Could not rename the feed",
     }[error];
     // The name goes back with every error so the form can keep it.
@@ -170,12 +181,12 @@ export const markRead = async (itemId: number) => {
 };
 
 // Back to the list, because an open article counts as read.
-export const markUnread = async (channelId: number, itemId: number) => {
+export const markUnread = async (listId: string, itemId: number) => {
   const { error } = await markUnreadService(itemId);
   if (error) redirect("/login");
 
   revalidatePath("/", "layout");
-  redirect(`/channel/${Number(channelId)}`, RedirectType.replace);
+  redirect(`/channel/${parseList(listId) ? listId : ""}`, RedirectType.replace);
 };
 
 // Returns an error message, if any. With confirm, nothing changed yet: ask the user and call again
@@ -211,11 +222,98 @@ export const saveArticle = async (
   return { error: "" };
 };
 
-export const markAllRead = async (channelId: number, lastId: number) => {
-  const { error } = await markAllReadService(channelId, lastId);
+export const markAllRead = async (newest: [number, number][]) => {
+  const { error } = await markAllReadService(newest);
   if (error) redirect("/login");
 
   revalidatePath("/", "layout");
+};
+
+// Changes nothing, so there is nothing to revalidate.
+export const loadMore = async (
+  listId: string,
+  after: { id: number; sort: number },
+  unreadOnly: boolean
+) => {
+  const { data, error } = await loadMoreService(listId, after, unreadOnly);
+  switch (error) {
+    case "unauthenticated":
+      redirect("/login");
+    case "list-not-found":
+      return { error: "This list does not exist any more" };
+    case "too-many-pages":
+      return { error: "You are loading articles very fast. Try again in an hour" };
+  }
+  return data;
+};
+
+export const setUnreadOnly = async (unreadOnly: boolean) => {
+  const { error } = await setUnreadOnlyService(unreadOnly);
+  if (error) redirect("/login");
+
+  revalidatePath("/", "layout");
+};
+
+// The field "folder" is the id of a folder, "new" for one called "name", or
+// empty for none. Returns an error message, if any.
+export const moveChannel = async (id: number, formData: FormData) => {
+  const folder = String(formData.get("folder") ?? "");
+  const newFolder = String(formData.get("name") ?? "").trim();
+
+  const { error } = await moveChannelService(
+    id,
+    folder === "new" ? { newFolder } : Number(folder) || null
+  );
+  if (error === "unauthenticated") redirect("/login");
+  if (error) {
+    return {
+      ...nameMessages,
+      "too-many-moves": "You are moving feeds very fast. Try again in an hour",
+      "not-found": "That feed or folder no longer exists",
+      failed: "Could not move the feed",
+    }[error];
+  }
+
+  revalidatePath("/", "layout");
+  return "";
+};
+
+export const renameFolder = async (
+  id: number,
+  _prevState: unknown,
+  formData: FormData
+) => {
+  const name = String(formData.get("name") ?? "").trim();
+  const { error } = await renameFolderService(id, name);
+  if (error === "unauthenticated") redirect("/login");
+
+  if (error) {
+    const message = {
+      ...nameMessages,
+      "name-taken": "You already have a folder with this name",
+      failed: "Could not rename the folder",
+    }[error];
+    return { status: "error", message, name };
+  }
+
+  revalidatePath("/", "layout");
+  return { status: "success", message: "", name };
+};
+
+export const removeFolder = async (id: number, isOpen: boolean) => {
+  const { error } = await removeFolderService(id);
+  if (error === "unauthenticated") redirect("/login");
+  if (error) return "Could not delete the folder";
+
+  revalidatePath("/", "layout");
+  if (isOpen) redirect("/channel/all", RedirectType.replace);
+  return "";
+};
+
+// Nothing to revalidate: the browser already shows it.
+export const setFolderCollapsed = async (id: number, collapsed: boolean) => {
+  const { error } = await setFolderCollapsedService(id, collapsed);
+  if (error) redirect("/login");
 };
 
 export const setShowCounts = async (show: boolean) => {

@@ -1,21 +1,24 @@
 import { ACCESSIBLE } from "./accessible";
+import type { List } from "@/lib/list";
 import type { Executor } from "./client";
 import { roomToSave, SIZE } from "./storage";
 
 type ListItem = {
   id: number;
+  channel_id: number;
   title: string; // may be empty
   excerpt: string; // plain text
   published_at: Date | null;
   read: boolean;
+  sort: number; // the date it is sorted by, in microseconds
 };
 
-type SavedItem = Omit<ListItem, "read"> & {
+type SavedItem = Omit<ListItem, "channel_id" | "read" | "sort"> & {
   name: string | null; // of the feed
   url: string; // of the feed
 };
 
-export type StoredItem = Omit<ListItem, "excerpt"> & {
+export type StoredItem = Omit<ListItem, "channel_id" | "excerpt" | "sort"> & {
   link: string; // may be empty
   base_url: string; // of the feed, for articles without a link
   content: string | null; // unsafe HTML, null if too long to show
@@ -34,16 +37,46 @@ export type NewItem = {
   date: Date | null;
 };
 
+// The one condition that says which articles a list of followed feeds has.
+const IN_LIST = `channels.user_id = $1
+  AND ($2::int IS NULL OR channels.id = $2)
+  AND ($3::int IS NULL OR folder_id = $3)`;
+
 export const items = (sql: Executor) => ({
-  // There is no limit here because removeOld caps how many a feed keeps.
-  listForChannel: async (userId: string, channelId: number) => {
+  // Newest first, by a date that is never missing or in the future (sort_at).
+  // Pass the last article shown to get the ones after it.
+  list: async (
+    userId: string,
+    { channelId, folderId }: List,
+    unreadOnly: boolean,
+    limit: number,
+    after?: { id: number; sort: number }
+  ) => {
     const res = await sql.query<ListItem>(
-      `SELECT items.id, title, excerpt, published_at, read_at IS NOT NULL AS read
+      `SELECT items.id, channels.id AS channel_id, title, excerpt, published_at,
+         read_at IS NOT NULL AS read,
+         (extract(epoch FROM sort_at) * 1000000)::float8 AS sort
        FROM items JOIN channels USING (feed_id)
          LEFT JOIN item_states ON item_id = items.id AND item_states.user_id = channels.user_id
-       WHERE channels.id = $1 AND channels.user_id = $2
-       ORDER BY sort_at DESC, items.id DESC`,
-      [channelId, userId]
+       WHERE ${IN_LIST}
+         AND (NOT $4 OR read_at IS NULL)
+         AND ($5::bigint IS NULL OR
+           (sort_at, items.id) < ('epoch'::timestamptz + $5 * interval '1 microsecond', $6::int))
+       ORDER BY sort_at DESC, items.id DESC LIMIT $7`,
+      [userId, channelId, folderId, unreadOnly, after?.sort, after?.id, limit]
+    );
+    return res.rows;
+  },
+
+  // The highest article id of each subscription in the list, and whether it has
+  // anything unread.
+  newest: async (userId: string, { channelId, folderId }: List) => {
+    const res = await sql.query<{ id: number; newest: number; unread: boolean }>(
+      `SELECT channels.id, max(items.id) AS newest, bool_or(read_at IS NULL) AS unread
+       FROM items JOIN channels USING (feed_id)
+         LEFT JOIN item_states ON item_id = items.id AND item_states.user_id = channels.user_id
+       WHERE ${IN_LIST} GROUP BY channels.id`,
+      [userId, channelId, folderId]
     );
     return res.rows;
   },
