@@ -53,7 +53,7 @@ Only the addresses in `ALLOWED_EMAILS` can sign in. If you remove that limit, an
 ### Limits
 
 - Per account: 200 feeds, 60 new feeds an hour, 10 imports a day and 100 MB of saved articles.
-- Per feed: 5 MB of articles, without saved ones that left the feed.
+- Per feed: 5 MB of articles, without saved ones that left the feed, and 5 MB of extracted articles.
 - Per visitor: 20 failed sign-ins of phone apps an hour. Visitors are told apart by the last `X-Forwarded-For` entry, which Coolify's proxy sets. Behind a CDN they all share one limit.
 - Above 5 GB of database, no new articles are stored, for anyone, until it is smaller. Reading still works, and the log says why. Set `MAX_DATABASE_MB` to at most a third of the free disk: backups and cleaning up need space too.
 

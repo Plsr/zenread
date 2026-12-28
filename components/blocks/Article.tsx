@@ -2,6 +2,7 @@ import { ChevronLeftIcon } from "@heroicons/react/16/solid";
 import Link from "next/link";
 import type { ArticleDetails } from "@/lib/types";
 import { ArticleDate } from "./feed";
+import { FullText } from "./FullText";
 import { ItemContent } from "./ItemContent";
 import { ReadState } from "./ReadState";
 import { SaveButton } from "./SaveButton";
@@ -24,7 +25,7 @@ export const Article = ({ article, list, listName }: Props) => {
           <ChevronLeftIcon className="size-4 shrink-0" />
           <bdi>{listName}</bdi>
         </Link>
-        <header className="mb-8">
+        <header className={article.link ? "mb-2" : "mb-8"}>
           {/* Negative tracking pulls apart the joined letters of Arabic script. */}
           <h1
             dir="auto"
@@ -50,16 +51,23 @@ export const Article = ({ article, list, listName }: Props) => {
             </a>
           )}
         </header>
-        <div className="mb-8 flex flex-wrap items-start gap-2">
-          <SaveButton itemId={article.id} saved={article.saved} />
-          <ReadState
-            itemId={article.id}
-            read={article.read}
-            list={list === "saved" ? undefined : list}
-          />
-        </div>
-        <ItemContent body={article.body} />
-        {article.teaser && <TeaserNote teaser={article.teaser} link={article.link} />}
+        <FullText
+          itemId={article.id}
+          link={article.link}
+          actions={
+            <>
+              <SaveButton itemId={article.id} saved={article.saved} />
+              <ReadState
+                itemId={article.id}
+                read={article.read}
+                list={list === "saved" ? undefined : list}
+              />
+            </>
+          }
+        >
+          <ItemContent body={article.body} />
+          {article.teaser && <TeaserNote teaser={article.teaser} link={article.link} />}
+        </FullText>
       </article>
     </div>
   );
