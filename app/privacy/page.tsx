@@ -58,8 +58,8 @@ const PrivacyPage = async () => {
         <ul>
           <li>An email provider delivers the sign-in codes.</li>
           <li>
-            zenread fetches feeds, and full articles if you ask for them, from
-            its own server, so publishers do not learn who reads them.
+            zenread fetches feeds from its own server, so publishers do not
+            learn who reads them.
           </li>
           <li>
             Images in an article load directly from the publisher, who can then

@@ -55,7 +55,7 @@ Only the addresses in `ALLOWED_EMAILS` can sign in. Feeds are only loaded from p
 ### Limits
 
 - Per account: 200 feeds, 60 new feeds an hour, 10 imports a day and 100 MB of saved articles.
-- Per feed: 5 MB of articles, without saved ones that left the feed, and 5 MB of extracted articles.
+- Per feed: 5 MB of articles, without saved ones that left the feed.
 - Per visitor: 10 sign-in codes a day, 20 code attempts an hour and 20 failed sign-ins of phone apps an hour. Visitors are told apart by the last `X-Forwarded-For` entry, which Coolify's proxy sets. Behind a CDN they all share one limit.
 - Above 5 GB of database, no new articles are stored, for anyone, until it is smaller. Reading still works, and the log says why. Set `MAX_DATABASE_MB` to at most a third of the free disk: backups and cleaning up need space too.
 
@@ -91,11 +91,11 @@ Do these on the live server first, then remove the `ALLOWED_EMAILS` line from `d
      select *, count(*) over (partition by id) as sharing from readers
    )
    select email, count(distinct feed_id) as feeds,
-     pg_size_pretty(sum(octet_length(concat(content, full_html)) / sharing)) as stored,
+     pg_size_pretty(sum(octet_length(content) / sharing)) as stored,
      (array_agg(distinct url))[1:3] as examples
    from shares join items using (id) join feeds on feeds.id = feed_id
      join "user" on "user".id = user_id
-   group by email order by sum(octet_length(concat(content, full_html)) / sharing) desc nulls last limit 20;
+   group by email order by sum(octet_length(content) / sharing) desc nulls last limit 20;
    ```
 
    Articles that several people follow or saved are divided between them. If an account is hostile, delete it. Two minutes later its articles are gone too, and you can shrink the table. That blocks the site for minutes and needs free space for a copy of the table:

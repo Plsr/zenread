@@ -118,12 +118,6 @@ create table if not exists items (
   sort_at timestamptz not null generated always as (least(published_at, created_at)) stored,
   left_at timestamptz -- when the feed stopped listing it
 );
--- The text extracted from the article's own page, once a reader asked for it.
--- Shared like the rest of the item; the refresh leaves it alone.
-alter table items
-  add column if not exists full_html text, -- unsafe HTML
-  add column if not exists full_base_url text, -- what its links are relative to
-  add column if not exists full_fetched_at timestamptz;
 -- For the search. Null means the article is new or changed: the refresh loop
 -- fills it in. Empty means there is no text, only pictures for example, so the
 -- excerpt is searched. 'simple' does not favour a language, since feeds come in many.

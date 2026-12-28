@@ -10,22 +10,21 @@ import type { ArticleDetails } from "@/lib/types";
 
 type Item = NonNullable<Awaited<ReturnType<typeof findItem>>>;
 
-// Sanitized, so unsafe HTML never leaves the data layer. Null if it is too long.
-export const toArticleBody = (html: string, baseUrl: string): ArticleDetails["body"] => {
-  const safe = sanitizeArticle(html, baseUrl);
-  return safe === null ? null : { html: safe, direction: textDirection(safe) };
-};
-
-export const toArticleDetails = (item: Item): ArticleDetails => ({
-  id: item.id,
-  feedName: feedName(item),
-  title: articleTitle(item.title),
-  date: displayDate(item.published_at),
-  link: item.link,
-  body:
+// Sanitizes the content, so the feed's own HTML never leaves the data layer.
+export const toArticleDetails = (item: Item): ArticleDetails => {
+  const html =
     item.content === null
       ? null
-      : toArticleBody(item.content, item.link || item.base_url),
-  read: item.read,
-  saved: item.saved,
-});
+      : sanitizeArticle(item.content, item.link || item.base_url);
+
+  return {
+    id: item.id,
+    feedName: feedName(item),
+    title: articleTitle(item.title),
+    date: displayDate(item.published_at),
+    link: item.link,
+    body: html === null ? null : { html, direction: textDirection(html) },
+    read: item.read,
+    saved: item.saved,
+  };
+};
