@@ -24,7 +24,7 @@ const OpmlPage = async () => {
         >
           Back to feeds
         </Link>
-        <h1 className="text-2xl font-semibold tracking-tight">
+        <h1 className="font-serif text-3xl font-semibold tracking-tight">
           Import and export
         </h1>
       </div>

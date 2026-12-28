@@ -25,7 +25,7 @@ const AccountPage = async () => {
         Back to feeds
       </Link>
       <div className="space-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight">Account</h1>
+        <h1 className="font-serif text-3xl font-semibold tracking-tight">Account</h1>
         <p className="text-sm text-muted-foreground">
           Signed in as{" "}
           <bdi className="font-medium wrap-anywhere text-foreground">{email}</bdi>

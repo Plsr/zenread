@@ -11,14 +11,12 @@ export const SidebarLink = ({
   name,
   unread,
   warning,
-  icon,
   isFolder,
 }: {
   list: string; // see lib/list.ts
   name: string;
   unread?: number; // not shown if 0
   warning?: string; // may be empty; for screen readers, others see an icon
-  icon?: React.ReactNode;
   isFolder?: boolean;
 }) => (
   <Link
@@ -26,11 +24,10 @@ export const SidebarLink = ({
     title={name}
     aria-current={withoutHidden(String(useParams().listId)) === list ? "true" : undefined}
     onClick={closeFeeds}
-    className={`flex min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-2 text-sm -outline-offset-2 hover:bg-accent/60 aria-[current]:bg-accent ${
+    className={`flex min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-2 text-sm -outline-offset-2 hover:bg-background/50 aria-[current]:bg-background aria-[current]:shadow-xs ${
       isFolder ? "font-semibold" : "aria-[current]:font-medium"
     }`}
   >
-    {icon}
     <bdi className="min-w-0 flex-1 truncate">{name}</bdi>
     {warning && (
       <>

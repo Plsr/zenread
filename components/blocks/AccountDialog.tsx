@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRef } from "react";
-import { closeFeeds, returnFocus } from "@/lib/focus";
+import { closeFeeds, firstVisible } from "@/lib/focus";
 import type { Account } from "@/lib/types";
 import { Button } from "../ui/button";
 import {
@@ -19,22 +19,26 @@ export const AccountDialog = ({ email, ...settings }: Account) => {
   const trigger = useRef<HTMLButtonElement>(null);
 
   return (
-    <Dialog onOpenChange={(open) => open && closeFeeds()}>
-      <DialogTrigger asChild>
-        <Button
-          ref={trigger}
-          variant="ghost"
-          size="sm"
-          title={email}
-          className="min-w-0"
-        >
-          <span className="sr-only">Account settings: </span>
-          <bdi className="truncate">{email}</bdi>
-        </Button>
+    <Dialog onOpenChange={(open) => {
+        if (open) closeFeeds();
+      }}>
+      <DialogTrigger
+        render={
+          <Button
+            ref={trigger}
+            variant="ghost"
+            size="sm"
+            title={email}
+            className="min-w-0 justify-start hover:bg-background/50"
+          />
+        }
+      >
+        <span className="sr-only">Account settings: </span>
+        <bdi className="truncate">{email}</bdi>
       </DialogTrigger>
       <DialogContent
         className="max-w-sm gap-6"
-        onCloseAutoFocus={(event) => returnFocus(event, trigger.current)}
+        finalFocus={() => firstVisible(trigger.current, "feeds-button")}
       >
         <DialogHeader>
           <DialogTitle>Account</DialogTitle>

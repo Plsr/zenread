@@ -10,8 +10,8 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/channel",
     display: "standalone",
     // A manifest has one splash colour for both themes; dark never flashes white.
-    background_color: "#0a0a0a",
-    theme_color: "#0a0a0a",
+    background_color: "#131210",
+    theme_color: "#131210",
     icons: [
       { src: "/icon1.png", sizes: "192x192", type: "image/png" },
       { src: "/icon2.png", sizes: "512x512", type: "image/png" },

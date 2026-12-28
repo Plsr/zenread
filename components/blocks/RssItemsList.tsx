@@ -4,7 +4,7 @@ import { ItemsList } from "./ItemsList";
 import { RetryFeed } from "./RetryFeed";
 
 export const Message = ({ children }: { children: React.ReactNode }) => (
-  <p className="p-4 text-sm text-muted-foreground">{children}</p>
+  <p className="py-4 pr-4 pl-7 text-sm text-muted-foreground">{children}</p>
 );
 
 export const RssItemsList = async ({
@@ -34,7 +34,7 @@ export const RssItemsList = async ({
       {...rest}
       notice={
         problem ? (
-          <div className="border-b bg-muted px-4 py-3 text-sm wrap-anywhere">
+          <div className="border-b bg-muted pr-4 pl-7 py-3 text-sm wrap-anywhere">
             <p className="font-medium">This feed is not updating</p>
             <p className="mb-2 text-muted-foreground">
               {problem.reason}.{" "}
@@ -46,7 +46,7 @@ export const RssItemsList = async ({
           </div>
         ) : (
           leftOut && (
-            <div className="border-b bg-muted px-4 py-3 text-sm">
+            <div className="border-b bg-muted pr-4 pl-7 py-3 text-sm">
               <p className="font-medium">Some new articles are missing</p>
               <p className="text-muted-foreground">{leftOut}.</p>
             </div>

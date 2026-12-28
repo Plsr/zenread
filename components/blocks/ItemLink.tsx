@@ -19,7 +19,7 @@ export const ItemLink = ({
       id={`item-${itemId}`}
       href={`/channel/${list}/${itemId}`}
       aria-current={open ? "page" : undefined}
-      className="relative block px-4 py-3 wrap-anywhere -outline-offset-2 hover:bg-accent/60 aria-[current]:bg-accent"
+      className="relative block pr-4 pl-7 py-3 wrap-anywhere -outline-offset-2 hover:bg-accent/50 aria-[current]:bg-accent/80 aria-[current]:shadow-[inset_3px_0_hsl(var(--mark))]"
     >
       {children}
     </Link>
