@@ -23,7 +23,7 @@ const getList = async (userId: string, listId: string): Promise<ListDetails | nu
   const title = await getListName(userId, listId);
   if (!list || title === undefined) return null;
 
-  const [all, { unreadOnly }] = await Promise.all([
+  const [all, { unreadOnly, showCounts }] = await Promise.all([
     getChannels(userId),
     getSettings(userId),
   ]);
@@ -73,6 +73,7 @@ const getList = async (userId: string, listId: string): Promise<ListDetails | nu
     newest,
     hasUnread,
     hidden,
+    showCounts,
     showHidden: list.showHidden,
     unreadOnly,
     emptyMessage: emptyMessage(),

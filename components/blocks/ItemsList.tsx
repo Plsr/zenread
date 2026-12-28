@@ -27,7 +27,7 @@ const headerButton =
 
 export const ItemsList = (props: Props) => {
   const { listId, title, page, newest, hasUnread, unreadOnly } = props;
-  const { hidden, showHidden, emptyMessage, notice } = props;
+  const { hidden, showCounts, showHidden, emptyMessage, notice } = props;
   const openId = useSelectedLayoutSegment();
   const [shown, setShown] = useState({ ...page, page, restart: false });
   const [pending, startTransition] = useTransition();
@@ -164,7 +164,9 @@ export const ItemsList = (props: Props) => {
       </div>
       {(hidden > 0 || showHidden) && (
         <p className="border-b px-4 py-2 text-xs text-muted-foreground">
-          {hidden || "No"} older {hidden === 1 ? "article" : "articles"}{" "}
+          {hidden > 0 && !showCounts
+            ? "Older articles"
+            : `${hidden || "No"} older ${hidden === 1 ? "article" : "articles"}`}{" "}
           {showHidden && hidden ? "shown" : "hidden"}{" "}
           <Link
             id="toggle-hidden"
