@@ -127,11 +127,7 @@ export const Shortcuts = () => {
   return (
     <Dialog open={help} onOpenChange={setHelp}>
       <DialogContent
-        // There is no button to go back to, which is what Radix would do.
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          if (beforeHelp.current instanceof HTMLElement) beforeHelp.current.focus();
-        }}
+        finalFocus={() => beforeHelp.current as HTMLElement | null}
       >
         <DialogHeader>
           <DialogTitle>Keyboard shortcuts</DialogTitle>

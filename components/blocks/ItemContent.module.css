@@ -1,5 +1,7 @@
 .itemContent {
-  line-height: 1.6;
+  font-family: var(--font-serif);
+  font-size: 1.125rem;
+  line-height: 1.65;
 }
 
 .itemContent > :first-child {
@@ -34,6 +36,7 @@
 
 .itemContent a {
   text-decoration: underline;
+  text-decoration-color: hsl(var(--mark));
   text-underline-offset: 3px;
 }
 
@@ -56,13 +59,14 @@
 }
 
 .itemContent blockquote {
-  border-inline-start: 3px solid hsl(var(--border));
+  border-inline-start: 2px solid hsl(var(--mark));
   padding-inline-start: 1em;
+  font-style: italic;
   color: hsl(var(--muted-foreground));
 }
 
 .itemContent :is(code, pre) {
-  font-size: 0.9em;
+  font-size: 0.85em;
   background: hsl(var(--muted));
   border-radius: 0.375rem;
 }

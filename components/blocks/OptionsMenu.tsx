@@ -1,20 +1,24 @@
 "use client";
 
 import { EllipsisHorizontalIcon } from "@heroicons/react/16/solid";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { unstable_rethrow } from "next/navigation";
 import {
   type FormEvent,
   useActionState,
   useEffect,
-  useRef,
   useState,
   useTransition,
 } from "react";
-import { closeFeeds, focusFirst } from "@/lib/focus";
+import { closeFeeds, firstVisible } from "@/lib/focus";
 import { Button } from "../ui/button";
 import {
+  AlertDialog,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
   Dialog,
-  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -138,12 +142,10 @@ export const ConfirmForm = ({
   return (
     <form action={formAction} className="grid gap-4">
       <FormError>{error}</FormError>
-      <DialogFooter className="gap-2 sm:gap-0">
-        <DialogClose asChild>
-          <Button type="button" variant="outline">
-            Cancel
-          </Button>
-        </DialogClose>
+      <DialogFooter>
+        <AlertDialogClose render={<Button type="button" variant="outline" />}>
+          Cancel
+        </AlertDialogClose>
         <SubmitButton isPending={isPending}>
           {isPending ? pendingLabel : label}
         </SubmitButton>
@@ -171,70 +173,70 @@ export const OptionsMenu = ({
   options: Option[];
 }) => {
   const [open, setOpen] = useState<string | null>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const menuId = `menu-${id}`;
   const buttonId = `menu-button-${id}`;
-  const anchor = `--menu-${id}`;
   const close = () => setOpen(null);
+  const finalFocus = () => firstVisible(buttonId, "feeds", "feeds-button");
 
   return (
     <>
-      <Button
-        id={buttonId}
-        variant="ghost"
-        size="icon"
-        className="size-9 shrink-0 text-muted-foreground focus-visible:ring-inset focus-visible:ring-offset-0"
-        aria-label={`Options for ${name}`}
-        title="Options"
-        popoverTarget={menuId}
-        style={{ anchorName: anchor }}
-      >
-        <EllipsisHorizontalIcon className="size-4" />
-      </Button>
-      {/* A native popover: closes on Escape and outside clicks, and is not
-          clipped by the scrolling list. Centered without anchor support. */}
-      <div
-        ref={menuRef}
-        id={menuId}
-        popover="auto"
-        role="group"
-        aria-label={`Options for ${name}`}
-        className="min-w-36 rounded-md border bg-popover p-1 text-popover-foreground shadow-md supports-[position-area:bottom]:m-0 [position-area:bottom_span-left] [position-try-fallbacks:flip-block,flip-inline,flip-block_flip-inline]"
-        style={{ positionAnchor: anchor }}
-      >
-        {options.map(({ label }) => (
-          <Button
-            key={label}
-            variant="ghost"
-            className="w-full justify-start px-3"
-            onClick={() => {
-              menuRef.current?.hidePopover();
-              closeFeeds();
-              setOpen(label);
-            }}
-          >
-            {label}
-          </Button>
-        ))}
-      </div>
+      <Menu>
+        <MenuTrigger
+          id={buttonId}
+          aria-label={`Options for ${name}`}
+          title="Options"
+          render={
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-9 shrink-0 text-muted-foreground hover:bg-background/50 focus-visible:ring-inset focus-visible:ring-offset-0 data-open:bg-background/50"
+            />
+          }
+        >
+          <EllipsisHorizontalIcon className="size-4" />
+        </MenuTrigger>
+        <MenuContent
+          align="end"
+          sideOffset={2}
+          className="min-w-40 rounded-md border bg-popover p-1 text-popover-foreground shadow-sheet outline-hidden transition-opacity duration-150 data-ending-style:opacity-0"
+        >
+          {options.map(({ label }) => (
+            <MenuItem
+              key={label}
+              onSelect={() => {
+                closeFeeds();
+                setOpen(label);
+              }}
+              className="flex h-10 cursor-pointer items-center rounded-sm px-3 text-sm font-medium outline-hidden data-highlighted:bg-accent"
+            >
+              {label}
+            </MenuItem>
+          ))}
+        </MenuContent>
+      </Menu>
 
-      {options.map(({ label, title, description, isAlert, form }) => (
-        <Dialog key={label} open={open === label} onOpenChange={close}>
-          <DialogContent
-            role={isAlert ? "alertdialog" : "dialog"}
-            onCloseAutoFocus={(event) => {
-              event.preventDefault();
-              focusFirst(buttonId, "feeds", "feeds-button");
-            }}
-          >
-            <DialogHeader>
-              <DialogTitle className="wrap-anywhere">{title}</DialogTitle>
-              <DialogDescription>{description}</DialogDescription>
-            </DialogHeader>
-            {form(close)}
-          </DialogContent>
-        </Dialog>
-      ))}
+      {options.map(({ label, title, description, isAlert, form }) =>
+        isAlert ? (
+          <AlertDialog key={label} open={open === label} onOpenChange={close}>
+            <AlertDialogContent finalFocus={finalFocus}>
+              <DialogHeader>
+                <AlertDialogTitle>{title}</AlertDialogTitle>
+                <AlertDialogDescription>{description}</AlertDialogDescription>
+              </DialogHeader>
+              {form(close)}
+            </AlertDialogContent>
+          </AlertDialog>
+        ) : (
+          <Dialog key={label} open={open === label} onOpenChange={close}>
+            <DialogContent finalFocus={finalFocus}>
+              <DialogHeader>
+                <DialogTitle>{title}</DialogTitle>
+                <DialogDescription>{description}</DialogDescription>
+              </DialogHeader>
+              {form(close)}
+            </DialogContent>
+          </Dialog>
+        )
+      )}
     </>
   );
 };

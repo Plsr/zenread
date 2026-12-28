@@ -5,7 +5,7 @@ export default function PublicLayout({
 }) {
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center gap-6 p-6">
-      <p className="text-sm font-semibold">zenread</p>
+      <p className="font-serif text-lg font-semibold">zenread</p>
       {children}
     </main>
   );

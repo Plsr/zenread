@@ -13,7 +13,7 @@ export const SavedItemsList = async ({
 
   return (
     <>
-      <h2 className="border-b px-4 py-3 font-semibold">Saved</h2>
+      <h2 className="border-b px-4 py-3 font-serif text-lg font-semibold">Saved</h2>
       {articles.length === 0 && (
         <Message>
           Nothing saved yet. Use “Save” on an article to keep it here.
@@ -23,7 +23,7 @@ export const SavedItemsList = async ({
         {articles.map((article) => (
           <li key={article.id}>
             <ItemLink list="saved" itemId={article.id}>
-              <h3 dir="auto" className="mb-1 text-sm font-medium leading-snug">
+              <h3 dir="auto" className="mb-1 font-serif font-medium leading-snug">
                 {article.title}
               </h3>
               <div className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">

@@ -7,13 +7,13 @@ import { useRef, useState, useTransition } from "react";
 import { saveArticle } from "@/actions";
 import { Button } from "../ui/button";
 import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
+  AlertDialog,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
   DialogFooter,
   DialogHeader,
-  DialogTitle,
 } from "../ui/dialog";
 
 type Props = { itemId: number; saved: boolean };
@@ -62,33 +62,27 @@ export const SaveButton = ({ itemId, saved }: Props) => {
         }}
       >
         {/* The outline is drawn for 24px; at 16px its lines need more weight. */}
-        <Icon className="size-4" strokeWidth={saved ? undefined : 2.25} />
+        <Icon className={saved ? "size-4 text-mark" : "size-4"} strokeWidth={saved ? undefined : 2.25} />
         {saved ? "Saved" : "Save"}
       </Button>
       {!asking && alert}
 
-      <Dialog open={asking} onOpenChange={setAsking}>
-        <DialogContent
-          role="alertdialog"
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            (buttonRef.current ?? document.getElementById("list"))?.focus();
-          }}
+      <AlertDialog open={asking} onOpenChange={setAsking}>
+        <AlertDialogContent
+          finalFocus={() => buttonRef.current ?? document.getElementById("list")}
         >
           <DialogHeader>
-            <DialogTitle>Remove from saved?</DialogTitle>
-            <DialogDescription>
+            <AlertDialogTitle>Remove from saved?</AlertDialogTitle>
+            <AlertDialogDescription>
               You no longer follow this feed, so you will not be able to open
               this article again.
-            </DialogDescription>
+            </AlertDialogDescription>
           </DialogHeader>
           {alert}
-          <DialogFooter className="gap-2 sm:gap-0">
-            <DialogClose asChild>
-              <Button type="button" variant="outline">
-                Cancel
-              </Button>
-            </DialogClose>
+          <DialogFooter>
+            <AlertDialogClose render={<Button type="button" variant="outline" />}>
+              Cancel
+            </AlertDialogClose>
             <Button
               className="aria-disabled:opacity-50"
               aria-disabled={pending}
@@ -97,8 +91,8 @@ export const SaveButton = ({ itemId, saved }: Props) => {
               {pending ? "Removing…" : "Remove"}
             </Button>
           </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

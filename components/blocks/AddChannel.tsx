@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { closeFeeds, focusFirst, returnFocus } from "@/lib/focus";
+import { closeFeeds, firstVisible, focusFirst } from "@/lib/focus";
 import { Button, type ButtonProps } from "../ui/button";
 import {
   Dialog,
@@ -47,11 +47,13 @@ export const AddChannel = ({ variant }: Pick<ButtonProps, "variant">) => {
         setOpen(next);
       }}
     >
-      <DialogTrigger asChild>
-        <Button ref={trigger} variant={variant}>Add feed</Button>
+      <DialogTrigger render={<Button ref={trigger} variant={variant} />}>
+        Add feed
       </DialogTrigger>
       <DialogContent
-        onCloseAutoFocus={(event) => returnFocus(event, trigger.current)}
+        // On touch screens the dialog would take the focus itself.
+        initialFocus="#feedUrl"
+        finalFocus={() => firstVisible(trigger.current, "feeds-button")}
       >
         <DialogHeader>
           <DialogTitle>Add feed</DialogTitle>

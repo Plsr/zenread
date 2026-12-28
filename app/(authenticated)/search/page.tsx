@@ -52,7 +52,7 @@ const SearchPage = async ({
       >
         Back to feeds
       </Link>
-      <h1 className="text-2xl font-semibold tracking-tight">Search</h1>
+      <h1 className="font-serif text-3xl font-semibold tracking-tight">Search</h1>
       <form role="search" className="flex gap-2">
         <Input
           type="search"
@@ -87,7 +87,7 @@ const SearchPage = async ({
               href={`/channel/${result.listId}/${result.id}`}
               className="-mx-3 block rounded-md px-3 py-4 wrap-anywhere hover:bg-accent/60"
             >
-              <h2 dir="auto" className="mb-1 text-sm font-medium leading-snug">
+              <h2 dir="auto" className="mb-1 font-serif font-medium leading-snug">
                 {result.title}
               </h2>
               <div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">

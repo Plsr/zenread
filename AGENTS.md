@@ -35,13 +35,14 @@ Agents have their own ordinary account on the production app, for checking a fea
 - Postgres via `pg` (no ORM), better-auth with the email OTP plugin, nodemailer over SMTP
 - Deployed on Coolify from `docker-compose.yml` (standalone Next.js image from `Dockerfile`). Production Postgres is a separate Coolify database, reached through `DATABASE_URL` over the external `coolify` Docker network
 - GitHub Actions (`.github/workflows/ci.yml`) checks pull requests and `main`, then asks Coolify to deploy `main`. A new required variable in `docker-compose.yml` also needs a value in its `stack` job
-- Tailwind CSS 4 (configured in `app/globals.css`, there is no `tailwind.config`), shadcn/ui components on Radix
+- Tailwind CSS 4 (configured in `app/globals.css`, there is no `tailwind.config`)
+- UI SDK (`@ui-sdk/react`) for behaviour: dialogs, menus and the switch. It has no styles of its own; ours are in `components/ui/dialog.tsx`, `OptionsMenu.tsx` and `ItemsList.tsx`. Before using it, read `node_modules/@ui-sdk/react/docs/llms.txt`, then only the pages you need
 
 ## Layout
 
 - `actions.ts` in the root holds all Server Actions.
 - `data/` is the data layer, see below. `lib/` holds helpers and must not import from `data/`.
-- App components are in `components/blocks/`, shadcn ones in `components/ui/`.
+- App components are in `components/blocks/`, general ones (first copied from shadcn/ui) in `components/ui/`.
 - There is no `public/`: the Docker image would not include it. Icons go in `app/`.
 
 ## Data layer
@@ -103,6 +104,8 @@ They build on these parts of `lib/`:
 
 - Modules under test import each other as `./name.ts`, not with the `@/` alias, because Node runs them directly.
 - Dark mode follows the OS setting (`prefers-color-scheme`); there is no theme switch. Use the colour tokens in `app/globals.css`, which meet WCAG AA in both themes.
+- The app looks like ink on paper: a folded sheet (`sheet`, `page-left`, `page-right` in `app/globals.css`) lies on a desk (`bg-desk`). What is read is set in Literata (`font-serif`), controls in Inter. `mark`, ballpoint blue, is only for what is unread, open, saved or switched on, and for links and quotes in articles.
+- Dialogs render into the body (`useBody` in `components/ui/dialog.tsx`), because the feeds are a popover on small screens and hide everything inside them when they close.
 
 ## Known problems
 
@@ -114,6 +117,7 @@ Security:
 ## Dependency limits
 
 - `typescript` stays on 6.0: `typescript-eslint` does not support 7 yet.
+- `@ui-sdk/react` and `@ui-sdk/core` are in beta and may change with any release, so both are pinned to the same exact version. After an update, check dialogs, menus and the switch by hand.
 - `eslint` stays on 9: plugins in `eslint-config-next` do not support 10 yet.
 - `@types/node` follows the minimum Node version (22), not the newest release.
 

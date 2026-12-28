@@ -86,11 +86,11 @@ export const SidebarFolder = ({
       >
         <summary
           aria-label={`Feeds in ${name}`}
-          className="ml-auto flex size-9 cursor-pointer list-none items-center justify-center rounded-md text-muted-foreground -outline-offset-2 hover:bg-accent [&::-webkit-details-marker]:hidden"
+          className="ml-auto flex size-9 cursor-pointer list-none items-center justify-center rounded-md text-muted-foreground -outline-offset-2 hover:bg-background/50 [&::-webkit-details-marker]:hidden"
         >
           <ChevronDownIcon className="size-4 -rotate-90 group-open/folder:rotate-0" />
         </summary>
-        <ul className="ml-3 flex flex-col gap-1 border-l py-1 pl-1">{children}</ul>
+        <ul className="ml-3 flex flex-col gap-1 border-l border-foreground/20 py-1 pl-1">{children}</ul>
       </details>
     </li>
   );

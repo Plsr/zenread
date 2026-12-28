@@ -1,54 +1,3 @@
-/* The landing page is a folded sheet of paper lying open on a desk. It
-   overrides the colour tokens, so components inside it become ink on paper. */
-.desk {
-  --background: 42 42% 96%;
-  --foreground: 30 12% 13%;
-  --primary: 30 12% 15%;
-  --primary-foreground: 42 42% 96%;
-  --muted-foreground: 32 9% 35%;
-  --ring: 30 12% 13%;
-
-  --desk: hsl(38 18% 87%);
-  --grain-filter: none;
-  --grain-opacity: 0.07;
-  --fold-shade: hsl(32 20% 25% / 0.09);
-  --fold-light: hsl(0 0% 100% / 0.5);
-  --sheet-shadow:
-    0 0 0 1px hsl(32 20% 20% / 0.05), 0 1px 2px hsl(32 20% 20% / 0.08),
-    0 8px 16px -4px hsl(32 20% 20% / 0.08),
-    0 32px 56px -16px hsl(32 20% 20% / 0.16);
-
-  background: var(--desk);
-  color: hsl(var(--foreground));
-}
-
-/* Overscrolling shows the body. */
-body:has(.desk) {
-  background: hsl(38 18% 87%);
-}
-
-.sheet {
-  position: relative;
-  isolation: isolate;
-  background: hsl(var(--background));
-  border: 1px solid transparent; /* the edge in forced-colors mode */
-  border-radius: 3px;
-  box-shadow: var(--sheet-shadow);
-}
-
-/* Paper grain */
-.sheet::before {
-  content: "";
-  position: absolute;
-  inset: -1px; /* covers the border too */
-  z-index: -1;
-  border-radius: inherit;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.6 0 0 0 -.4'/%3E%3C/filter%3E%3Crect width='320' height='320' filter='url(%23g)'/%3E%3C/svg%3E");
-  filter: var(--grain-filter);
-  opacity: var(--grain-opacity);
-  pointer-events: none;
-}
-
 /* The fold runs across the sheet on small screens, down it on large ones. */
 .front {
   background: linear-gradient(to top, var(--fold-shade), transparent 5rem);
@@ -65,33 +14,5 @@ body:has(.desk) {
 
   .back {
     background-image: linear-gradient(to right, var(--fold-light), transparent 5rem);
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  .desk {
-    --background: 34 7% 13%;
-    --foreground: 40 18% 89%;
-    --primary: 40 18% 89%;
-    --primary-foreground: 34 7% 11%;
-    --muted-foreground: 37 9% 67%;
-    --ring: 40 18% 89%;
-
-    --desk: hsl(30 8% 7%);
-    --grain-filter: invert(1);
-    --grain-opacity: 0.06;
-    --fold-shade: hsl(0 0% 0% / 0.28);
-    --fold-light: hsl(40 20% 90% / 0.04);
-    --sheet-shadow: 0 0 0 1px hsl(40 20% 90% / 0.07);
-  }
-
-  body:has(.desk) {
-    background: hsl(30 8% 7%);
-  }
-}
-
-@media (forced-colors: active) {
-  .sheet::before {
-    content: none;
   }
 }

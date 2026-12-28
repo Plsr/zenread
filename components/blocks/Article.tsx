@@ -17,7 +17,7 @@ type Props = {
 export const Article = ({ article, list, listName }: Props) => {
   return (
     <div key={article.id} data-article className="h-full overflow-y-auto overscroll-contain">
-      <article className="mx-auto max-w-[calc(52ch+2rem)] px-4 py-6 wrap-anywhere lg:max-w-[calc(52ch+4rem)] lg:px-8 lg:py-10">
+      <article className="mx-auto max-w-[calc(36rem+2rem)] px-4 py-6 wrap-anywhere lg:max-w-[calc(36rem+4rem)] lg:px-8 lg:py-10">
         <Link
           href={`/channel/${list}`}
           className="-mt-3 mb-1 -ml-1 flex w-fit max-w-full items-center gap-1 py-3 pr-3 text-sm text-muted-foreground hover:text-foreground lg:hidden"
@@ -29,7 +29,7 @@ export const Article = ({ article, list, listName }: Props) => {
           {/* Negative tracking pulls apart the joined letters of Arabic script. */}
           <h1
             dir="auto"
-            className={`mb-2 text-2xl font-bold leading-tight lg:text-3xl ${
+            className={`mb-3 font-serif text-[1.75rem] font-semibold leading-tight lg:text-4xl ${
               /\p{Script=Arabic}/u.test(article.title) ? "" : "tracking-tight"
             }`}
           >

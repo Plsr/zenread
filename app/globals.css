@@ -1,5 +1,5 @@
+@import "@ui-sdk/core/layer.css";
 @import "tailwindcss";
-@import "tw-animate-css";
 
 @theme inline {
   --color-border: hsl(var(--border));
@@ -21,73 +21,96 @@
   --color-popover-foreground: hsl(var(--popover-foreground));
   --color-card: hsl(var(--card));
   --color-card-foreground: hsl(var(--card-foreground));
+  --color-desk: hsl(var(--desk));
+  --color-mark: hsl(var(--mark));
+  --font-serif: var(--font-literata), ui-serif, Georgia, serif;
+  --shadow-sheet: var(--sheet-shadow);
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);
   --radius-sm: calc(var(--radius) - 4px);
 }
 
+/* Ink on paper: a sheet (--background) lies on a desk (--desk). */
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 0 0% 3.9%;
+    --background: 42 42% 96%;
+    --foreground: 30 12% 13%;
+    --desk: 38 18% 87%;
 
-    --card: 0 0% 100%;
-    --card-foreground: 0 0% 3.9%;
+    --card: 42 42% 96%;
+    --card-foreground: 30 12% 13%;
 
-    --popover: 0 0% 100%;
-    --popover-foreground: 0 0% 3.9%;
+    --popover: 42 50% 98%;
+    --popover-foreground: 30 12% 13%;
 
-    --primary: 0 0% 9%;
-    --primary-foreground: 0 0% 98%;
+    --primary: 30 12% 15%;
+    --primary-foreground: 42 42% 96%;
 
-    --secondary: 0 0% 96.1%;
-    --secondary-foreground: 0 0% 9%;
+    --secondary: 39 25% 90%;
+    --secondary-foreground: 30 12% 13%;
 
-    --muted: 0 0% 96.1%;
-    --muted-foreground: 0 0% 40%;
+    --muted: 39 25% 90%;
+    --muted-foreground: 32 9% 35%;
 
-    --accent: 0 0% 96.1%;
-    --accent-foreground: 0 0% 9%;
+    --accent: 39 25% 90%;
+    --accent-foreground: 30 12% 13%;
 
     --destructive: 0 73.7% 41.8%;
-    --destructive-foreground: 0 0% 98%;
+    --destructive-foreground: 42 42% 96%;
 
-    --border: 0 0% 89.8%;
-    --input: 0 0% 55%;
-    --ring: 0 0% 3.9%;
+    --border: 36 16% 82%;
+    --input: 34 8% 47%;
+    --ring: 30 12% 13%;
+    /* Ballpoint blue, for what is unread, open or saved */
+    --mark: 217 58% 40%;
 
-    --radius: 0.5rem;
+    --radius: 5px;
+
+    --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .17 0 0 0 0 .05 .112 0 0 0 -.028'/%3E%3C/filter%3E%3Crect width='320' height='320' filter='url(%23g)'/%3E%3C/svg%3E");
+    --fold-shade: hsl(32 20% 25% / 0.09);
+    --fold-light: hsl(0 0% 100% / 0.5);
+    --sheet-shadow:
+      0 0 0 1px hsl(32 20% 20% / 0.05), 0 1px 2px hsl(32 20% 20% / 0.08),
+      0 8px 16px -4px hsl(32 20% 20% / 0.08),
+      0 32px 56px -16px hsl(32 20% 20% / 0.16);
   }
 
   @media (prefers-color-scheme: dark) {
     :root {
-      --background: 0 0% 3.9%;
-      --foreground: 0 0% 98%;
+      --background: 34 7% 13%;
+      --foreground: 40 18% 89%;
+      --desk: 30 8% 7%;
 
-      --card: 0 0% 3.9%;
-      --card-foreground: 0 0% 98%;
+      --card: 34 7% 13%;
+      --card-foreground: 40 18% 89%;
 
-      --popover: 0 0% 3.9%;
-      --popover-foreground: 0 0% 98%;
+      --popover: 34 7% 16%;
+      --popover-foreground: 40 18% 89%;
 
-      --primary: 0 0% 98%;
-      --primary-foreground: 0 0% 9%;
+      --primary: 40 18% 89%;
+      --primary-foreground: 34 7% 11%;
 
-      --secondary: 0 0% 14.9%;
-      --secondary-foreground: 0 0% 98%;
+      --secondary: 34 7% 20%;
+      --secondary-foreground: 40 18% 89%;
 
-      --muted: 0 0% 14.9%;
-      --muted-foreground: 0 0% 63.9%;
+      --muted: 34 7% 20%;
+      --muted-foreground: 37 9% 67%;
 
-      --accent: 0 0% 14.9%;
-      --accent-foreground: 0 0% 98%;
+      --accent: 34 7% 20%;
+      --accent-foreground: 40 18% 89%;
 
-      --destructive: 0 90.6% 70.8%;
-      --destructive-foreground: 0 0% 9%;
+      --destructive: 0 90.6% 73%;
+      --destructive-foreground: 34 7% 11%;
 
-      --border: 0 0% 14.9%;
-      --input: 0 0% 40%;
-      --ring: 0 0% 83.1%;
+      --border: 34 7% 24%;
+      --input: 34 6% 50%;
+      --ring: 40 18% 89%;
+      --mark: 214 75% 74%;
+
+      --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .096 0 0 0 -.024'/%3E%3C/filter%3E%3Crect width='320' height='320' filter='url(%23g)'/%3E%3C/svg%3E");
+      --fold-shade: hsl(0 0% 0% / 0.28);
+      --fold-light: hsl(40 20% 90% / 0.04);
+      --sheet-shadow: 0 0 0 1px hsl(40 20% 90% / 0.07);
     }
   }
 }
@@ -98,6 +121,11 @@
   }
   body {
     @apply bg-background text-foreground;
+    background-image: var(--grain);
+  }
+  /* Overscrolling shows the body. */
+  body:has(.bg-desk) {
+    background: hsl(var(--desk));
   }
   /* The default ring is a low-contrast orange in Chrome on Android. */
   :focus-visible {
@@ -117,4 +145,19 @@
   [role="button"]:not(:disabled) {
     cursor: pointer;
   }
+}
+
+/* A sheet of paper on the desk */
+@utility sheet {
+  background: var(--grain) hsl(var(--background));
+  border: 1px solid transparent; /* the edge in forced-colors mode */
+  box-shadow: var(--sheet-shadow);
+}
+
+/* The two pages beside a fold down the middle of a sheet */
+@utility page-left {
+  background: linear-gradient(to left, var(--fold-shade), transparent 5rem);
+}
+@utility page-right {
+  background: linear-gradient(to right, var(--fold-light), transparent 4rem);
 }

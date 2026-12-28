@@ -1,14 +1,11 @@
 import type { Viewport } from "next";
-import { Literata } from "next/font/google";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { getLandingPage } from "@/data/services/pages/landingPage.service";
 import { cn } from "@/lib/utils";
 import styles from "./page.module.css";
 
-const literata = Literata({ subsets: ["latin"], axes: ["opsz"] });
-
-// The theme colours match the desk in page.module.css.
+// The theme colours match --desk in globals.css.
 export const viewport: Viewport = {
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#e4dfd8" },
@@ -27,17 +24,10 @@ const LandingPage = async () => {
 
   return (
     <main
-      className={cn(
-        literata.className,
-        styles.desk,
-        "flex min-h-dvh items-center justify-center p-3 sm:p-8"
-      )}
+      className="bg-desk font-serif flex min-h-dvh items-center justify-center p-3 sm:p-8"
     >
       <div
-        className={cn(
-          styles.sheet,
-          "grid w-full max-w-xl lg:min-h-[38rem] lg:max-w-6xl lg:grid-cols-2"
-        )}
+        className="sheet rounded-md grid w-full max-w-xl lg:min-h-[38rem] lg:max-w-6xl lg:grid-cols-2"
       >
         <div
           className={cn(
@@ -54,7 +44,7 @@ const LandingPage = async () => {
               zenread is a quiet RSS reader. It gathers new articles from the
               sites you follow.
             </p>
-            <Button asChild size="lg" className="mt-9 rounded-[3px] text-base">
+            <Button asChild size="lg" className="mt-9 text-base">
               {data.signedIn ? (
                 <Link href="/channel">Go to your feeds</Link>
               ) : (

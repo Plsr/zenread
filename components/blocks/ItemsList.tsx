@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
 import { unstable_rethrow, useSelectedLayoutSegment } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { loadMore, markAllRead, setUnreadOnly } from "@/actions";
 import { focusFirst } from "@/lib/focus";
 import { mergeRows, withoutHidden } from "@/lib/list";
@@ -33,6 +34,7 @@ export const ItemsList = (props: Props) => {
   const [shown, setShown] = useState({ ...page, page, restart: false });
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
+  const [switchedOn, setSwitchedOn] = useOptimistic(unreadOnly);
   const focusNext = useRef<number>(undefined);
 
   // The server sent the list again, for example because an article was read.
@@ -125,35 +127,28 @@ export const ItemsList = (props: Props) => {
           id="feed-title"
           tabIndex={-1}
           title={title}
-          className="truncate font-semibold"
+          className="truncate font-serif text-lg font-semibold"
         >
           <bdi>{title}</bdi>
         </h2>
         <div className="-mx-2 flex justify-between">
-          <Button
-            variant="ghost"
-            size="sm"
-            role="switch"
-            id="unread-only"
-            aria-checked={unreadOnly}
-            aria-disabled={pending}
-            className={`${headerButton} gap-2`}
-            onClick={() => run(() => setUnreadOnly(!unreadOnly))}
-          >
-            <span
-              aria-hidden
-              className={`flex h-4 w-7 items-center rounded-full border border-foreground/60 px-0.5 ${
-                unreadOnly ? "justify-end bg-foreground" : ""
-              }`}
+          <label className="flex h-9 cursor-pointer items-center gap-2 rounded-md px-2 text-xs font-medium hover:bg-accent">
+            <Switch
+              id="unread-only"
+              checked={switchedOn}
+              aria-busy={pending}
+              onCheckedChange={(checked) =>
+                run(() => {
+                  setSwitchedOn(checked);
+                  return setUnreadOnly(checked);
+                })
+              }
+              className="flex h-5 w-8 shrink-0 cursor-pointer items-center rounded-full border border-input px-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 data-checked:border-mark data-checked:bg-mark"
             >
-              <span
-                className={`size-2.5 rounded-full ${
-                  unreadOnly ? "bg-background" : "bg-foreground/60"
-                }`}
-              />
-            </span>
+              <SwitchThumb className="size-3.5 rounded-full bg-input data-checked:translate-x-3 data-checked:bg-background motion-safe:transition-[translate]" />
+            </Switch>
             Unread only
-          </Button>
+          </label>
           <Button
             variant="ghost"
             size="sm"
@@ -207,20 +202,20 @@ export const ItemsList = (props: Props) => {
               href={`/channel/${listId}/${id}`}
               aria-current={openId === String(id) ? "page" : undefined}
               data-read={read || undefined}
-              className="relative block px-4 py-3 wrap-anywhere -outline-offset-2 hover:bg-accent/60 aria-[current]:bg-accent"
+              className="relative block px-4 py-3 wrap-anywhere -outline-offset-2 hover:bg-accent/50 aria-[current]:bg-accent/80 aria-[current]:shadow-[inset_3px_0_hsl(var(--mark))]"
             >
               {!read && (
                 <>
                   <span
                     aria-hidden
-                    className="absolute top-[1.125rem] left-1.5 size-1.5 rounded-full bg-foreground"
+                    className="absolute top-5 left-1 size-2 rounded-full bg-mark"
                   />
                   <span className="sr-only">Unread</span>
                 </>
               )}
               <h3
                 dir="auto"
-                className={`mb-1 text-sm leading-snug ${
+                className={`mb-1 font-serif leading-snug ${
                   !read
                     ? "font-semibold"
                     : openId === String(id)

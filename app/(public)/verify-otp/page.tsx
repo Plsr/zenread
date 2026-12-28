@@ -22,7 +22,7 @@ const VerifyOtpPage = async () => {
   return (
     <>
       <div className="space-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight">
+        <h1 className="font-serif text-3xl font-semibold tracking-tight">
           Check your email
         </h1>
         <p className="text-sm text-muted-foreground">

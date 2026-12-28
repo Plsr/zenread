@@ -23,7 +23,7 @@ const MutePage = async () => {
         >
           Back to feeds
         </Link>
-        <h1 className="text-2xl font-semibold tracking-tight">Muted words</h1>
+        <h1 className="font-serif text-3xl font-semibold tracking-tight">Muted words</h1>
         <p className="text-sm text-muted-foreground">
           Articles with one of these words in the title or text are hidden. Each
           list says how many, and can show them. Saved articles always stay
