@@ -41,7 +41,8 @@ export const removeChannel = (userId: string, id: number) =>
 export const moveChannel = (userId: string, id: number, folderId: number | null) =>
   db.channels.setFolder(userId, id, folderId);
 
-// A folder that already has this name is used as it is.
+// A folder that already has this name is used as it is. Returns false if the
+// user has no such feed.
 export const moveToNewFolder = (userId: string, id: number, name: string) =>
   db.channels.moveToNewFolder(userId, id, name);
 
