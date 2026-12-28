@@ -113,7 +113,8 @@ export const items = (sql: Executor) => ({
        ORDER BY position DESC
        ON CONFLICT (feed_id, md5(guid)) DO UPDATE SET
          title = excluded.title, link = excluded.link, excerpt = excluded.excerpt,
-         content = excluded.content, published_at = excluded.published_at, left_at = NULL
+         content = excluded.content, published_at = excluded.published_at, left_at = NULL,
+         search_text = NULL
        WHERE (items.title, items.link, items.excerpt, items.content, items.published_at, items.left_at)
          IS DISTINCT FROM
          (excluded.title, excluded.link, excluded.excerpt, excluded.content, excluded.published_at, NULL)`,

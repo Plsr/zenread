@@ -1,6 +1,7 @@
-import { BookmarkIcon, ExclamationTriangleIcon } from "@heroicons/react/16/solid";
+import { BookmarkIcon, ExclamationTriangleIcon, MagnifyingGlassIcon } from "@heroicons/react/16/solid";
 import Link from "next/link";
 import type { Sidebar } from "@/lib/types";
+import { Button } from "../ui/button";
 import { AccountDialog } from "./AccountDialog";
 import { AddChannel } from "./AddChannel";
 import { FeedMenu } from "./FeedMenu";
@@ -18,6 +19,11 @@ export const ChannelsList = ({
     <aside className="flex shrink-0 flex-wrap items-center gap-2 border-b p-3 lg:min-h-0 lg:flex-col lg:flex-nowrap lg:items-stretch lg:border-r lg:border-b-0">
       <div className="mr-auto flex items-center gap-1 lg:mr-0 lg:justify-between">
         <span className="px-1 font-semibold lg:px-3">zenread</span>
+        <Button variant="ghost" size="icon" className="size-9 lg:ml-auto" asChild>
+          <Link href="/search" aria-label="Search" title="Search">
+            <MagnifyingGlassIcon className="size-4" />
+          </Link>
+        </Button>
         <RefreshButton />
       </div>
       <nav
@@ -77,7 +83,7 @@ export const ChannelsList = ({
         <AddChannel />
       </div>
       {/* On phones, as wide as fits next to the buttons in the same row. */}
-      <div className="flex flex-col max-lg:max-w-[calc(100vw-17rem)] lg:border-t lg:pt-2">
+      <div className="flex flex-col max-lg:max-w-[calc(100vw-17.75rem)] lg:border-t lg:pt-2">
         <AccountDialog {...account} />
       </div>
     </aside>

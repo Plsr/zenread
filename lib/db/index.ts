@@ -8,6 +8,7 @@ import { heartbeat } from "./heartbeat";
 import { items } from "./items";
 import { itemStates } from "./itemStates";
 import { otpCooldown } from "./otpCooldown";
+import { search } from "./search";
 import { userSettings } from "./userSettings";
 
 // The only way to the database, and the only folder with SQL. Repositories see
@@ -19,10 +20,11 @@ const createDb = (sql: Executor) => ({
   items: items(sql),
   itemStates: itemStates(sql),
   otpCooldown: otpCooldown(sql),
+  search: search(sql),
   userSettings: userSettings(sql),
 });
 
-export { isAccountFull, isInvalidData } from "./errors";
+export { isAccountFull, isInvalidData, isTimeout } from "./errors";
 export type { ClaimedFeed } from "./feeds";
 
 export type Db = ReturnType<typeof createDb>;
