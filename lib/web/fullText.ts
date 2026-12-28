@@ -8,7 +8,8 @@ import type { Extracted, Request } from "./fullText.worker.ts";
 
 // Extraction can take minutes on a page built for it, and one process serves
 // everyone. So it runs in a thread that can be stopped, and one page
-// at a time, download included: the whole process can reach about 470 MB.
+// at a time, download included: the whole process can reach about 470 MB. With
+// --max-old-space-size in NODE_OPTIONS it can take more: that overrides the limit.
 const TIMEOUT = 5_000;
 const MAX_MEMORY_MB = 256;
 const MAX_WAIT = 10_000;
