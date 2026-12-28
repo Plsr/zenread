@@ -60,6 +60,7 @@ export type ListDetails = {
   newest: [number, number][]; // for "Mark all as read"
   hasUnread: boolean;
   hidden: number; // articles hidden for their age
+  showCounts: boolean; // hidden articles are unread, so their number is a count too
   showHidden: boolean; // whether these are in the rows
   unreadOnly: boolean;
   emptyMessage: string; // to show if there are no articles
