@@ -1,37 +1,29 @@
-import type { ListDetails, MutedError, Result } from "@/lib/types";
-import { mutedErrors } from "@/lib/util/mutedErrors";
+import type { ListDetails } from "@/lib/types";
 import { ItemsList } from "./ItemsList";
+import type { ListStatus } from "./ListPane";
 import { RetryFeed } from "./RetryFeed";
 
 export const Message = ({ children }: { children: React.ReactNode }) => (
   <p className="py-4 pr-4 pl-7 text-sm text-muted-foreground">{children}</p>
 );
 
-export const RssItemsList = async ({
+export const RssItemsList = ({
   listId,
-  list: loading,
+  details,
+  status,
 }: {
   listId: string;
-  list: Promise<Result<ListDetails, "list-not-found" | MutedError>>;
+  details: ListDetails;
+  status: ListStatus;
 }) => {
-  const { data, error } = await loading;
-
-  if (error) {
-    return (
-      <Message>
-        {error === "list-not-found"
-          ? `${listId.startsWith("folder-") ? "Folder" : "Feed"} not found.`
-          : mutedErrors[error]}
-      </Message>
-    );
-  }
-
-  const { problem, leftOut, ...rest } = data;
+  const { problem, leftOut, ...rest } = details;
 
   return (
     <ItemsList
       listId={listId}
       {...rest}
+      details={details}
+      status={status}
       notice={
         problem ? (
           <div className="border-b bg-muted pr-4 pl-7 py-3 text-sm wrap-anywhere">

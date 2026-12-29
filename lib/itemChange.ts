@@ -1,6 +1,6 @@
 // A change to an article that its row in the list should show at once. The
 // server only sends the first page again, so rows after it depend on this.
-type Change = { read?: boolean; saved?: boolean };
+export type Change = { read?: boolean; saved?: boolean };
 
 const EVENT = "zenread:item-change";
 

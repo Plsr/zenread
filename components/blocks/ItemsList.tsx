@@ -3,20 +3,26 @@
 import Link from "next/link";
 import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
 import { unstable_rethrow } from "next/navigation";
-import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { loadMore, markAllRead, setUnreadOnly } from "@/actions";
 import { focusFirst } from "@/lib/focus";
 import { onReport } from "@/lib/itemChange";
+import { keptLists } from "@/lib/keptLists";
 import { mergeRows, withoutHidden } from "@/lib/list";
 import type { ListDetails } from "@/lib/types";
 import { Button } from "../ui/button";
 import { EntryActions } from "./EntryActions";
 import { ArticleDate } from "./feed";
+import { useKeepList } from "./KeptLists";
+import type { ListStatus } from "./ListPane";
+import { ListRows } from "./ListRows";
 import { useNext } from "./useNext";
 
 type Props = Omit<ListDetails, "problem" | "leftOut"> & {
   listId: string;
+  details: ListDetails; // all of it, to keep for the next visit
+  status: ListStatus;
   notice?: React.ReactNode; // above the articles
 };
 
@@ -27,10 +33,15 @@ const headerButton =
   "px-2 text-xs aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:bg-transparent";
 
 export const ItemsList = (props: Props) => {
-  const { listId, title, page, newest, hasUnread, unreadOnly } = props;
+  const { listId, details, status, title, page, newest, hasUnread, unreadOnly } = props;
   const { old, muted, showCounts, showHidden, emptyMessage, notice } = props;
   const hidden = old + muted;
-  const [shown, setShown] = useState({ ...page, page, restart: false });
+  const [shown, setShown] = useState({
+    ...page,
+    page,
+    restart: false,
+    isKept: status !== "fresh",
+  });
   // With "Unread only", an article read before a reload is not in the list: go on
   // with the first unread one.
   const { openId, nextId, atEnd } = useNext(
@@ -47,12 +58,20 @@ export const ItemsList = (props: Props) => {
   if (shown.page !== page) {
     const restart = shown.restart || shown.scope !== page.scope;
     setShown({
-      ...(restart ? page : mergeRows(shown, page, unreadOnly)),
+      ...(restart ? page : mergeRows(shown, page, unreadOnly && (shown.isKept ? "read" : "all"))),
       scope: page.scope,
       page,
       restart: false,
+      isKept: false,
     });
   }
+
+  const { rows, more, scope } = shown;
+  const content = useMemo(
+    () => ({ details: { ...details, page: { rows, more, scope } } }),
+    [details, rows, more, scope]
+  );
+  useKeepList(listId, pending || status !== "fresh" ? null : content);
 
   useEffect(
     () =>
@@ -77,8 +96,8 @@ export const ItemsList = (props: Props) => {
 
   useEffect(() => {
     if (toggledHidden) focusFirst("toggle-hidden", "unread-only");
-    toggledHidden = false;
-  }, []);
+    if (status !== "loading") toggledHidden = false; // else it is replaced soon
+  }, [status]);
 
   // The action may return an error message.
   const run = (action: () => Promise<string | void>) => {
@@ -96,6 +115,7 @@ export const ItemsList = (props: Props) => {
 
   const markAll = () =>
     run(async () => {
+      keptLists.forgetRelated(newest);
       setShown((shown) => ({ ...shown, restart: true }));
       let failed = true;
       try {
@@ -147,6 +167,7 @@ export const ItemsList = (props: Props) => {
               aria-busy={pending}
               onCheckedChange={(checked) =>
                 run(() => {
+                  keptLists.forgetAll();
                   setSwitchedOn(checked);
                   return setUnreadOnly(checked);
                 })
@@ -215,7 +236,7 @@ export const ItemsList = (props: Props) => {
       {shown.rows.length === 0 && emptyMessage && (
         <p className="py-4 pr-4 pl-7 text-sm text-muted-foreground">{emptyMessage}</p>
       )}
-      <ul className="min-h-0 flex-1 divide-y overflow-y-auto overscroll-contain">
+      <ListRows listId={listId} status={status}>
         {shown.rows.map(({ id, read, saved, title, feedName, date, excerpt }) => (
           <li
             key={id}
@@ -271,14 +292,15 @@ export const ItemsList = (props: Props) => {
               variant="outline"
               size="sm"
               className="w-full aria-disabled:opacity-50"
-              aria-disabled={pending}
-              onClick={showMore}
+              // The page about to replace this list would not have the new rows.
+              aria-disabled={pending || status === "loading"}
+              onClick={() => status !== "loading" && showMore()}
             >
               {pending ? "Loading…" : "Show more"}
             </Button>
           </li>
         )}
-      </ul>
+      </ListRows>
     </>
   );
 };

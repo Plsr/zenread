@@ -6,6 +6,7 @@ import { unstable_rethrow } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { saveArticle } from "@/actions";
 import { report } from "@/lib/itemChange";
+import { keptLists } from "@/lib/keptLists";
 import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
 import {
@@ -43,6 +44,7 @@ export const SaveButton = ({ itemId, saved, bar }: Props) => {
 
   const save = (confirmed = false) =>
     startTransition(async () => {
+      keptLists.forgetSaved();
       try {
         const result = await saveArticle(itemId, !saved, confirmed);
         setError(result.error);

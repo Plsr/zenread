@@ -4,13 +4,21 @@ import Link from "next/link";
 import type { SavedArticle } from "@/lib/types";
 import { EntryActions } from "./EntryActions";
 import { ArticleDate } from "./feed";
+import type { ListStatus } from "./ListPane";
+import { ListRows } from "./ListRows";
 import { useNext } from "./useNext";
 
-export const SavedRows = ({ articles }: { articles: SavedArticle[] }) => {
+export const SavedRows = ({
+  articles,
+  status,
+}: {
+  articles: SavedArticle[];
+  status: ListStatus;
+}) => {
   const { openId, nextId } = useNext(articles.map(({ id }) => id));
 
   return (
-    <ul className="min-h-0 flex-1 divide-y overflow-y-auto overscroll-contain">
+    <ListRows listId="saved" status={status}>
       {articles.map(({ id, title, feedName, date, excerpt }) => (
         <li
           key={id}
@@ -39,6 +47,6 @@ export const SavedRows = ({ articles }: { articles: SavedArticle[] }) => {
           {openId === id && <EntryActions list="saved" itemId={id} saved />}
         </li>
       ))}
-    </ul>
+    </ListRows>
   );
 };

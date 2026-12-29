@@ -35,6 +35,8 @@ export type Sidebar = {
   folders: SidebarFolder[];
   feeds: SidebarFeed[]; // outside of any folder
   account: Account;
+  // Changes with the user and what decides which articles their lists have
+  listsVersion: string;
 };
 
 type ListedArticle = {

@@ -19,7 +19,7 @@ test("keeps read articles in place only with 'Unread only'", () => {
   const shown = { rows: rows(5, 4, 3), more: false };
   const page = { rows: rows(6, 5, 3), more: false };
 
-  const kept = mergeRows(shown, page, true);
+  const kept = mergeRows(shown, page, "all");
   assert.deepEqual(ids(kept), [6, 5, 4, 3]);
   assert.deepEqual(kept.rows.map(({ read }) => read), [false, false, true, false]);
   assert.deepEqual(ids(mergeRows(shown, page, false)), [6, 5, 3]);
@@ -27,7 +27,7 @@ test("keeps read articles in place only with 'Unread only'", () => {
 
 test("keeps a page of articles that were all read", () => {
   const shown = { rows: rows(9, 8), more: true };
-  const merged = mergeRows(shown, { rows: rows(7, 6), more: true }, true);
+  const merged = mergeRows(shown, { rows: rows(7, 6), more: true }, "all");
   assert.deepEqual(ids(merged), [9, 8, 7, 6]);
   assert.deepEqual(merged.rows.map(({ read }) => read), [true, true, false, false]);
   assert.equal(merged.more, true);
@@ -42,5 +42,12 @@ test("keeps further pages", () => {
 
 test("starts over rather than leaving a gap", () => {
   const page = { rows: rows(9, 8), more: true };
-  assert.equal(mergeRows({ rows: rows(5, 4), more: false }, page, true), page);
+  assert.equal(mergeRows({ rows: rows(5, 4), more: false }, page, "all"), page);
+});
+
+test("drops what was read elsewhere from a list of an earlier visit", () => {
+  const [a, b, c] = rows(5, 4, 3);
+  const shown = { rows: [a, { ...b, read: true }, c], more: false };
+  const merged = mergeRows(shown, { rows: rows(3), more: false }, "read");
+  assert.deepEqual(ids(merged), [4, 3]);
 });
