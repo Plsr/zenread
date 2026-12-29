@@ -104,7 +104,7 @@ They build on these parts of `lib/`:
 
 - Modules under test import each other as `./name.ts`, not with the `@/` alias, because Node runs them directly.
 - Dark mode follows the OS setting (`prefers-color-scheme`); there is no theme switch. Use the colour tokens in `app/globals.css`, which meet WCAG AA in both themes.
-- The app looks like ink on paper: a folded sheet (`sheet`, `page-left`, `page-right` in `app/globals.css`) lies on a desk (`bg-desk`). What is read is set in Literata (`font-serif`), controls in Inter. `mark`, ballpoint blue, is only for what is unread, open, saved or switched on, and for links and quotes in articles.
+- The app looks like ink on paper: a sheet lies on a desk (`bg-desk`). In the reader it is flat (`sheet-flat` in `app/globals.css`), without gradients or shadows; only the landing page shows a shaded fold, and dialogs and menus a shadow (`sheet`, `shadow-sheet`). What is read is set in Literata (`font-serif`), controls in Inter. `mark`, ballpoint blue, is only for what is unread, open, saved or switched on, and for links and quotes in articles.
 - Dialogs render into the body (`useBody` in `components/ui/dialog.tsx`), because the feeds are a popover on small screens and hide everything inside them when they close.
 
 ## Known problems

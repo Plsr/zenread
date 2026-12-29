@@ -13,7 +13,7 @@ const ChannelPage = async () => {
   }
 
   return (
-    <main className="sheet flex min-h-0 flex-1 rounded-t-lg max-lg:border-0 lg:my-3 lg:mr-3 lg:rounded-md flex-col items-center justify-center gap-3 p-6 text-center">
+    <main className="sheet-flat flex min-h-0 flex-1 rounded-t-lg max-lg:border-x-0 max-lg:border-b-0 lg:my-3 lg:mr-3 lg:rounded-md flex-col items-center justify-center gap-3 p-6 text-center">
       <h1 className="font-serif text-xl font-semibold">No subscriptions yet</h1>
       <p className="max-w-xs text-sm text-muted-foreground">
         Add the address of a website or feed to start reading.
