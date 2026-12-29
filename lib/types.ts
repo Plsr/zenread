@@ -105,6 +105,9 @@ export type SearchResult = {
   excerpt: { text: string; isMatch: boolean }[]; // consecutive parts
 };
 
+// Who runs this server, for the public pages
+export type Operator = { name: string | null; email: string | null };
+
 export type ImportResult = {
   added: number;
   skipped: number; // already followed

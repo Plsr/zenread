@@ -16,12 +16,13 @@ export const OtpForm = ({ email }: OtpFormProps) => {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (pending) return;
     setError("");
     startTransition(async () => {
       const res = await verifyOtp(email, otp.trim());
 
       if (res.status === "error") {
-        setError("That code didn’t work. Check it or request a new one.");
+        setError(res.message!);
         return;
       }
 
@@ -52,7 +53,12 @@ export const OtpForm = ({ email }: OtpFormProps) => {
           </p>
         )}
       </div>
-      <Button type="submit" className="w-full" disabled={pending}>
+      {/* Not disabled while pending, which would drop the keyboard focus. */}
+      <Button
+        type="submit"
+        className="w-full aria-disabled:opacity-50"
+        aria-disabled={pending}
+      >
         {pending ? "Signing in…" : "Sign in"}
       </Button>
     </form>

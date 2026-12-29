@@ -31,6 +31,8 @@ The database schema (`lib/db/schema.sql`) is applied when the app starts.
    - `SMTP_URL`, e.g. `smtps://user:password@smtp.example.com:465` (URL-encode special characters)
    - `EMAIL_FROM`, e.g. `zenread <login@example.com>`
    - `ALLOWED_EMAILS`, the addresses that may sign in, comma-separated
+
+   Optional: `OPERATOR_NAME` and `CONTACT_EMAIL`, shown on the public pages.
 5. Deploy. Coolify generates the auth secret and public URL.
 
 The app reaches the database over Coolify's `coolify` Docker network, so the database needs no public port. If your destination uses another network, change the name in `docker-compose.yml`.
@@ -48,16 +50,63 @@ Until both secrets exist, the deploy job only prints a warning. A green deploy j
 
 ### Who can sign in
 
-Only the addresses in `ALLOWED_EMAILS` can sign in. If you remove that limit, anyone who can reach the site and receive email can sign up and make the server load feeds. Feeds are only loaded from public internet addresses, so feeds on your own network do not work.
+Only the addresses in `ALLOWED_EMAILS` can sign in. Feeds are only loaded from public internet addresses, so feeds on your own network do not work.
 
 ### Limits
 
 - Per account: 200 feeds, 60 new feeds an hour, 10 imports a day and 100 MB of saved articles.
 - Per feed: 5 MB of articles, without saved ones that left the feed.
-- Per visitor: 20 failed sign-ins of phone apps an hour. Visitors are told apart by the last `X-Forwarded-For` entry, which Coolify's proxy sets. Behind a CDN they all share one limit.
+- Per visitor: 10 sign-in codes a day, 20 code attempts an hour and 20 failed sign-ins of phone apps an hour. Visitors are told apart by the last `X-Forwarded-For` entry, which Coolify's proxy sets. Behind a CDN they all share one limit.
 - Above 5 GB of database, no new articles are stored, for anyone, until it is smaller. Reading still works, and the log says why. Set `MAX_DATABASE_MB` to at most a third of the free disk: backups and cleaning up need space too.
 
 Deleting articles makes room for new ones but does not make the database smaller. `vacuum full items;` does. It blocks the site for minutes and needs free space for a copy of the table.
+
+### Opening sign-up to everyone
+
+Do these on the live server first, then remove the `ALLOWED_EMAILS` line from `docker-compose.yml`:
+
+1. **Contact and privacy.** Set `OPERATOR_NAME` and `CONTACT_EMAIL`. Read `/privacy` and correct it for your hosting, email provider, logs and backups.
+2. **Firewall.** Apply [docs/firewall.md](docs/firewall.md) and run its checks.
+3. **Visitor addresses.** Sign-in limits use the last `X-Forwarded-For` entry, which Coolify's proxy sets. Request a code from your phone's mobile network, then run `select key from rate_limits` on the database: it must show the phone's public address (for IPv6, its first half). If a CDN sits in front, it shows the CDN's address instead, and all visitors behind it share one limit.
+4. **Backups.** Schedule database backups in Coolify and store them off the server. Then restore one into an empty database, never the live one, and compare a few counts:
+
+   ```bash
+   docker exec <db container> createdb -U zenread restore_test
+   docker exec -i <db container> pg_restore -U zenread -d restore_test --no-owner < <backup file>
+   docker exec <db container> psql -U zenread -d restore_test -c 'select count(*) from "user"' -c 'select count(*) from channels'
+   docker exec <db container> dropdb -U zenread restore_test
+   ```
+
+   For a plain SQL backup, use `psql -U zenread -d restore_test` instead of `pg_restore`.
+5. **Alert.** Point an uptime monitor outside the server at `https://<your domain>/health`. It answers 503 if the database is down or too large (next step), or feeds have not been refreshed for 5 minutes, otherwise 200. Stop the database briefly to see the alert arrive. Use `/health` only for this monitor, never as the container's health check: with a full database it answers 503 although reading still works.
+6. **Disk space.** Set `MAX_DATABASE_MB`, see [Limits](#limits). Above it, `/health` answers 503.
+
+   A few hostile accounts together can reach this limit: each can store about 2 GB in feeds and 100 MB in saved articles. Then no one gets new articles until you act, so do set up the alert. Either raise the limit, or find the accounts that use the most, on the database:
+
+   ```sql
+   with readers as (
+     select items.id, user_id from items join channels using (feed_id)
+     union select item_id, user_id from item_states where saved_at is not null
+   ), shares as (
+     select *, count(*) over (partition by id) as sharing from readers
+   )
+   select email, count(distinct feed_id) as feeds,
+     pg_size_pretty(sum(octet_length(content) / sharing)) as stored,
+     (array_agg(distinct url))[1:3] as examples
+   from shares join items using (id) join feeds on feeds.id = feed_id
+     join "user" on "user".id = user_id
+   group by email order by sum(octet_length(content) / sharing) desc nulls last limit 20;
+   ```
+
+   Articles that several people follow or saved are divided between them. If an account is hostile, delete it. Two minutes later its articles are gone too, and you can shrink the table. That blocks the site for minutes and needs free space for a copy of the table:
+
+   ```sql
+   delete from "user" where email = '<address>';
+   vacuum full items; -- two minutes later
+   ```
+7. **Email allowance.** At most 100 codes a day go to addresses without an account, and 20 to each account. Set `SIGN_UP_CODES_PER_DAY` to match your email plan; 0 stops new sign-ups, and anything but a whole number counts as 100.
+
+Known limit: zenread does not limit page requests. An account with 200 large feeds that sends 40 at a time can slow down lists for everyone to a few seconds. If that happens, limit requests per visitor in the reverse proxy.
 
 ## Moving channels from Supabase
 

@@ -1,9 +1,10 @@
 import { refreshDue } from "@/data/context/refresh";
 import { removeUnusedFeeds } from "@/data/repositories/feeds.repo";
 import { beat } from "@/data/repositories/heartbeat.repo";
-import { applySchema } from "@/data/repositories/schema.repo";
 import { removeExpiredLimits } from "@/data/repositories/limits.repo";
+import { applySchema } from "@/data/repositories/schema.repo";
 import { isDatabaseFull } from "@/data/repositories/storage.repo";
+import { purgeExpired } from "@/data/repositories/users.repo";
 import type { Result } from "@/lib/types";
 
 const tick = async () => {
@@ -11,6 +12,7 @@ const tick = async () => {
     await beat();
     await removeUnusedFeeds();
     await removeExpiredLimits();
+    await purgeExpired();
     if (await isDatabaseFull()) {
       console.error("Database larger than MAX_DATABASE_MB: no new articles are stored");
     }

@@ -24,6 +24,14 @@ export const rateLimits = (sql: Executor) => ({
     );
   },
 
+  isAvailable: async (key: string, max: number) => {
+    const res = await sql.query(
+      "SELECT 1 FROM rate_limits WHERE key = $1 AND count >= $2 AND resets_at > now()",
+      [key, max]
+    );
+    return !res.rowCount;
+  },
+
   removeExpired: async () => {
     await sql.query("DELETE FROM rate_limits WHERE resets_at <= now()");
   },

@@ -12,6 +12,7 @@ export const LoginForm = () => {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (pending) return;
     setError("");
     startTransition(async () => {
       const res = await sendOtp(email);
@@ -47,7 +48,12 @@ export const LoginForm = () => {
           </p>
         )}
       </div>
-      <Button type="submit" className="w-full" disabled={pending}>
+      {/* Not disabled while pending, which would drop the keyboard focus. */}
+      <Button
+        type="submit"
+        className="w-full aria-disabled:opacity-50"
+        aria-disabled={pending}
+      >
         {pending ? "Sending code…" : "Send code"}
       </Button>
     </form>

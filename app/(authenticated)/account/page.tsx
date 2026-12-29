@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AccountSettings } from "@/components/blocks/AccountSettings";
 import { AppPasswords } from "@/components/blocks/AppPasswords";
+import { DeleteAccountForm } from "@/components/blocks/DeleteAccountForm";
 import { getAccountPage } from "@/data/services/pages/accountPage.service";
 
 export const metadata: Metadata = { title: "Account" };
@@ -58,6 +59,22 @@ const AccountPage = async () => {
         </div>
         <AppPasswords passwords={appPasswords} />
       </section>
+      <section className="space-y-4 border-t pt-6">
+        <div className="space-y-2">
+          <h2 className="font-semibold">Delete account</h2>
+          <p id="delete-description" className="text-sm text-muted-foreground">
+            This deletes your account, all your feeds and your saved articles, on
+            every device. It cannot be undone.
+          </p>
+        </div>
+        <DeleteAccountForm />
+      </section>
+      <Link
+        href="/privacy"
+        className="self-start text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
+      >
+        Privacy
+      </Link>
     </main>
   );
 };

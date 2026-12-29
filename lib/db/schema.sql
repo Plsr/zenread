@@ -24,7 +24,7 @@ create table if not exists otp_cooldown (
   sent_at timestamptz not null default now()
 );
 
--- Attempts used up per key, e.g. new feeds per user (data/repositories/limits.repo.ts)
+-- Attempts used up per key, e.g. codes per visitor (data/repositories/limits.repo.ts)
 create table if not exists rate_limits (
   key text primary key,
   count integer not null,

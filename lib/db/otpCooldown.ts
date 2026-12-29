@@ -13,6 +13,10 @@ export const otpCooldown = (sql: Executor) => ({
     return Boolean(claimed.rowCount);
   },
 
+  removeExpired: async () => {
+    await sql.query("DELETE FROM otp_cooldown WHERE sent_at < now() - interval '60 seconds'");
+  },
+
   remove: async (email: string) => {
     await sql.query("DELETE FROM otp_cooldown WHERE email = $1", [email]);
   },
