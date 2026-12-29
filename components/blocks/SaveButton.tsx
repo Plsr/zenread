@@ -5,6 +5,7 @@ import { BookmarkIcon } from "@heroicons/react/24/outline";
 import { unstable_rethrow } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { saveArticle } from "@/actions";
+import { keptLists } from "@/lib/keptLists";
 import { Button } from "../ui/button";
 import {
   AlertDialog,
@@ -27,6 +28,7 @@ export const SaveButton = ({ itemId, saved }: Props) => {
 
   const save = (confirmed = false) =>
     startTransition(async () => {
+      keptLists.forgetSaved();
       try {
         const result = await saveArticle(itemId, !saved, confirmed);
         setError(result.error);

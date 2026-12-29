@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { cache } from "react";
+import { NoArticle } from "@/components/blocks/ListSheet";
 import { getListPage } from "@/data/services/pages/listPage.service";
 
 type Props = { params: Promise<{ listId: string }> };
@@ -19,11 +20,7 @@ const Page = async ({ params }: Props) => {
     redirect("/login");
   }
 
-  return (
-    <div className="flex h-full items-center justify-center p-6 font-serif text-muted-foreground">
-      Select an article
-    </div>
-  );
+  return <NoArticle />;
 };
 
 export default Page;

@@ -1,0 +1,71 @@
+import type { ListDetails, SavedArticle } from "./types";
+
+export type ListContent = { details: ListDetails } | { saved: SavedArticle[] };
+
+const PAGE = 100; // as many as the server sends first
+
+// The lists opened since the page was loaded, only in the browser's memory.
+let lists = new Map<string, ListContent>();
+let version = "";
+
+const update = (change: (details: ListDetails) => ListDetails) => {
+  for (const [listId, content] of lists) {
+    if ("details" in content) lists.set(listId, { details: change(content.details) });
+  }
+};
+
+export const keptLists = {
+  set: (current: string, listId: string, content: ListContent) => {
+    if (version !== current) lists = new Map();
+    version = current;
+    lists.set(listId, content);
+  },
+
+  // As the server would send it: without further pages, and with "Unread only"
+  // without the articles read since.
+  get: (current: string, listId: string): ListContent | undefined => {
+    const content = version === current ? lists.get(listId) : undefined;
+    if (!content || "saved" in content) return content;
+
+    const { details } = content;
+    const { rows: all, more, scope } = details.page;
+    const rows = details.unreadOnly ? all.filter((row) => !row.read) : all;
+    return {
+      details: {
+        ...details,
+        page: { rows: rows.slice(0, PAGE), more: more || rows.length > PAGE, scope },
+      },
+    };
+  },
+
+  setRead: (id: number, read: boolean) =>
+    update((details) => {
+      const { page } = details;
+      if (!page.rows.some((row) => row.id === id)) return details;
+      const rows = page.rows.map((row) => (row.id === id ? { ...row, read } : row));
+      return {
+        ...details,
+        page: { ...page, rows },
+        hasUnread: page.more ? details.hasUnread || !read : rows.some((row) => !row.read),
+      };
+    }),
+
+  // Those with a feed in common with this list, after "Mark all as read".
+  forgetRelated: (newest: ListDetails["newest"]) => {
+    const feeds = new Set(newest.map(([feed]) => feed));
+    for (const [listId, content] of lists) {
+      if ("details" in content && content.details.newest.some(([feed]) => feeds.has(feed))) {
+        lists.delete(listId);
+      }
+    }
+  },
+
+  // Call this when an article is saved or not saved any more.
+  forgetSaved: () => {
+    lists.delete("saved");
+  },
+
+  forgetAll: () => {
+    lists.clear();
+  },
+};

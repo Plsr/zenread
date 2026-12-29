@@ -29,13 +29,13 @@ type Page<T> = { rows: T[]; more: boolean };
 const compare = (a: Row, b: Row) => b.sort - a.sort || b.id - a.id;
 
 // Brings a list on screen up to date with its newly loaded first page. Rows
-// from further pages stay. With keepRead, so do rows missing from the page:
-// "Unread only" leaves out what was just read, but it must not vanish under
-// the reader.
+// from further pages stay. With keep, so do rows missing from the page: "Unread
+// only" leaves out what was just read, but it must not vanish under the reader.
+// With "read" only those marked read already, for a list from an earlier visit.
 export const mergeRows = <T extends Row>(
   shown: Page<T>,
   page: Page<T>,
-  keepRead: boolean
+  keep: "all" | "read" | false
 ): Page<T> => {
   const ids = new Set(page.rows.map(({ id }) => id));
   const last = page.more ? page.rows.at(-1) : undefined;
@@ -44,9 +44,9 @@ export const mergeRows = <T extends Row>(
 
   const missing = shown.rows.filter(({ id }) => !ids.has(id));
   const further = missing.filter((row) => last && compare(last, row) < 0);
-  const read = keepRead
+  const read = keep
     ? missing
-        .filter((row) => !further.includes(row))
+        .filter((row) => !further.includes(row) && (keep === "all" || row.read))
         .map((row) => ({ ...row, read: true }))
     : [];
 

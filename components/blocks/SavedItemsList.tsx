@@ -1,15 +1,22 @@
+import { useMemo } from "react";
 import type { SavedArticle } from "@/lib/types";
 import { ArticleDate } from "./feed";
 import { ItemLink } from "./ItemLink";
+import { useKeepList } from "./KeptLists";
+import type { ListStatus } from "./ListPane";
+import { ListRows } from "./ListRows";
 import { Message } from "./RssItemsList";
 
 // No unread marks or numbers here: this is not a to-do list.
-export const SavedItemsList = async ({
-  articles: loading,
+export const SavedItemsList = ({
+  articles,
+  status,
 }: {
-  articles: Promise<SavedArticle[]>;
+  articles: SavedArticle[];
+  status: ListStatus;
 }) => {
-  const articles = await loading;
+  const content = useMemo(() => ({ saved: articles }), [articles]);
+  useKeepList("saved", status === "fresh" ? content : null);
 
   return (
     <>
@@ -19,7 +26,7 @@ export const SavedItemsList = async ({
           Nothing saved yet. Use “Save” on an article to keep it here.
         </Message>
       )}
-      <ul className="min-h-0 flex-1 divide-y overflow-y-auto overscroll-contain">
+      <ListRows listId="saved" status={status}>
         {articles.map((article) => (
           <li key={article.id}>
             <ItemLink list="saved" itemId={article.id}>
@@ -38,7 +45,7 @@ export const SavedItemsList = async ({
             </ItemLink>
           </li>
         ))}
-      </ul>
+      </ListRows>
     </>
   );
 };

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useSelectedLayoutSegment } from "next/navigation";
+import { useParams } from "next/navigation";
 
 export const ItemLink = ({
   list,
@@ -12,7 +12,7 @@ export const ItemLink = ({
   itemId: number;
   children: React.ReactNode;
 }) => {
-  const open = useSelectedLayoutSegment() === String(itemId);
+  const open = useParams().itemId === String(itemId);
 
   return (
     <Link
