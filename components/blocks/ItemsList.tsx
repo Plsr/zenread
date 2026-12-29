@@ -265,8 +265,9 @@ export const ItemsList = (props: Props) => {
               variant="outline"
               size="sm"
               className="w-full aria-disabled:opacity-50"
-              aria-disabled={pending}
-              onClick={showMore}
+              // The page about to replace this list would not have the new rows.
+              aria-disabled={pending || status === "loading"}
+              onClick={() => status !== "loading" && showMore()}
             >
               {pending ? "Loading…" : "Show more"}
             </Button>

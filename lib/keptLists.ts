@@ -8,6 +8,15 @@ const PAGE = 100; // as many as the server sends first
 let lists = new Map<string, ListContent>();
 let version = "";
 
+// The server's answer may be older than what was read since.
+const withUnread = (details: ListDetails): ListDetails => {
+  const { rows, more } = details.page;
+  return {
+    ...details,
+    hasUnread: rows.some((row) => !row.read) || (more && details.hasUnread),
+  };
+};
+
 const update = (change: (details: ListDetails) => ListDetails) => {
   for (const [listId, content] of lists) {
     if ("details" in content) lists.set(listId, { details: change(content.details) });
@@ -18,7 +27,10 @@ export const keptLists = {
   set: (current: string, listId: string, content: ListContent) => {
     if (version !== current) lists = new Map();
     version = current;
-    lists.set(listId, content);
+    lists.set(
+      listId,
+      "details" in content ? { details: withUnread(content.details) } : content
+    );
   },
 
   // As the server would send it: without further pages, and with "Unread only"
@@ -43,11 +55,7 @@ export const keptLists = {
       const { page } = details;
       if (!page.rows.some((row) => row.id === id)) return details;
       const rows = page.rows.map((row) => (row.id === id ? { ...row, read } : row));
-      return {
-        ...details,
-        page: { ...page, rows },
-        hasUnread: page.more ? details.hasUnread || !read : rows.some((row) => !row.read),
-      };
+      return withUnread({ ...details, page: { ...page, rows } });
     }),
 
   // Those with a feed in common with this list, after "Mark all as read".

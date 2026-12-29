@@ -62,6 +62,18 @@ test("marks an article as read in every list", () => {
   assert.equal(details("1").hasUnread, false);
 });
 
+test("corrects an outdated answer about unread articles", () => {
+  const content = list([1], [5]);
+  assert.ok("details" in content);
+  content.details.page.rows[0].read = true;
+  keptLists.set("v", "1", content);
+  assert.equal(details("1").hasUnread, false);
+
+  content.details.page.rows[0].read = false;
+  keptLists.set("v", "1", { details: { ...content.details, hasUnread: false } });
+  assert.equal(details("1").hasUnread, true);
+});
+
 test("leaves read articles out of 'Unread only' until they are unread again", () => {
   keptLists.set("v", "1", list([1], [6, 5], { unreadOnly: true }));
   keptLists.setRead(6, true);
