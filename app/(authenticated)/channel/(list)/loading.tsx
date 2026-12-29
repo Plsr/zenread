@@ -4,6 +4,7 @@ import { useParams } from "next/navigation";
 import { useKeptList } from "@/components/blocks/KeptLists";
 import { ListArticles, LoadingList } from "@/components/blocks/ListPane";
 import { ListSheet, NoArticle } from "@/components/blocks/ListSheet";
+import LoadingArticle from "./[listId]/[itemId]/loading";
 
 // Links fetch this in advance, so it shows at once: a list opened before with
 // its articles, until the server has sent the list again.
@@ -17,13 +18,7 @@ export default function Loading() {
         kept ? <ListArticles listId={listId} content={kept} status="loading" /> : <LoadingList />
       }
     >
-      {itemId ? (
-        <div data-article role="status" className="p-6 text-sm text-muted-foreground">
-          Loading article…
-        </div>
-      ) : (
-        <NoArticle />
-      )}
+      {itemId ? <LoadingArticle /> : <NoArticle />}
     </ListSheet>
   );
 }

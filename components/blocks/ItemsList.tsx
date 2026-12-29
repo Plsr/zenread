@@ -2,18 +2,22 @@
 
 import Link from "next/link";
 import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
-import { unstable_rethrow, useParams } from "next/navigation";
+import { unstable_rethrow } from "next/navigation";
 import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import { loadMore, markAllRead, setUnreadOnly } from "@/actions";
 import { focusFirst } from "@/lib/focus";
+import { onReport } from "@/lib/itemChange";
 import { keptLists } from "@/lib/keptLists";
 import { mergeRows, withoutHidden } from "@/lib/list";
 import type { ListDetails } from "@/lib/types";
 import { Button } from "../ui/button";
+import { EntryActions } from "./EntryActions";
 import { ArticleDate } from "./feed";
 import { useKeepList } from "./KeptLists";
 import type { ListStatus } from "./ListPane";
 import { ListRows } from "./ListRows";
+import { useNext } from "./useNext";
 
 type Props = Omit<ListDetails, "problem" | "leftOut"> & {
   listId: string;
@@ -21,10 +25,6 @@ type Props = Omit<ListDetails, "problem" | "leftOut"> & {
   status: ListStatus;
   notice?: React.ReactNode; // above the articles
 };
-
-// ReadState reports here, since the server only sends the first page again.
-export const READ_EVENT = "zenread:read";
-export type ReadEvent = CustomEvent<{ id: number; read: boolean }>;
 
 // "Show" and "Hide" replace the list, and with it the link that was used.
 let toggledHidden = false;
@@ -36,15 +36,21 @@ export const ItemsList = (props: Props) => {
   const { listId, details, status, title, page, newest, hasUnread, unreadOnly } = props;
   const { old, muted, showCounts, showHidden, emptyMessage, notice } = props;
   const hidden = old + muted;
-  const openId = useParams().itemId;
   const [shown, setShown] = useState({
     ...page,
     page,
     restart: false,
     isKept: status !== "fresh",
   });
+  // With "Unread only", an article read before a reload is not in the list: go on
+  // with the first unread one.
+  const { openId, nextId, atEnd } = useNext(
+    shown.rows.map(({ id }) => id),
+    unreadOnly ? 0 : undefined
+  );
   const [pending, startTransition] = useTransition();
-  const [error, setError] = useState("");
+  const [{ error, during }, setFailure] = useState({ error: "", during: 0 });
+  const setError = (error: string) => setFailure({ error, during: openId });
   const [switchedOn, setSwitchedOn] = useOptimistic(unreadOnly);
   const focusNext = useRef<number>(undefined);
 
@@ -67,22 +73,24 @@ export const ItemsList = (props: Props) => {
   );
   useKeepList(listId, pending || status !== "fresh" ? null : content);
 
-  useEffect(() => {
-    const update = (event: Event) => {
-      const { id, read } = (event as ReadEvent).detail;
-      setShown((shown) => ({
-        ...shown,
-        rows: shown.rows.map((row) => (row.id === id ? { ...row, read } : row)),
-      }));
-    };
-    window.addEventListener(READ_EVENT, update);
-    return () => window.removeEventListener(READ_EVENT, update);
-  }, []);
+  useEffect(
+    () =>
+      onReport((id, change) =>
+        setShown((shown) => ({
+          ...shown,
+          rows: shown.rows.map((row) => (row.id === id ? { ...row, ...change } : row)),
+        }))
+      ),
+    []
+  );
 
-  // "Show more" disappears at the end of the list, so focus moves on.
+  // "Show more" disappears at the end of the list, so focus moves on. On small
+  // screens an open article hides the list: then its "Next" loaded the articles.
   useEffect(() => {
     if (focusNext.current === undefined) return;
-    document.getElementById(`item-${focusNext.current}`)?.focus();
+    const row = document.getElementById(`item-${focusNext.current}`);
+    if (row?.getClientRects().length) row.focus();
+    else row?.click();
     focusNext.current = undefined;
   }, [shown.rows]);
 
@@ -211,19 +219,36 @@ export const ItemsList = (props: Props) => {
           {error}
         </p>
       )}
+      {/* Where the open article hides the list, its "Next" may have failed. */}
+      {error &&
+        during > 0 &&
+        during === openId &&
+        createPortal(
+          <p
+            role="alert"
+            className="absolute inset-x-0 bottom-full border-t bg-background px-4 py-2 text-sm text-destructive lg:hidden"
+          >
+            {error}
+          </p>,
+          document.getElementById("article-bar") ?? document.body
+        )}
       {notice}
       {shown.rows.length === 0 && emptyMessage && (
         <p className="py-4 pr-4 pl-7 text-sm text-muted-foreground">{emptyMessage}</p>
       )}
       <ListRows listId={listId} status={status}>
-        {shown.rows.map(({ id, read, title, feedName, date, excerpt }) => (
-          <li key={id}>
+        {shown.rows.map(({ id, read, saved, title, feedName, date, excerpt }) => (
+          <li
+            key={id}
+            className="hover:bg-accent/50 has-[[aria-current]]:bg-accent/80 has-[[aria-current]]:shadow-[inset_3px_0_hsl(var(--mark))]"
+          >
             <Link
               id={`item-${id}`}
               href={`/channel/${listId}/${id}`}
-              aria-current={openId === String(id) ? "page" : undefined}
+              aria-current={openId === id ? "page" : undefined}
+              data-next={nextId === id || undefined}
               data-read={read || undefined}
-              className="relative block pr-4 pl-7 py-3 wrap-anywhere -outline-offset-2 hover:bg-accent/50 aria-[current]:bg-accent/80 aria-[current]:shadow-[inset_3px_0_hsl(var(--mark))]"
+              className="relative block pr-4 pl-7 py-3 wrap-anywhere -outline-offset-2"
             >
               {!read && (
                 <>
@@ -239,7 +264,7 @@ export const ItemsList = (props: Props) => {
                 className={`mb-1 font-serif leading-snug ${
                   !read
                     ? "font-semibold"
-                    : openId === String(id)
+                    : openId === id
                       ? "font-medium"
                       : "text-foreground/70"
                 }`}
@@ -256,12 +281,14 @@ export const ItemsList = (props: Props) => {
                 </p>
               )}
             </Link>
+            {openId === id && <EntryActions list={listId} itemId={id} saved={saved} />}
           </li>
         ))}
         {shown.more && (
           <li className="p-3">
             <Button
               id="show-more"
+              data-next={atEnd || undefined}
               variant="outline"
               size="sm"
               className="w-full aria-disabled:opacity-50"

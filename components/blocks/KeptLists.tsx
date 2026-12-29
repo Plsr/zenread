@@ -1,8 +1,8 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState } from "react";
+import { onReport } from "@/lib/itemChange";
 import { keptLists, type ListContent } from "@/lib/keptLists";
-import { READ_EVENT, type ReadEvent } from "./ItemsList";
 
 const Version = createContext("");
 
@@ -16,14 +16,7 @@ export const KeptLists = ({
   version: string;
   children: React.ReactNode;
 }) => {
-  useEffect(() => {
-    const update = (event: Event) => {
-      const { id, read } = (event as ReadEvent).detail;
-      keptLists.setRead(id, read);
-    };
-    window.addEventListener(READ_EVENT, update);
-    return () => window.removeEventListener(READ_EVENT, update);
-  }, []);
+  useEffect(() => onReport(keptLists.change), []);
 
   return <Version value={version}>{children}</Version>;
 };

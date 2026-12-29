@@ -17,7 +17,7 @@ type Loading =
   | { saved: Promise<SavedArticle[]> };
 
 export const LoadingList = () => (
-  <p role="status" className="py-4 pr-4 pl-7 text-sm text-muted-foreground">
+  <p data-entry role="status" className="py-4 pr-4 pl-7 text-sm text-muted-foreground">
     Loading articles…
   </p>
 );

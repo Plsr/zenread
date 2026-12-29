@@ -1,3 +1,4 @@
+import type { Change } from "./itemChange";
 import type { ListDetails, SavedArticle } from "./types";
 
 export type ListContent = { details: ListDetails } | { saved: SavedArticle[] };
@@ -50,13 +51,15 @@ export const keptLists = {
     };
   },
 
-  setRead: (id: number, read: boolean) =>
+  change: (id: number, change: Change) => {
+    if (change.saved !== undefined) lists.delete("saved");
     update((details) => {
       const { page } = details;
       if (!page.rows.some((row) => row.id === id)) return details;
-      const rows = page.rows.map((row) => (row.id === id ? { ...row, read } : row));
+      const rows = page.rows.map((row) => (row.id === id ? { ...row, ...change } : row));
       return withUnread({ ...details, page: { ...page, rows } });
-    }),
+    });
+  },
 
   // Those with a feed in common with this list, after "Mark all as read".
   forgetRelated: (newest: ListDetails["newest"]) => {
@@ -68,7 +71,7 @@ export const keptLists = {
     }
   },
 
-  // Call this when an article is saved or not saved any more.
+  // For a change that is under way: the list may be opened before it is done.
   forgetSaved: () => {
     lists.delete("saved");
   },
