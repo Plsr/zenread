@@ -7,10 +7,12 @@ import { useState } from "react";
 export const useNext = (ids: number[], start?: number) => {
   const openId = Number(useSelectedLayoutSegment()); // 0 if there is none
   const index = ids.indexOf(openId);
-  const [place, setPlace] = useState(start);
-  if (index >= 0 && index !== place) setPlace(index);
+  const [seen, setSeen] = useState({ id: 0, index: 0 }); // the last one in the list
+  if (index >= 0 && (seen.id !== openId || seen.index !== index)) {
+    setSeen({ id: openId, index });
+  }
 
-  const next = index >= 0 ? index + 1 : place;
+  const next = index >= 0 ? index + 1 : seen.id === openId ? seen.index : start;
   return {
     openId,
     nextId: next === undefined ? undefined : ids[next],
