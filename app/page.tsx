@@ -2,8 +2,6 @@ import type { Viewport } from "next";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { getLandingPage } from "@/data/services/pages/landingPage.service";
-import { cn } from "@/lib/utils";
-import styles from "./page.module.css";
 
 // The theme colours match --desk in globals.css.
 export const viewport: Viewport = {
@@ -27,13 +25,10 @@ const LandingPage = async () => {
       className="bg-desk font-serif flex min-h-dvh items-center justify-center p-3 sm:p-8"
     >
       <div
-        className="sheet rounded-md grid w-full max-w-xl lg:min-h-[38rem] lg:max-w-6xl lg:grid-cols-2"
+        className="sheet-flat rounded-md grid w-full max-w-xl lg:min-h-[38rem] lg:max-w-6xl lg:grid-cols-2"
       >
         <div
-          className={cn(
-            styles.front,
-            "flex flex-col gap-16 px-7 pt-8 pb-14 sm:px-12 sm:pt-12 lg:justify-between lg:p-16"
-          )}
+          className="flex flex-col gap-16 px-7 pt-8 pb-14 sm:px-12 sm:pt-12 lg:justify-between lg:p-16 border-b lg:border-r lg:border-b-0"
         >
           <p className="text-lg font-medium">zenread</p>
           <div>
@@ -54,10 +49,7 @@ const LandingPage = async () => {
           </div>
         </div>
         <div
-          className={cn(
-            styles.back,
-            "flex flex-col justify-end px-7 pt-14 pb-10 sm:px-12 sm:pb-12 lg:p-16"
-          )}
+          className="flex flex-col justify-end px-7 pt-14 pb-10 sm:px-12 sm:pb-12 lg:p-16"
         >
           <ul className="space-y-5 text-xl sm:text-2xl">
             {features.map((feature) => (
