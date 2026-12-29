@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
 import { unstable_rethrow } from "next/navigation";
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import { loadMore, markAllRead, setUnreadOnly } from "@/actions";
 import { focusFirst } from "@/lib/focus";
 import { onReport } from "@/lib/itemChange";
@@ -30,9 +31,15 @@ export const ItemsList = (props: Props) => {
   const { old, muted, showCounts, showHidden, emptyMessage, notice } = props;
   const hidden = old + muted;
   const [shown, setShown] = useState({ ...page, page, restart: false });
-  const { openId, nextId } = useNext(shown.rows.map(({ id }) => id));
+  // With "Unread only", an article read before a reload is not in the list: go on
+  // with the first unread one.
+  const { openId, nextId, atEnd } = useNext(
+    shown.rows.map(({ id }) => id),
+    unreadOnly ? 0 : undefined
+  );
   const [pending, startTransition] = useTransition();
-  const [error, setError] = useState("");
+  const [{ error, during }, setFailure] = useState({ error: "", during: 0 });
+  const setError = (error: string) => setFailure({ error, during: openId });
   const [switchedOn, setSwitchedOn] = useOptimistic(unreadOnly);
   const focusNext = useRef<number>(undefined);
 
@@ -191,6 +198,19 @@ export const ItemsList = (props: Props) => {
           {error}
         </p>
       )}
+      {/* Where the open article hides the list, its "Next" may have failed. */}
+      {error &&
+        during > 0 &&
+        during === openId &&
+        createPortal(
+          <p
+            role="alert"
+            className="absolute inset-x-0 bottom-full border-t bg-background px-4 py-2 text-sm text-destructive lg:hidden"
+          >
+            {error}
+          </p>,
+          document.getElementById("article-bar") ?? document.body
+        )}
       {notice}
       {shown.rows.length === 0 && emptyMessage && (
         <p className="py-4 pr-4 pl-7 text-sm text-muted-foreground">{emptyMessage}</p>
@@ -247,7 +267,7 @@ export const ItemsList = (props: Props) => {
           <li className="p-3">
             <Button
               id="show-more"
-              data-next={nextId === undefined || undefined}
+              data-next={atEnd || undefined}
               variant="outline"
               size="sm"
               className="w-full aria-disabled:opacity-50"

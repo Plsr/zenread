@@ -29,6 +29,7 @@ export const ArticleBar = ({ listName = "Back", article }: Props) => {
 
   return (
     <nav
+      id="article-bar" // ItemsList shows here why "Next" failed
       aria-label="Article"
       className={`relative flex shrink-0 items-center border-t px-2 py-1 ${
         article ? "lg:group-has-[[data-entry]]/reader:hidden" : "lg:hidden"
