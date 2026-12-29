@@ -37,6 +37,12 @@ export const AccountSettings = ({
     >
       Muted words
     </Link>
+    <Link
+      href="/opml"
+      className="justify-self-start self-start text-sm underline underline-offset-4"
+    >
+      Import or export feeds
+    </Link>
     <form action={signOut}>
       <Button variant="outline" className="w-full">
         Sign out
