@@ -47,6 +47,7 @@ export const getRows = async (
       excerpt: item.excerpt,
       date: displayDate(item.published_at),
       read: item.read,
+      saved: item.saved,
     })),
     more,
   };

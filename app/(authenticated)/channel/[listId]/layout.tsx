@@ -33,7 +33,7 @@ export default async function ListLayout({
         <Suspense
           key={listId}
           fallback={
-            <p role="status" className="py-4 pr-4 pl-7 text-sm text-muted-foreground">
+            <p data-entry role="status" className="py-4 pr-4 pl-7 text-sm text-muted-foreground">
               Loading articles…
             </p>
           }
