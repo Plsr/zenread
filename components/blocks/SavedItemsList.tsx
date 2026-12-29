@@ -1,7 +1,6 @@
 import type { SavedArticle } from "@/lib/types";
-import { ArticleDate } from "./feed";
-import { ItemLink } from "./ItemLink";
 import { Message } from "./RssItemsList";
+import { SavedRows } from "./SavedRows";
 
 // No unread marks or numbers here: this is not a to-do list.
 export const SavedItemsList = async ({
@@ -19,26 +18,7 @@ export const SavedItemsList = async ({
           Nothing saved yet. Use “Save” on an article to keep it here.
         </Message>
       )}
-      <ul className="min-h-0 flex-1 divide-y overflow-y-auto overscroll-contain">
-        {articles.map((article) => (
-          <li key={article.id}>
-            <ItemLink list="saved" itemId={article.id}>
-              <h3 dir="auto" className="mb-1 font-serif font-medium leading-snug">
-                {article.title}
-              </h3>
-              <div className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
-                <bdi>{article.feedName}</bdi>
-                <ArticleDate date={article.date} />
-              </div>
-              {article.excerpt && (
-                <p dir="auto" className="mt-1.5 line-clamp-2 text-sm text-muted-foreground">
-                  {article.excerpt}
-                </p>
-              )}
-            </ItemLink>
-          </li>
-        ))}
-      </ul>
+      <SavedRows articles={articles} />
     </>
   );
 };

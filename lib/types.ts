@@ -47,6 +47,7 @@ type ListedArticle = {
 
 export type ListRow = ListedArticle & {
   read: boolean;
+  saved: boolean;
   sort: number; // the date it is sorted by, see lib/list.ts
 };
 

@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { markRead, markUnread } from "@/actions";
+import { report } from "@/lib/itemChange";
 import {
   Dialog,
   DialogContent,
@@ -10,7 +11,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../ui/dialog";
-import { report } from "./ReadState";
 import { ShortcutKeys } from "./ShortcutKeys";
 
 const isTyping = (target: EventTarget | null) =>
@@ -71,9 +71,12 @@ export const Shortcuts = () => {
       return row?.hasAttribute("aria-current") ? undefined : row;
     };
 
-    const press = (id: string, focus = false) => {
+    // Some buttons are both in the list and below the article, one of them hidden.
+    const press = (selector: string, focus = false) => {
       if (otherRow()) return;
-      const element = document.getElementById(id);
+      const element = [...document.querySelectorAll<HTMLElement>(selector)].find(
+        (element) => element.getClientRects().length
+      );
       if (focus) element?.focus({ preventScroll: true });
       element?.click();
     };
@@ -81,15 +84,15 @@ export const Shortcuts = () => {
     const toggleRead = () => {
       const row = otherRow();
       if (!row) {
-        press("mark-unread");
+        press("[data-action=mark-unread]");
         return;
       }
       if (location.pathname.startsWith("/channel/saved")) return; // no unread marks
       const itemId = Number(row.id.slice("item-".length));
       const read = !("read" in row.dataset);
-      report(itemId, read);
+      report(itemId, { read });
       void (read ? markRead(itemId) : markUnread(null, itemId)).catch(() =>
-        report(itemId, !read)
+        report(itemId, { read: !read })
       );
     };
 
@@ -112,8 +115,8 @@ export const Shortcuts = () => {
       else if (event.repeat || (loading.current && key !== "?")) return;
       else if (key === "m") toggleRead();
       // With focus, since the row may leave the list of saved articles.
-      else if (key === "s") press("save-article", true);
-      else if (key === "v") press("open-original");
+      else if (key === "s") press("[data-action=save]", true);
+      else if (key === "v") press("#open-original");
       else if (key === "?") {
         beforeHelp.current = document.activeElement;
         setHelp(true);

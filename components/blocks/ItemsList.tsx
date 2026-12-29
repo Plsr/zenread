@@ -2,23 +2,22 @@
 
 import Link from "next/link";
 import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
-import { unstable_rethrow, useSelectedLayoutSegment } from "next/navigation";
+import { unstable_rethrow } from "next/navigation";
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { loadMore, markAllRead, setUnreadOnly } from "@/actions";
 import { focusFirst } from "@/lib/focus";
+import { onReport } from "@/lib/itemChange";
 import { mergeRows, withoutHidden } from "@/lib/list";
 import type { ListDetails } from "@/lib/types";
 import { Button } from "../ui/button";
+import { EntryActions } from "./EntryActions";
 import { ArticleDate } from "./feed";
+import { useNext } from "./useNext";
 
 type Props = Omit<ListDetails, "problem" | "leftOut"> & {
   listId: string;
   notice?: React.ReactNode; // above the articles
 };
-
-// ReadState reports here, since the server only sends the first page again.
-export const READ_EVENT = "zenread:read";
-export type ReadEvent = CustomEvent<{ id: number; read: boolean }>;
 
 // "Show" and "Hide" replace the list, and with it the link that was used.
 let toggledHidden = false;
@@ -30,8 +29,8 @@ export const ItemsList = (props: Props) => {
   const { listId, title, page, newest, hasUnread, unreadOnly } = props;
   const { old, muted, showCounts, showHidden, emptyMessage, notice } = props;
   const hidden = old + muted;
-  const openId = useSelectedLayoutSegment();
   const [shown, setShown] = useState({ ...page, page, restart: false });
+  const { openId, nextId } = useNext(shown.rows.map(({ id }) => id));
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
   const [switchedOn, setSwitchedOn] = useOptimistic(unreadOnly);
@@ -48,22 +47,24 @@ export const ItemsList = (props: Props) => {
     });
   }
 
-  useEffect(() => {
-    const update = (event: Event) => {
-      const { id, read } = (event as ReadEvent).detail;
-      setShown((shown) => ({
-        ...shown,
-        rows: shown.rows.map((row) => (row.id === id ? { ...row, read } : row)),
-      }));
-    };
-    window.addEventListener(READ_EVENT, update);
-    return () => window.removeEventListener(READ_EVENT, update);
-  }, []);
+  useEffect(
+    () =>
+      onReport((id, change) =>
+        setShown((shown) => ({
+          ...shown,
+          rows: shown.rows.map((row) => (row.id === id ? { ...row, ...change } : row)),
+        }))
+      ),
+    []
+  );
 
-  // "Show more" disappears at the end of the list, so focus moves on.
+  // "Show more" disappears at the end of the list, so focus moves on. On small
+  // screens an open article hides the list: then its "Next" loaded the articles.
   useEffect(() => {
     if (focusNext.current === undefined) return;
-    document.getElementById(`item-${focusNext.current}`)?.focus();
+    const row = document.getElementById(`item-${focusNext.current}`);
+    if (row?.getClientRects().length) row.focus();
+    else row?.click();
     focusNext.current = undefined;
   }, [shown.rows]);
 
@@ -195,14 +196,18 @@ export const ItemsList = (props: Props) => {
         <p className="py-4 pr-4 pl-7 text-sm text-muted-foreground">{emptyMessage}</p>
       )}
       <ul className="min-h-0 flex-1 divide-y overflow-y-auto overscroll-contain">
-        {shown.rows.map(({ id, read, title, feedName, date, excerpt }) => (
-          <li key={id}>
+        {shown.rows.map(({ id, read, saved, title, feedName, date, excerpt }) => (
+          <li
+            key={id}
+            className="hover:bg-accent/50 has-[[aria-current]]:bg-accent/80 has-[[aria-current]]:shadow-[inset_3px_0_hsl(var(--mark))]"
+          >
             <Link
               id={`item-${id}`}
               href={`/channel/${listId}/${id}`}
-              aria-current={openId === String(id) ? "page" : undefined}
+              aria-current={openId === id ? "page" : undefined}
+              data-next={nextId === id || undefined}
               data-read={read || undefined}
-              className="relative block pr-4 pl-7 py-3 wrap-anywhere -outline-offset-2 hover:bg-accent/50 aria-[current]:bg-accent/80 aria-[current]:shadow-[inset_3px_0_hsl(var(--mark))]"
+              className="relative block pr-4 pl-7 py-3 wrap-anywhere -outline-offset-2"
             >
               {!read && (
                 <>
@@ -218,7 +223,7 @@ export const ItemsList = (props: Props) => {
                 className={`mb-1 font-serif leading-snug ${
                   !read
                     ? "font-semibold"
-                    : openId === String(id)
+                    : openId === id
                       ? "font-medium"
                       : "text-foreground/70"
                 }`}
@@ -235,12 +240,14 @@ export const ItemsList = (props: Props) => {
                 </p>
               )}
             </Link>
+            {openId === id && <EntryActions list={listId} itemId={id} saved={saved} />}
           </li>
         ))}
         {shown.more && (
           <li className="p-3">
             <Button
               id="show-more"
+              data-next={nextId === undefined || undefined}
               variant="outline"
               size="sm"
               className="w-full aria-disabled:opacity-50"

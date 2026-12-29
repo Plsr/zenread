@@ -10,10 +10,11 @@ type ListItem = {
   excerpt: string; // plain text
   published_at: Date | null;
   read: boolean;
+  saved: boolean;
   sort: number; // the date it is sorted by, in microseconds
 };
 
-type SavedItem = Omit<ListItem, "channel_id" | "read" | "sort"> & {
+type SavedItem = Omit<ListItem, "channel_id" | "read" | "saved" | "sort"> & {
   name: string | null; // of the feed
   url: string; // of the feed
 };
@@ -22,7 +23,6 @@ export type StoredItem = Omit<ListItem, "channel_id" | "excerpt" | "sort"> & {
   link: string; // may be empty
   base_url: string; // of the feed, for articles without a link
   content: string | null; // unsafe HTML, null if too long to show
-  saved: boolean;
   channel_id: number | null; // null if the user no longer follows the feed
   name: string | null; // of the feed
   url: string; // of the feed
@@ -96,7 +96,7 @@ export const items = (sql: Executor) => ({
   ) => {
     const res = await sql.query<ListItem>(
       `SELECT items.id, channels.id AS channel_id, title, excerpt, published_at,
-         read_at IS NOT NULL AS read,
+         read_at IS NOT NULL AS read, saved_at IS NOT NULL AS saved,
          (extract(epoch FROM sort_at) * 1000000)::float8 AS sort
        FROM items JOIN channels USING (feed_id)
          LEFT JOIN item_states ON item_id = items.id AND item_states.user_id = channels.user_id
