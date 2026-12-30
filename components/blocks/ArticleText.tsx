@@ -205,7 +205,7 @@ export const ArticleText = ({ article, highlights }: Props) => {
     };
     const replaces = covered.map((passage) => passage.highlight.id);
 
-    change({ add: { id: -1, ...highlight }, replaces });
+    change({ add: { id: -Date.now(), ...highlight }, replaces }); // until it has its own
     keptLists.forgetSaved();
     const result = await addHighlight(article.id, highlight, replaces);
     if (!("id" in result) || result.id === undefined) {
@@ -235,7 +235,7 @@ export const ArticleText = ({ article, highlights }: Props) => {
         undo: () =>
           run(async () => {
             const { quote, position, note } = highlight;
-            change({ add: { ...highlight, id: -1 }, replaces: [] });
+            change({ add: { ...highlight, id: -Date.now() }, replaces: [] });
             const { error } = await addHighlight(article.id, { quote, position, note });
             return error ? { text: error, isError: true } : null;
           }),
