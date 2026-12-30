@@ -3,18 +3,27 @@
 import Link from "next/link";
 import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
 import { unstable_rethrow } from "next/navigation";
-import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
+import {
+  useEffect,
+  useMemo,
+  useOptimistic,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  useTransition,
+} from "react";
 import { createPortal } from "react-dom";
 import { loadMore, markAllRead, setUnreadOnly, undoMarkAllRead } from "@/actions";
 import { focusFirst } from "@/lib/focus";
 import { onReport } from "@/lib/itemChange";
 import { keptLists } from "@/lib/keptLists";
 import { mergeRows, withoutHidden } from "@/lib/list";
+import { type MarkedAll, markedAll } from "@/lib/markedAll";
 import type { ListDetails } from "@/lib/types";
 import { Button } from "../ui/button";
 import { EntryActions } from "./EntryActions";
 import { ArticleDate } from "./feed";
-import { useKeepList } from "./KeptLists";
+import { useKeepList, useListsVersion } from "./KeptLists";
 import type { ListStatus } from "./ListPane";
 import { ListRows } from "./ListRows";
 import { useNext } from "./useNext";
@@ -53,9 +62,10 @@ export const ItemsList = (props: Props) => {
   const setError = (error: string) => setFailure({ error, during: openId });
   const [switchedOn, setSwitchedOn] = useOptimistic(unreadOnly);
   const focusNext = useRef<number>(undefined);
-  // The last "Mark all as read", until the reader leaves the list.
-  const [undo, setUndo] = useState<{ marked: number; newest: typeof newest }>();
-  const openedSince = useRef(new Set<number>());
+  const version = useListsVersion();
+  const list = withoutHidden(listId);
+  const last = useSyncExternalStore(markedAll.subscribe, markedAll.get, () => undefined);
+  const undo = last?.list === list && last.version === version ? last : undefined;
 
   // The server sent the list again, for example because an article was read.
   if (shown.page !== page) {
@@ -88,8 +98,13 @@ export const ItemsList = (props: Props) => {
   );
 
   useEffect(() => {
-    if (openId) openedSince.current.add(openId);
+    if (openId) markedAll.opened.add(openId);
   }, [openId]);
+
+  // The undo is offered until the reader opens another list.
+  useEffect(() => {
+    if (markedAll.get() && markedAll.get()?.list !== list) markedAll.set(undefined);
+  }, [list]);
 
   // "Show more" disappears at the end of the list, so focus moves on. On small
   // screens an open article hides the list: then its "Next" loaded the articles.
@@ -138,20 +153,21 @@ export const ItemsList = (props: Props) => {
 
   const markAll = () =>
     runAndRestart(newest, async () => {
-      const before = [...openedSince.current].filter((id) => id !== openId);
+      const before = [...markedAll.opened].filter((id) => id !== openId);
       const result = await markAllRead(newest, showHidden);
       if ("error" in result) return result.error;
       const { marked } = result;
-      before.forEach((id) => openedSince.current.delete(id));
-      startTransition(() => setUndo(marked === null ? undefined : { marked, newest }));
+      if (marked === null) return; // an earlier one can still be undone
+      before.forEach((id) => markedAll.opened.delete(id));
+      markedAll.set({ version, list, marked, newest });
     });
 
-  const undoMarkAll = ({ marked, newest }: NonNullable<typeof undo>) =>
+  const undoMarkAll = ({ marked, newest }: MarkedAll) =>
     runAndRestart(newest, async () => {
-      await undoMarkAllRead(marked, [...openedSince.current]);
+      await undoMarkAllRead(marked, [...markedAll.opened]);
       // Its button disappears.
       document.getElementById("mark-all-read")?.focus();
-      startTransition(() => setUndo(undefined));
+      markedAll.set(undefined);
     });
 
   const showMore = () =>

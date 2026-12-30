@@ -21,6 +21,8 @@ export const KeptLists = ({
   return <Version value={version}>{children}</Version>;
 };
 
+export const useListsVersion = () => useContext(Version);
+
 // The list as it was left, if it was open before.
 export const useKeptList = (listId: string) => {
   const version = useContext(Version);

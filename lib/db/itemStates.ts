@@ -70,8 +70,9 @@ export const itemStates = (sql: Executor) => ({
     );
   },
 
-  // Up to and including the article with this id. All get the same time, which
-  // is returned in microseconds for undoMarkAllRead, or null if none was unread.
+  // Up to and including the article with this id. Returns the time
+  // it set in microseconds, or null if none was unread. Those that had a row get
+  // one microsecond more, so that undoMarkAllRead can tell them apart.
   markAllRead: async (
     userId: string,
     newest: [number, number][],
@@ -93,11 +94,13 @@ export const itemStates = (sql: Executor) => ({
            LEFT JOIN item_states ON item_id = items.id AND item_states.user_id = channels.user_id
          WHERE $4 OR NOT ${hidden("$5")}
          ORDER BY items.id
-         ON CONFLICT (user_id, item_id) DO UPDATE SET read_at = excluded.read_at
+         ON CONFLICT (user_id, item_id) DO UPDATE
+           SET read_at = excluded.read_at + interval '1 microsecond'
          WHERE state.read_at IS NULL
-         RETURNING read_at
+         RETURNING 1
        )
-       SELECT (extract(epoch FROM read_at) * 1000000)::float8 AS marked FROM marked LIMIT 1`,
+       SELECT (extract(epoch FROM now()) * 1000000)::float8 AS marked
+       WHERE EXISTS (SELECT FROM marked)`,
       [
         userId,
         newest.map(([id]) => id),
@@ -109,12 +112,20 @@ export const itemStates = (sql: Executor) => ({
     return res.rows[0]?.marked ?? null;
   },
 
-  // Pass what markAllRead returned. Unread keeps the row, as in setRead.
+  // Pass what markAllRead returned. Rows that it added are deleted again, unless
+  // the article was saved since: with a row, an article is never hidden for its age.
   undoMarkAllRead: async (userId: string, marked: number, exceptIds: number[]) => {
     await sql.query(
-      `UPDATE item_states SET read_at = NULL
+      `WITH added AS (
+         DELETE FROM item_states
+         WHERE user_id = $1 AND item_id <> ALL ($3::int[]) AND saved_at IS NULL
+           AND read_at = timestamptz 'epoch' + $2::float8 * interval '1 microsecond'
+       )
+       UPDATE item_states SET read_at = NULL
        WHERE user_id = $1 AND item_id <> ALL ($3::int[])
-         AND read_at = timestamptz 'epoch' + $2::float8 * interval '1 microsecond'`,
+         AND (read_at = timestamptz 'epoch' + ($2::float8 + 1) * interval '1 microsecond'
+           OR saved_at IS NOT NULL
+             AND read_at = timestamptz 'epoch' + $2::float8 * interval '1 microsecond')`,
       [userId, marked, exceptIds]
     );
   },
