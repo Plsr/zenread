@@ -27,6 +27,7 @@ import { setShortcuts as setShortcutsService } from "@/data/services/actions/set
 import { setShowCounts as setShowCountsService } from "@/data/services/actions/setShowCounts.service";
 import { setUnreadOnly as setUnreadOnlyService } from "@/data/services/actions/setUnreadOnly.service";
 import { signOut as signOutService } from "@/data/services/actions/signOut.service";
+import { undoMarkAllRead as undoMarkAllReadService } from "@/data/services/actions/undoMarkAllRead.service";
 import { unmute as unmuteService } from "@/data/services/actions/unmute.service";
 import { verifyOtp as verifyOtpService } from "@/data/services/actions/verifyOtp.service";
 import { parseList } from "@/lib/list";
@@ -231,14 +232,24 @@ export const saveArticle = async (
   return { error: "" };
 };
 
-// Returns an error message, if any.
+// Returns an error message, or what to pass to undoMarkAllRead, null if nothing
+// was unread.
 export const markAllRead = async (
   newest: [number, number][],
   showHidden: boolean
 ) => {
-  const { error } = await markAllReadService(newest, showHidden);
+  const { data, error } = await markAllReadService(newest, showHidden);
   if (error === "unauthenticated") redirect("/login");
-  if (error) return mutedErrors[error];
+  if (error) return { error: mutedErrors[error] };
+
+  revalidatePath("/", "layout");
+  return data;
+};
+
+// Articles opened since they were all marked stay read.
+export const undoMarkAllRead = async (marked: number, openedSince: number[]) => {
+  const { error } = await undoMarkAllReadService(marked, openedSince);
+  if (error) redirect("/login");
 
   revalidatePath("/", "layout");
 };

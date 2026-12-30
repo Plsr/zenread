@@ -5,7 +5,7 @@ import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
 import { unstable_rethrow } from "next/navigation";
 import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
-import { loadMore, markAllRead, setUnreadOnly } from "@/actions";
+import { loadMore, markAllRead, setUnreadOnly, undoMarkAllRead } from "@/actions";
 import { focusFirst } from "@/lib/focus";
 import { onReport } from "@/lib/itemChange";
 import { keptLists } from "@/lib/keptLists";
@@ -53,6 +53,9 @@ export const ItemsList = (props: Props) => {
   const setError = (error: string) => setFailure({ error, during: openId });
   const [switchedOn, setSwitchedOn] = useOptimistic(unreadOnly);
   const focusNext = useRef<number>(undefined);
+  // The last "Mark all as read", until the reader leaves the list.
+  const [undo, setUndo] = useState<{ marked: number; newest: typeof newest }>();
+  const openedSince = useRef(new Set<number>());
 
   // The server sent the list again, for example because an article was read.
   if (shown.page !== page) {
@@ -84,6 +87,10 @@ export const ItemsList = (props: Props) => {
     []
   );
 
+  useEffect(() => {
+    if (openId) openedSince.current.add(openId);
+  }, [openId]);
+
   // "Show more" disappears at the end of the list, so focus moves on. On small
   // screens an open article hides the list: then its "Next" loaded the articles.
   useEffect(() => {
@@ -113,18 +120,38 @@ export const ItemsList = (props: Props) => {
     });
   };
 
-  const markAll = () =>
+  // For actions that change articles beyond the first page, which is all that the
+  // server sends again.
+  const runAndRestart = (feeds: typeof newest, action: () => Promise<string | void>) =>
     run(async () => {
-      keptLists.forgetRelated(newest);
+      keptLists.forgetRelated(feeds);
       setShown((shown) => ({ ...shown, restart: true }));
       let failed = true;
       try {
-        const message = await markAllRead(newest, showHidden);
+        const message = await action();
         failed = Boolean(message);
         return message;
       } finally {
         if (failed) setShown((shown) => ({ ...shown, restart: false }));
       }
+    });
+
+  const markAll = () =>
+    runAndRestart(newest, async () => {
+      const before = [...openedSince.current].filter((id) => id !== openId);
+      const result = await markAllRead(newest, showHidden);
+      if ("error" in result) return result.error;
+      const { marked } = result;
+      before.forEach((id) => openedSince.current.delete(id));
+      startTransition(() => setUndo(marked === null ? undefined : { marked, newest }));
+    });
+
+  const undoMarkAll = ({ marked, newest }: NonNullable<typeof undo>) =>
+    runAndRestart(newest, async () => {
+      await undoMarkAllRead(marked, [...openedSince.current]);
+      // Its button disappears.
+      document.getElementById("mark-all-read")?.focus();
+      startTransition(() => setUndo(undefined));
     });
 
   const showMore = () =>
@@ -179,6 +206,7 @@ export const ItemsList = (props: Props) => {
             Unread only
           </label>
           <Button
+            id="mark-all-read"
             variant="ghost"
             size="sm"
             className={headerButton}
@@ -188,6 +216,21 @@ export const ItemsList = (props: Props) => {
             Mark all as read
           </Button>
         </div>
+      </div>
+      <div role="status">
+        {undo && (
+          <p className="border-b pr-4 pl-7 py-2 text-xs text-muted-foreground">
+            Articles marked as read{" "}
+            <button
+              type="button"
+              aria-disabled={pending}
+              onClick={() => undoMarkAll(undo)}
+              className="ml-1 cursor-pointer font-medium text-foreground underline underline-offset-4 aria-disabled:cursor-default aria-disabled:opacity-50"
+            >
+              Undo
+            </button>
+          </p>
+        )}
       </div>
       {(hidden > 0 || showHidden) && (
         <p className="border-b pr-4 pl-7 py-2 text-xs text-muted-foreground first-letter:uppercase">
