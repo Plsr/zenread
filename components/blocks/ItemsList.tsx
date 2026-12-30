@@ -97,15 +97,6 @@ export const ItemsList = (props: Props) => {
     []
   );
 
-  useEffect(() => {
-    if (openId) markedAll.opened.add(openId);
-  }, [openId]);
-
-  // The undo is offered until the reader opens another list.
-  useEffect(() => {
-    if (markedAll.get() && markedAll.get()?.list !== list) markedAll.set(undefined);
-  }, [list]);
-
   // "Show more" disappears at the end of the list, so focus moves on. On small
   // screens an open article hides the list: then its "Next" loaded the articles.
   useEffect(() => {
@@ -167,7 +158,7 @@ export const ItemsList = (props: Props) => {
       await undoMarkAllRead(marked, [...markedAll.opened]);
       // Its button disappears.
       document.getElementById("mark-all-read")?.focus();
-      markedAll.set(undefined);
+      markedAll.clear();
     });
 
   const showMore = () =>

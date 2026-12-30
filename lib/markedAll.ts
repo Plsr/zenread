@@ -10,15 +10,29 @@ export type MarkedAll = {
 };
 
 let last: MarkedAll | undefined;
+let current = ""; // the list on screen
 const opened = new Set<number>();
 const listeners = new Set<() => void>();
+
+const change = (value: MarkedAll | undefined) => {
+  last = value;
+  listeners.forEach((listener) => listener());
+};
 
 export const markedAll = {
   get: () => last,
 
-  set: (value: MarkedAll | undefined) => {
-    last = value;
-    listeners.forEach((listener) => listener());
+  // Ignored if the reader has opened another list meanwhile.
+  set: (value: MarkedAll) => {
+    if (value.list === current) change(value);
+  },
+
+  clear: () => change(undefined),
+
+  // The undo is offered until the reader opens another list.
+  openList: (list: string) => {
+    current = list;
+    if (last && last.list !== list) change(undefined);
   },
 
   subscribe: (listener: () => void) => {
