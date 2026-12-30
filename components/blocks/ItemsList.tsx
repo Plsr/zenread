@@ -3,18 +3,27 @@
 import Link from "next/link";
 import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
 import { unstable_rethrow } from "next/navigation";
-import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
+import {
+  useEffect,
+  useMemo,
+  useOptimistic,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  useTransition,
+} from "react";
 import { createPortal } from "react-dom";
-import { loadMore, markAllRead, setUnreadOnly } from "@/actions";
+import { loadMore, markAllRead, setUnreadOnly, undoMarkAllRead } from "@/actions";
 import { focusFirst } from "@/lib/focus";
 import { onReport } from "@/lib/itemChange";
 import { keptLists } from "@/lib/keptLists";
 import { mergeRows, withoutHidden } from "@/lib/list";
+import { type MarkedAll, markedAll } from "@/lib/markedAll";
 import type { ListDetails } from "@/lib/types";
 import { Button } from "../ui/button";
 import { EntryActions } from "./EntryActions";
 import { ArticleDate } from "./feed";
-import { useKeepList } from "./KeptLists";
+import { useKeepList, useListsVersion } from "./KeptLists";
 import type { ListStatus } from "./ListPane";
 import { ListRows } from "./ListRows";
 import { useNext } from "./useNext";
@@ -53,6 +62,10 @@ export const ItemsList = (props: Props) => {
   const setError = (error: string) => setFailure({ error, during: openId });
   const [switchedOn, setSwitchedOn] = useOptimistic(unreadOnly);
   const focusNext = useRef<number>(undefined);
+  const version = useListsVersion();
+  const list = withoutHidden(listId);
+  const last = useSyncExternalStore(markedAll.subscribe, markedAll.get, () => undefined);
+  const undo = last?.list === list && last.version === version ? last : undefined;
 
   // The server sent the list again, for example because an article was read.
   if (shown.page !== page) {
@@ -113,18 +126,39 @@ export const ItemsList = (props: Props) => {
     });
   };
 
-  const markAll = () =>
+  // For actions that change articles beyond the first page, which is all that the
+  // server sends again.
+  const runAndRestart = (feeds: typeof newest, action: () => Promise<string | void>) =>
     run(async () => {
-      keptLists.forgetRelated(newest);
+      keptLists.forgetRelated(feeds);
       setShown((shown) => ({ ...shown, restart: true }));
       let failed = true;
       try {
-        const message = await markAllRead(newest, showHidden);
+        const message = await action();
         failed = Boolean(message);
         return message;
       } finally {
         if (failed) setShown((shown) => ({ ...shown, restart: false }));
       }
+    });
+
+  const markAll = () =>
+    runAndRestart(newest, async () => {
+      const before = [...markedAll.opened].filter((id) => id !== openId);
+      const result = await markAllRead(newest, showHidden);
+      if ("error" in result) return result.error;
+      const { marked } = result;
+      if (marked === null) return; // an earlier one can still be undone
+      before.forEach((id) => markedAll.opened.delete(id));
+      markedAll.set({ version, list, marked, newest });
+    });
+
+  const undoMarkAll = ({ marked, newest }: MarkedAll) =>
+    runAndRestart(newest, async () => {
+      await undoMarkAllRead(marked, [...markedAll.opened]);
+      // Its button disappears.
+      document.getElementById("mark-all-read")?.focus();
+      markedAll.clear();
     });
 
   const showMore = () =>
@@ -179,6 +213,7 @@ export const ItemsList = (props: Props) => {
             Unread only
           </label>
           <Button
+            id="mark-all-read"
             variant="ghost"
             size="sm"
             className={headerButton}
@@ -188,6 +223,21 @@ export const ItemsList = (props: Props) => {
             Mark all as read
           </Button>
         </div>
+      </div>
+      <div role="status">
+        {undo && (
+          <p className="border-b pr-4 pl-7 py-2 text-xs text-muted-foreground">
+            Articles marked as read{" "}
+            <button
+              type="button"
+              aria-disabled={pending}
+              onClick={() => undoMarkAll(undo)}
+              className="ml-1 cursor-pointer font-medium text-foreground underline underline-offset-4 aria-disabled:cursor-default aria-disabled:opacity-50"
+            >
+              Undo
+            </button>
+          </p>
+        )}
       </div>
       {(hidden > 0 || showHidden) && (
         <p className="border-b pr-4 pl-7 py-2 text-xs text-muted-foreground first-letter:uppercase">
