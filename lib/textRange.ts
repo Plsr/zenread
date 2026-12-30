@@ -137,8 +137,11 @@ export const wordAt = (root: HTMLElement, x: number, y: number, edge: "start" | 
   return from + wordEdge(own.textContent, at + index - from, edge);
 };
 
+const RTL_LETTER =
+  /(?=\p{L})[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u;
+
 // The line at one end of the span, and the side of it where the span begins or
-// ends: that depends on the direction of the text.
+// ends: that depends on the direction of the character there.
 export const edgeOf = (root: HTMLElement, span: Span, edge: "start" | "end") => {
   const character =
     edge === "start"
@@ -149,7 +152,14 @@ export const edgeOf = (root: HTMLElement, span: Span, edge: "start" | "end") => 
     rectsOf(range).at(0) ?? rectsOf(toRange(root, span)).at(edge === "start" ? 0 : -1);
   const element = range.startContainer.parentElement;
   if (!rect || !element) return;
-  const isLeft = (getComputedStyle(element).direction === "rtl") === (edge === "end");
+  // A Latin word or a number in Arabic text still runs from left to right.
+  const text = range.toString();
+  const isRtl = RTL_LETTER.test(text)
+    ? true
+    : /[\p{L}\p{N}]/u.test(text)
+      ? false
+      : getComputedStyle(element).direction === "rtl";
+  const isLeft = isRtl === (edge === "end");
   return {
     x: isLeft ? rect.left : rect.right,
     inside: isLeft ? rect.left + 2 : rect.right - 2,
