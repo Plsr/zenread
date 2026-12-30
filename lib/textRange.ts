@@ -140,6 +140,28 @@ export const wordAt = (root: HTMLElement, x: number, y: number, edge: "start" | 
 const RTL_LETTER =
   /(?=\p{L})[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u;
 
+// The direction a character runs in, as the browser decides it: a Latin word or
+// a number in Arabic text still runs from left to right. Punctuation follows the
+// letters around it if they agree, and otherwise the paragraph.
+const isRightToLeft = (root: HTMLElement, character: Range, element: Element) => {
+  const text = character.toString();
+  if (/\p{L}/u.test(text)) return RTL_LETTER.test(text);
+  if (/\p{N}/u.test(text)) return false;
+
+  const block = element.closest(BLOCKS);
+  const around = document.createRange();
+  around.selectNodeContents(block && root.contains(block) ? block : root);
+  around.setEnd(character.startContainer, character.startOffset);
+  const before = around.toString().match(/\p{L}/gu)?.at(-1);
+  around.selectNodeContents(block && root.contains(block) ? block : root);
+  around.setStart(character.endContainer, character.endOffset);
+  const after = around.toString().match(/\p{L}/u)?.[0];
+
+  const base = getComputedStyle(element).direction === "rtl";
+  const isRtl = (letter?: string) => (letter ? RTL_LETTER.test(letter) : base);
+  return isRtl(before) === isRtl(after) ? isRtl(before) : base;
+};
+
 // The line at one end of the span, and the side of it where the span begins or
 // ends: that depends on the direction of the character there.
 export const edgeOf = (root: HTMLElement, span: Span, edge: "start" | "end") => {
@@ -152,13 +174,7 @@ export const edgeOf = (root: HTMLElement, span: Span, edge: "start" | "end") => 
     rectsOf(range).at(0) ?? rectsOf(toRange(root, span)).at(edge === "start" ? 0 : -1);
   const element = range.startContainer.parentElement;
   if (!rect || !element) return;
-  // A Latin word or a number in Arabic text still runs from left to right.
-  const text = range.toString();
-  const isRtl = RTL_LETTER.test(text)
-    ? true
-    : /[\p{L}\p{N}]/u.test(text)
-      ? false
-      : getComputedStyle(element).direction === "rtl";
+  const isRtl = isRightToLeft(root, range, element);
   const isLeft = isRtl === (edge === "end");
   return {
     x: isLeft ? rect.left : rect.right,
