@@ -23,6 +23,7 @@ import { report } from "@/lib/itemChange";
 import { keptLists } from "@/lib/keptLists";
 import { quoteOf, rectsOf, toRange } from "@/lib/textRange";
 import type { ArticleDetails, Highlight } from "@/lib/types";
+import { MAX_LENGTH } from "@/lib/util/highlightInput";
 import { Button } from "../ui/button";
 import { ItemContent } from "./ItemContent";
 import { NoteDialog } from "./NoteDialog";
@@ -61,6 +62,8 @@ export const ArticleText = ({ article, highlights }: Props) => {
   const [status, setStatus] = useState<Status | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [openId, setOpenId] = useState<number | null>(null);
+  // The ids of highlights added here, by the temporary ones
+  const added = useRef(new Map<number, Promise<number | null>>());
   const { chosen, setChosen, clear, wasJustTaken } = useChosenText(rootRef, canHighlight);
 
   // Shows a change at once; the action brings the new list, or it goes back.
@@ -185,29 +188,51 @@ export const ArticleText = ({ article, highlights }: Props) => {
       return null;
     });
 
-  // Highlights that overlap become one, with the notes of all.
+  // Highlights that overlap become one, with the notes of all, unless that would
+  // be longer than one may be.
   const add = async (span: Span | null, note: string): Promise<Status> => {
     const root = rootRef.current;
-    const covered = span
-      ? passages.filter((passage) => passage.span && overlaps(passage.span, span))
-      : [];
-    const spans = covered.flatMap((passage) => passage.span ?? []);
-    const whole = span && {
-      start: Math.min(span.start, ...spans.map(({ start }) => start)),
-      end: Math.max(span.end, ...spans.map(({ end }) => end)),
+    const merge = (covered: typeof passages) => {
+      const spans = [span, ...covered.map((passage) => passage.span)].filter(
+        (span) => span !== null
+      );
+      const whole = span && {
+        start: Math.min(...spans.map(({ start }) => start)),
+        end: Math.max(...spans.map(({ end }) => end)),
+      };
+      return {
+        quote: whole && root ? quoteOf(root, whole) : "",
+        position: whole && text ? positionOf(text, whole.start) : 0,
+        note: [...covered.map((passage) => passage.highlight.note), note]
+          .filter(Boolean)
+          .join("\n\n"),
+      };
     };
-    const highlight = {
-      quote: whole && root ? quoteOf(root, whole) : "",
-      position: whole && text ? positionOf(text, whole.start) : 0,
-      note: [...covered.map((passage) => passage.highlight.note), note]
-        .filter(Boolean)
-        .join("\n\n"),
-    };
+    let covered = passages.filter(
+      (passage) => span && passage.span && overlaps(passage.span, span)
+    );
+    let highlight = merge(covered);
+    if (highlight.quote.length > MAX_LENGTH || highlight.note.length > MAX_LENGTH) {
+      covered = [];
+      highlight = merge(covered);
+    }
     const replaces = covered.map((passage) => passage.highlight.id);
 
-    change({ add: { id: -Date.now(), ...highlight }, replaces }); // until it has its own
+    const temporaryId = -Date.now(); // until it has its own
+    change({ add: { id: temporaryId, ...highlight }, replaces });
+    // Some of the others may still be on their way.
+    const sent = Promise.all(replaces.map((id) => added.current.get(id) ?? id)).then(
+      (ids) => addHighlight(article.id, highlight, ids.filter((id) => id !== null))
+    );
+    added.current.set(
+      temporaryId,
+      sent.then(
+        (result) => ("id" in result && result.id) || null,
+        () => null
+      )
+    );
     keptLists.forgetSaved();
-    const result = await addHighlight(article.id, highlight, replaces);
+    const result = await sent;
     if (!("id" in result) || result.id === undefined) {
       return { text: result.error, isError: true };
     }

@@ -1,6 +1,6 @@
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import type { Span } from "@/lib/articleText";
-import { rectsOf, toRange, wordAt } from "@/lib/textRange";
+import { edgeOf, rectsOf, toRange, wordAt } from "@/lib/textRange";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -54,10 +54,10 @@ const Handle = ({
         if (!rootRef.current) return;
         event.preventDefault();
         event.currentTarget.setPointerCapture(event.pointerId);
-        const line = rectsOf(toRange(rootRef.current, span)).at(edge === "start" ? 0 : -1);
+        const line = edgeOf(rootRef.current, span, edge);
         if (!line) return;
         grabbed.current = {
-          x: (edge === "start" ? line.left + 2 : line.right - 2) - event.clientX,
+          x: line.inside - event.clientX,
           y: (line.top + line.bottom) / 2 - event.clientY,
         };
         setMoving(true);
@@ -106,8 +106,10 @@ export const TextPopover = ({ rootRef, span, onChange, label, children }: Props)
         element.style.left = `${left - parent.left}px`;
         element.style.top = `${top - parent.top}px`;
       };
-      move(startRef.current, first.left, first.top);
-      move(endRef.current, last.right, last.bottom);
+      const start = edgeOf(rootRef.current, span, "start");
+      const end = edgeOf(rootRef.current, span, "end");
+      if (start) move(startRef.current, start.x, start.top);
+      if (end) move(endRef.current, end.x, end.bottom);
 
       const { offsetWidth: width, offsetHeight: height } = popover;
       const gap = onChange ? 20 : 12; // handles need room

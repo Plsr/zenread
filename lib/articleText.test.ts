@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { findQuote, indexText, overlaps, positionOf, trimSpan } from "./articleText.ts";
+import {
+  findQuote,
+  indexText,
+  overlaps,
+  positionOf,
+  trimSpan,
+  wordEdge,
+} from "./articleText.ts";
 
 const text = "One two.\n\nTwo  three two.";
 const article = indexText(text);
@@ -38,4 +45,13 @@ test("trims and compares spans", () => {
   assert.equal(trimSpan(text, { start: 8, end: 10 }), null);
   assert.ok(overlaps({ start: 0, end: 3 }, { start: 2, end: 5 }));
   assert.ok(!overlaps({ start: 0, end: 3 }, { start: 3, end: 5 }));
+});
+
+test("finds the edges of words, also without spaces", () => {
+  const word = (text: string, index: number) =>
+    text.slice(wordEdge(text, index, "start"), wordEdge(text, index, "end"));
+  assert.equal(word("One “two”, three", 6), "“two”,");
+  assert.equal(word("One", 0), "One");
+  assert.equal(word("今日は天気がいいです。", 3), "天気");
+  assert.equal(word("Read 今日は天気 now", 1), "Read");
 });

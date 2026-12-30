@@ -1,4 +1,4 @@
-import { type Span, trimSpan } from "./articleText";
+import { type Span, trimSpan, wordEdge } from "./articleText";
 
 // Between offsets in the text of an element and places on the page
 
@@ -134,12 +134,26 @@ export const wordAt = (root: HTMLElement, x: number, y: number, edge: "start" | 
   const block = node.parentElement?.closest(BLOCKS);
   const own = block && root.contains(block) ? block : root;
   const from = own === root ? 0 : offsetOf(root, own, 0);
-  const text = own.textContent;
-  let place = at + index - from;
-  if (edge === "start") {
-    while (place > 0 && !/\s/.test(text[place - 1])) place--;
-  } else {
-    while (place < text.length && !/\s/.test(text[place])) place++;
-  }
-  return from + place;
+  return from + wordEdge(own.textContent, at + index - from, edge);
+};
+
+// The line at one end of the span, and the side of it where the span begins or
+// ends: that depends on the direction of the text.
+export const edgeOf = (root: HTMLElement, span: Span, edge: "start" | "end") => {
+  const character =
+    edge === "start"
+      ? { start: span.start, end: span.start + 1 }
+      : { start: span.end - 1, end: span.end };
+  const range = toRange(root, character);
+  const rect =
+    rectsOf(range).at(0) ?? rectsOf(toRange(root, span)).at(edge === "start" ? 0 : -1);
+  const element = range.startContainer.parentElement;
+  if (!rect || !element) return;
+  const isLeft = (getComputedStyle(element).direction === "rtl") === (edge === "end");
+  return {
+    x: isLeft ? rect.left : rect.right,
+    inside: isLeft ? rect.left + 2 : rect.right - 2,
+    top: rect.top,
+    bottom: rect.bottom,
+  };
 };
