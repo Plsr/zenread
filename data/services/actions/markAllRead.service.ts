@@ -6,7 +6,7 @@ import type { MutedError, Result } from "@/lib/types";
 export const markAllRead = async (
   newest: [number, number][],
   showHidden: boolean
-): Promise<Result<null, "unauthenticated" | MutedError>> => {
+): Promise<Result<{ marked: number | null }, "unauthenticated" | MutedError>> => {
   const userId = await getUserId();
   if (!userId) return { error: "unauthenticated" };
 
@@ -14,6 +14,6 @@ export const markAllRead = async (
   const mutedIds = showHidden ? [] : await getMuted(userId);
   if (typeof mutedIds === "string") return { error: mutedIds };
 
-  await saveAllRead(userId, newest, showHidden, mutedIds);
-  return { data: null };
+  const marked = await saveAllRead(userId, newest, showHidden, mutedIds);
+  return { data: { marked } };
 };

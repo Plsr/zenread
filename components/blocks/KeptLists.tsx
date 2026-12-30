@@ -1,8 +1,11 @@
 "use client";
 
+import { useParams } from "next/navigation";
 import { createContext, useContext, useEffect, useState } from "react";
 import { onReport } from "@/lib/itemChange";
 import { keptLists, type ListContent } from "@/lib/keptLists";
+import { withoutHidden } from "@/lib/list";
+import { markedAll } from "@/lib/markedAll";
 
 const Version = createContext("");
 
@@ -16,10 +19,22 @@ export const KeptLists = ({
   version: string;
   children: React.ReactNode;
 }) => {
+  const { listId, itemId } = useParams<{ listId?: string; itemId?: string }>();
+
   useEffect(() => onReport(keptLists.change), []);
+
+  useEffect(() => {
+    if (listId) markedAll.openList(withoutHidden(listId));
+  }, [listId]);
+
+  useEffect(() => {
+    if (itemId) markedAll.opened.add(Number(itemId));
+  }, [itemId]);
 
   return <Version value={version}>{children}</Version>;
 };
+
+export const useListsVersion = () => useContext(Version);
 
 // The list as it was left, if it was open before.
 export const useKeptList = (listId: string) => {
