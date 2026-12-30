@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect, RedirectType } from "next/navigation";
 import { addChannel as addChannelService } from "@/data/services/actions/addChannel.service";
+import { addHighlight as addHighlightService } from "@/data/services/actions/addHighlight.service";
 import { createAppPassword as createAppPasswordService } from "@/data/services/actions/createAppPassword.service";
 import { deleteAppPassword as deleteAppPasswordService } from "@/data/services/actions/deleteAppPassword.service";
 import { importOpml as importOpmlService } from "@/data/services/actions/importOpml.service";
@@ -15,6 +16,7 @@ import { moveChannel as moveChannelService } from "@/data/services/actions/moveC
 import { mute as muteService } from "@/data/services/actions/mute.service";
 import { refreshFeeds as refreshFeedsService } from "@/data/services/actions/refreshFeeds.service";
 import { removeChannel as removeChannelService } from "@/data/services/actions/removeChannel.service";
+import { removeHighlight as removeHighlightService } from "@/data/services/actions/removeHighlight.service";
 import { removeFolder as removeFolderService } from "@/data/services/actions/removeFolder.service";
 import { renameChannel as renameChannelService } from "@/data/services/actions/renameChannel.service";
 import { renameFolder as renameFolderService } from "@/data/services/actions/renameFolder.service";
@@ -23,6 +25,7 @@ import { saveArticle as saveArticleService } from "@/data/services/actions/saveA
 import { sendOtp as sendOtpService } from "@/data/services/actions/sendOtp.service";
 import { setDisplay as setDisplayService } from "@/data/services/actions/setDisplay.service";
 import { setFolderCollapsed as setFolderCollapsedService } from "@/data/services/actions/setFolderCollapsed.service";
+import { setNote as setNoteService } from "@/data/services/actions/setNote.service";
 import { setShortcuts as setShortcutsService } from "@/data/services/actions/setShortcuts.service";
 import { setShowCounts as setShowCountsService } from "@/data/services/actions/setShowCounts.service";
 import { setUnreadOnly as setUnreadOnlyService } from "@/data/services/actions/setUnreadOnly.service";
@@ -229,6 +232,52 @@ export const saveArticle = async (
     redirect("/channel/saved", RedirectType.replace);
   }
   return { error: "" };
+};
+
+const highlightMessages = {
+  "article-not-found": "This article is no longer available",
+  "highlight-not-found": "This highlight no longer exists",
+  empty: "There is nothing to keep",
+  "quote-too-long": "Select a shorter passage, at most 10,000 characters",
+  "note-too-long": "Use at most 10,000 characters",
+  "no-room": "There is no room for more highlights and notes. Remove some of them first",
+  failed: "That did not work. Try again",
+};
+
+// An empty quote is for a note on the whole article. Highlights in `replaces` are
+// covered by this one. `saved` says whether the article is saved now, and
+// `wasSaved` whether it was before.
+export const addHighlight = async (
+  itemId: number,
+  highlight: { quote: string; position: number; note: string },
+  replaces: number[] = []
+) => {
+  const { data, error } = await addHighlightService(itemId, highlight, replaces);
+  if (error === "unauthenticated") redirect("/login");
+  if (error) return { error: highlightMessages[error] };
+
+  revalidatePath("/", "layout");
+  return { error: "", ...data };
+};
+
+// Returns an error message, if any.
+export const setNote = async (id: number, note: string) => {
+  const { error } = await setNoteService(id, note);
+  if (error === "unauthenticated") redirect("/login");
+  if (error) return highlightMessages[error];
+
+  revalidatePath("/", "layout");
+  return "";
+};
+
+// Returns an error message, if any.
+export const removeHighlight = async (id: number) => {
+  const { error } = await removeHighlightService(id);
+  if (error === "unauthenticated") redirect("/login");
+  if (error) return highlightMessages[error];
+
+  revalidatePath("/", "layout");
+  return "";
 };
 
 // Returns an error message, if any.

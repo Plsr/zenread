@@ -2,7 +2,7 @@
 
 import { ExclamationTriangleIcon } from "@heroicons/react/16/solid";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, usePathname } from "next/navigation";
 import { closeFeeds } from "@/lib/focus";
 import { withoutHidden } from "@/lib/list";
 
@@ -13,36 +13,43 @@ export const SidebarLink = ({
   warning,
   isFolder,
 }: {
-  list: string; // see lib/list.ts
+  list: string; // see lib/list.ts, or another page in /channel
   name: string;
   unread?: number; // not shown if 0
   warning?: string; // may be empty; for screen readers, others see an icon
   isFolder?: boolean;
-}) => (
-  <Link
-    href={`/channel/${list}`}
-    title={name}
-    aria-current={withoutHidden(String(useParams().listId)) === list ? "true" : undefined}
-    onClick={closeFeeds}
-    className={`flex min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-2 text-sm -outline-offset-2 hover:bg-background/50 aria-[current]:bg-background aria-[current]:shadow-xs ${
-      isFolder ? "font-semibold" : "aria-[current]:font-medium"
-    }`}
-  >
-    <bdi className="min-w-0 flex-1 truncate">{name}</bdi>
-    {warning && (
-      <>
-        <ExclamationTriangleIcon
-          aria-hidden
-          className="size-3.5 shrink-0 text-muted-foreground"
-        />
-        <span className="sr-only">({warning})</span>
-      </>
-    )}
-    {!!unread && (
-      <span className="text-xs font-normal tabular-nums text-foreground/70">
-        {unread}
-        <span className="sr-only"> unread</span>
-      </span>
-    )}
-  </Link>
-);
+}) => {
+  const { listId } = useParams();
+  const pathname = usePathname();
+  const href = `/channel/${list}`;
+  const isOpen = withoutHidden(String(listId)) === list || pathname === href;
+
+  return (
+    <Link
+      href={href}
+      title={name}
+      aria-current={isOpen ? "true" : undefined}
+      onClick={closeFeeds}
+      className={`flex min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-2 text-sm -outline-offset-2 hover:bg-background/50 aria-[current]:bg-background aria-[current]:shadow-xs ${
+        isFolder ? "font-semibold" : "aria-[current]:font-medium"
+      }`}
+    >
+      <bdi className="min-w-0 flex-1 truncate">{name}</bdi>
+      {warning && (
+        <>
+          <ExclamationTriangleIcon
+            aria-hidden
+            className="size-3.5 shrink-0 text-muted-foreground"
+          />
+          <span className="sr-only">({warning})</span>
+        </>
+      )}
+      {!!unread && (
+        <span className="text-xs font-normal tabular-nums text-foreground/70">
+          {unread}
+          <span className="sr-only"> unread</span>
+        </span>
+      )}
+    </Link>
+  );
+};

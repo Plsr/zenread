@@ -1,0 +1,145 @@
+import { type Span, trimSpan } from "./articleText";
+
+// Between offsets in the text of an element and places on the page
+
+// Each text node with its offset
+const textNodes = (root: HTMLElement) => {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes: { node: Text; at: number }[] = [];
+  let at = 0;
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text;
+    nodes.push({ node, at });
+    at += node.length;
+  }
+  return nodes;
+};
+
+export const toRange = (root: HTMLElement, { start, end }: Span) => {
+  const range = document.createRange();
+  let started = false;
+  for (const { node, at } of textNodes(root)) {
+    if (!started && start < at + node.length) {
+      range.setStart(node, start - at);
+      started = true;
+    }
+    if (started && end <= at + node.length) {
+      range.setEnd(node, end - at);
+      break;
+    }
+  }
+  return range;
+};
+
+// Of the lines of text. An element that is in the range completely also counts,
+// with its box, but never comes first or last.
+export const rectsOf = (range: Range) =>
+  [...range.getClientRects()].filter((rect) => rect.width > 0);
+
+const offsetOf = (root: HTMLElement, node: Node, offset: number) => {
+  const range = document.createRange();
+  range.selectNodeContents(root);
+  range.setEnd(node, offset);
+  return range.toString().length;
+};
+
+// The part of the element that is selected, null if nothing is.
+export const selectedSpan = (root: HTMLElement): Span | null => {
+  const selection = getSelection();
+  if (!selection?.rangeCount || selection.isCollapsed) return null;
+  const range = selection.getRangeAt(0);
+  if (!range.intersectsNode(root)) return null;
+
+  const text = root.textContent;
+  return trimSpan(text, {
+    start: root.contains(range.startContainer)
+      ? offsetOf(root, range.startContainer, range.startOffset)
+      : 0,
+    end: root.contains(range.endContainer)
+      ? offsetOf(root, range.endContainer, range.endOffset)
+      : text.length,
+  });
+};
+
+const BLOCKS =
+  "p, li, h1, h2, h3, h4, h5, h6, blockquote, pre, td, th, dt, dd, figcaption, summary, div";
+
+// As plain text, with an empty line between paragraphs.
+export const quoteOf = (root: HTMLElement, span: Span) => {
+  const range = toRange(root, span);
+  const walker = document.createTreeWalker(
+    root,
+    NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT
+  );
+  let quote = "";
+  let last: Element | null = null;
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    if (!range.intersectsNode(node)) continue;
+    if (node.nodeName === "BR") quote += "\n";
+    if (!(node instanceof Text)) continue;
+
+    const part = node.data.slice(
+      node === range.startContainer ? range.startOffset : 0,
+      node === range.endContainer ? range.endOffset : undefined
+    );
+    if (!part.trim()) {
+      if (part && quote && !/\s$/.test(quote)) quote += " ";
+      continue;
+    }
+    const block = node.parentElement?.closest(BLOCKS) ?? root;
+    if (last && block !== last) quote = `${quote.trimEnd()}\n\n`;
+    last = block;
+    const text = block.closest("pre") ? part : part.replace(/\s+/g, " ");
+    quote += /\s$/.test(quote) && !block.closest("pre") ? text.trimStart() : text;
+  }
+  return quote.trim();
+};
+
+const distance = (rect: DOMRect, x: number, y: number) =>
+  // A line above or below is further away than any place in the same line.
+  Math.max(rect.top - y, 0, y - rect.bottom) * 50 +
+  Math.max(rect.left - x, 0, x - rect.right);
+
+// The offset of the word nearest to a point: its start or its end.
+export const wordAt = (root: HTMLElement, x: number, y: number, edge: "start" | "end") => {
+  const range = document.createRange();
+  let nearest: { node: Text; at: number } | undefined;
+  let least = Infinity;
+  for (const { node, at } of textNodes(root)) {
+    if (!node.data.trim()) continue;
+    range.selectNodeContents(node);
+    for (const rect of range.getClientRects()) {
+      if (distance(rect, x, y) >= least) continue;
+      least = distance(rect, x, y);
+      nearest = { node, at };
+    }
+  }
+  if (!nearest) return;
+
+  const { node, at } = nearest;
+  let index = 0;
+  least = Infinity;
+  for (let i = 0; i < node.length; i++) {
+    range.setStart(node, i);
+    range.setEnd(node, i + 1);
+    const rect = range.getBoundingClientRect();
+    if (!rect.width || distance(rect, x, y) >= least) continue;
+    least = distance(rect, x, y);
+    index = i;
+  }
+
+  // A word can go on in the next node, as in <b>wo</b>rd, but not in the next
+  // paragraph, which need not have a space before it.
+  const block = node.parentElement?.closest(BLOCKS);
+  const own = block && root.contains(block) ? block : root;
+  const from = own === root ? 0 : offsetOf(root, own, 0);
+  const text = own.textContent;
+  let place = at + index - from;
+  if (edge === "start") {
+    while (place > 0 && !/\s/.test(text[place - 1])) place--;
+  } else {
+    while (place < text.length && !/\s/.test(text[place])) place++;
+  }
+  return from + place;
+};

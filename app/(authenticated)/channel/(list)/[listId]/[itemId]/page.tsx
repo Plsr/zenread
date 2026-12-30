@@ -30,5 +30,5 @@ export default async function Page({ params }: Props) {
       notFound();
   }
 
-  return <Article article={data.article} listName={data.listName} />;
+  return <Article {...data} />;
 }
