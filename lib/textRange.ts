@@ -140,6 +140,10 @@ export const wordAt = (root: HTMLElement, x: number, y: number, edge: "start" | 
 const RTL_LETTER =
   /(?=\p{L})[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u;
 
+// Text in these has no influence on the direction of the text around them, nor
+// the other way round.
+const ISOLATES = "code, bdi, [dir]";
+
 // The direction a character runs in, as the browser decides it: a Latin word or
 // a number in Arabic text still runs from left to right. Punctuation follows the
 // letters around it if they agree, and otherwise the paragraph.
@@ -148,14 +152,20 @@ const isRightToLeft = (root: HTMLElement, character: Range, element: Element) =>
   if (/\p{L}/u.test(text)) return RTL_LETTER.test(text);
   if (/\p{N}/u.test(text)) return false;
 
-  const block = element.closest(BLOCKS);
+  const block = element.closest(`${BLOCKS}, ${ISOLATES}`);
+  const own = block && root.contains(block) ? block : root;
   const around = document.createRange();
-  around.selectNodeContents(block && root.contains(block) ? block : root);
+  const letters = () => {
+    const part = around.cloneContents();
+    for (const isolate of part.querySelectorAll(ISOLATES)) isolate.remove();
+    return part.textContent.match(/\p{L}/gu);
+  };
+  around.selectNodeContents(own);
   around.setEnd(character.startContainer, character.startOffset);
-  const before = around.toString().match(/\p{L}/gu)?.at(-1);
-  around.selectNodeContents(block && root.contains(block) ? block : root);
+  const before = letters()?.at(-1);
+  around.selectNodeContents(own);
   around.setStart(character.endContainer, character.endOffset);
-  const after = around.toString().match(/\p{L}/u)?.[0];
+  const after = letters()?.at(0);
 
   const base = getComputedStyle(element).direction === "rtl";
   const isRtl = (letter?: string) => (letter ? RTL_LETTER.test(letter) : base);
