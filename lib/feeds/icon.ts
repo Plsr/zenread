@@ -90,7 +90,10 @@ export const imageType = (body: Buffer) => {
   if (start.slice(4) === "ftypavif") return "image/avif";
 
   const text = body.toString("utf8", 0, 4_000);
-  return /^\s*<(svg|\?xml|!--|!doctype svg)/i.test(text) && /<svg[\s>]/i.test(text)
+  // A web page can start with a comment, too, and have an SVG in it.
+  return /^\s*<(svg|\?xml|!--|!doctype svg)/i.test(text) &&
+    /<svg[\s>]/i.test(text) &&
+    !/<(!doctype\s+)?html/i.test(text)
     ? "image/svg+xml"
     : null;
 };

@@ -103,7 +103,11 @@ export const feeds = (sql: Executor) => ({
       `UPDATE feeds SET title = $2, etag = $3, last_modified = $4,
          fetched_at = now(), succeeded_at = now(), error = NULL, error_count = 0,
          next_fetch_at = now() + $5 * interval '1 ms', base_url = $6,
+         -- Another site has another icon.
          icon_fetch_at = CASE WHEN site_url IS DISTINCT FROM $7 THEN now() ELSE icon_fetch_at END,
+         icon = CASE WHEN site_url = $7 THEN icon END,
+         icon_type = CASE WHEN site_url = $7 THEN icon_type END,
+         icon_version = CASE WHEN site_url = $7 THEN icon_version END,
          site_url = $7
        WHERE id = $1`,
       [

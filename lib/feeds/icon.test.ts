@@ -53,6 +53,8 @@ test("imageType goes by the content", () => {
     ['<?xml version="1.0"?><!-- a --><svg xmlns="x">', "image/svg+xml"],
     ["<svg>", "image/svg+xml"],
     ["<!doctype html><svg>", null],
+    ["<!-- a --><!doctype html><svg>", null],
+    ['<?xml version="1.0"?><html><svg>', null],
     ["Not found", null],
     ["", null],
   ] as const) {
