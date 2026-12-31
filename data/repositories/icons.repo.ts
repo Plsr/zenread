@@ -7,8 +7,7 @@ import { fetchUrl } from "@/lib/web/fetchUrl";
 // Icons are far smaller, except for some that were never meant to be one.
 const MAX_BYTES = 200_000;
 
-// Takes the next feed whose icon is due, so that no other process loads it too.
-export const claimIcon = () => db.feeds.claimIconDue();
+const WORKERS = 4;
 
 // Any status counts as a response, its body is empty then.
 const tryFetch = async (url: string, accept: string) => {
@@ -21,7 +20,7 @@ const tryFetch = async (url: string, accept: string) => {
 };
 
 // Looks for the icon of a website. Null if there is none that works.
-export const fetchIcon = async (siteUrl: string) => {
+const fetchIcon = async (siteUrl: string) => {
   const page = await tryFetch(siteUrl, "text/html,*/*;q=0.8");
   const urls = findIcons(page ? decodeBody(page) : "", page?.url ?? siteUrl);
 
@@ -35,12 +34,36 @@ export const fetchIcon = async (siteUrl: string) => {
   return null;
 };
 
-export const saveIcon = async (
-  claimed: ClaimedIcon,
-  icon: { body: Buffer; type: string }
-) => {
-  if (await db.storage.isFull()) return;
-  await db.feeds.setIcon(claimed, icon);
+const loadIcon = async (claimed: ClaimedIcon) => {
+  const icon = await fetchIcon(claimed.site_url);
+  // Otherwise the old one stays.
+  if (icon && !(await db.storage.isFull())) await db.feeds.setIcon(claimed, icon);
+};
+
+const work = async () => {
+  // Claiming a feed keeps other processes from loading its icon too.
+  for (let feed; (feed = await db.feeds.claimIconDue()); ) {
+    try {
+      await loadIcon(feed);
+    } catch (error) {
+      console.error("Failed to load icon", feed.id, error);
+    }
+  }
+};
+
+// Fetches the icons that are due, a few at a time. What becomes due while this
+// runs is found now or by the next run, a minute later. Never throws.
+let running = false;
+export const loadIcons = async () => {
+  if (running) return;
+  running = true;
+  try {
+    await Promise.all(Array.from({ length: WORKERS }, work));
+  } catch (error) {
+    console.error("Icon worker failed", error);
+  } finally {
+    running = false;
+  }
 };
 
 // The icon of a feed the user follows

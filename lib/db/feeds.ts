@@ -176,10 +176,10 @@ export const feeds = (sql: Executor) => ({
   },
 
   // Takes the next feed whose icon is due. Without an icon, it is due again
-  // a day later.
+  // a week later.
   claimIconDue: async () => {
     const res = await sql.query<ClaimedIcon>(
-      `UPDATE feeds SET icon_fetch_at = now() + interval '1 day'
+      `UPDATE feeds SET icon_fetch_at = now() + interval '7 days'
        WHERE id = (
          SELECT id FROM feeds WHERE icon_fetch_at <= now() AND site_url IS NOT NULL
            AND EXISTS (SELECT 1 FROM channels WHERE feed_id = feeds.id)
@@ -197,7 +197,7 @@ export const feeds = (sql: Executor) => ({
   ) => {
     await sql.query(
       `UPDATE feeds SET icon = $3::bytea, icon_type = $4, icon_version = md5($3::bytea),
-         icon_fetch_at = now() + interval '30 days'
+         icon_fetch_at = now() + interval '90 days'
        WHERE id = $1 AND site_url = $2`,
       [id, site_url, body, type]
     );

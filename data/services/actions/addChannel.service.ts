@@ -1,9 +1,9 @@
-import { loadIcons } from "@/data/context/icons";
 import { getUserId } from "@/data/context/session";
 import { parseAddress } from "@/lib/feeds/discover";
 import { LoadError } from "@/lib/feeds/LoadError";
 import { addChannel as saveChannel, listChannels } from "@/data/repositories/channels.repo";
 import { getFeedTitle } from "@/data/repositories/feeds.repo";
+import { loadIcons } from "@/data/repositories/icons.repo";
 import { claim, HOUR } from "@/data/repositories/limits.repo";
 import { loadFeed, loadFeedOrLinks } from "@/data/repositories/remoteFeeds.repo";
 import type { FeedLink, Result } from "@/lib/types";

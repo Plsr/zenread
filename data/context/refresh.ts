@@ -10,7 +10,6 @@ import {
 } from "@/data/repositories/feeds.repo";
 import { fetchFeed } from "@/data/repositories/remoteFeeds.repo";
 import { indexNextItem } from "@/data/repositories/search.repo";
-import { loadIcons } from "./icons";
 
 const WORKERS = 8; // fewer than the connections in the pool
 
@@ -77,7 +76,6 @@ export const refreshDue = async () => {
   }
   await Promise.all(workers);
   void indexItems();
-  void loadIcons();
 };
 
 // Waits for due feeds, but not for the slowest servers. Returns whether all of

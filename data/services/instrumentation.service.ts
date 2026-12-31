@@ -1,6 +1,7 @@
 import { refreshDue } from "@/data/context/refresh";
 import { removeUnusedFeeds } from "@/data/repositories/feeds.repo";
 import { beat } from "@/data/repositories/heartbeat.repo";
+import { loadIcons } from "@/data/repositories/icons.repo";
 import { applySchema } from "@/data/repositories/schema.repo";
 import { removeExpiredLimits } from "@/data/repositories/limits.repo";
 import { isDatabaseFull } from "@/data/repositories/storage.repo";
@@ -18,6 +19,7 @@ const tick = async () => {
     console.error("Refresh loop failed", error);
   }
   void refreshDue();
+  void loadIcons();
 };
 
 // Applies the database schema, then keeps feeds up to date.
