@@ -33,18 +33,18 @@ export const findQuote = (
   const wanted = quote.replace(/\s+/g, "");
   if (!wanted) return null;
 
-  const before = solid.lastIndexOf(wanted, position);
-  const after = solid.indexOf(wanted, position);
-  if (before < 0 && after < 0) return null;
-  const found =
-    before < 0 || (after >= 0 && after - position < position - before) ? after : before;
-  return { start: offsets[found], end: offsets[found + wanted.length - 1] + 1 };
+  const [found = -1] = [solid.lastIndexOf(wanted, position), solid.indexOf(wanted, position)]
+    .filter((index) => index >= 0)
+    .sort((a, b) => Math.abs(a - position) - Math.abs(b - position));
+  const start = offsets[found];
+  const last = offsets[found + wanted.length - 1];
+  return start === undefined || last === undefined ? null : { start, end: last + 1 };
 };
 
 // Without whitespace at its ends, null if nothing is left.
 export const trimSpan = (text: string, { start, end }: Span): Span | null => {
-  while (start < end && /\s/.test(text[start])) start++;
-  while (end > start && /\s/.test(text[end - 1])) end--;
+  while (start < end && /\s/.test(text.charAt(start))) start++;
+  while (end > start && /\s/.test(text.charAt(end - 1))) end--;
   return end > start ? { start, end } : null;
 };
 
@@ -58,8 +58,8 @@ const UNSPACED =
 export const wordEdge = (text: string, index: number, edge: "start" | "end") => {
   let start = index;
   let end = index;
-  while (start > 0 && !/\s/.test(text[start - 1])) start--;
-  while (end < text.length && !/\s/.test(text[end])) end++;
+  while (start > 0 && !/\s/.test(text.charAt(start - 1))) start--;
+  while (end < text.length && !/\s/.test(text.charAt(end))) end++;
 
   const word = text.slice(start, end);
   if (UNSPACED.test(word)) {

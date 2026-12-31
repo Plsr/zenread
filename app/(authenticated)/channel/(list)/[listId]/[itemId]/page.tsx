@@ -1,34 +1,35 @@
 import type { Metadata } from "next";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { cache } from "react";
 import { Article } from "@/components/blocks/Article";
-import { getArticlePage } from "@/data/services/pages/articlePage.service";
+import { isId } from "@/lib/highlightInput";
+import { getArticle, getListName } from "@/server/articles";
+import { listItemHighlights } from "@/server/highlights";
 
 type Props = { params: Promise<{ listId: string; itemId: string }> };
 
 // Once for the title and the page.
-const load = cache((listId: string, itemId: string) =>
-  getArticlePage(listId, Number(itemId))
-);
+const load = cache(async (listId: string, address: string) => {
+  const itemId = Number(address);
+  if (!isId(itemId)) notFound();
+  return Promise.all([
+    getListName(listId),
+    getArticle(listId, itemId),
+    listItemHighlights(itemId),
+  ]);
+});
 
 export const generateMetadata = async ({ params }: Props): Promise<Metadata> => {
   const { listId, itemId } = await params;
-  const { data } = await load(listId, itemId);
-  return data ? { title: data.article.title } : {};
+  const [, article] = await load(listId, itemId);
+  return article ? { title: article.title } : {};
 };
 
-export default async function Page({ params }: Props) {
+export default async function ArticlePage({ params }: Props) {
   const { listId, itemId } = await params;
-  const { data, error } = await load(listId, itemId);
+  const [listName, article, highlights] = await load(listId, itemId);
+  if (listName === undefined) return null; // the list pane already says so
+  if (!article) notFound();
 
-  switch (error) {
-    case "unauthenticated":
-      redirect("/login");
-    case "list-not-found":
-      return null; // the list pane already says so
-    case "article-not-found":
-      notFound();
-  }
-
-  return <Article {...data} />;
+  return <Article article={article} highlights={highlights} listName={listName} />;
 }

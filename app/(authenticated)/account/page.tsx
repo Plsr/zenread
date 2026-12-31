@@ -1,65 +1,39 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { redirect } from "next/navigation";
-import { AccountSettings } from "@/components/blocks/AccountSettings";
+import { AccountSettings, SignedInAs } from "@/components/blocks/AccountSettings";
 import { AppPasswords } from "@/components/blocks/AppPasswords";
-import { getAccountPage } from "@/data/services/pages/accountPage.service";
+import { SubPage } from "@/components/blocks/SubPage";
+import { getAccount } from "@/server/account";
 
 export const metadata: Metadata = { title: "Account" };
 
-const AccountPage = async () => {
-  const { data, error } = await getAccountPage();
-
-  if (error) {
-    redirect("/login");
-  }
-
-  const { email, showCounts, shortcuts, appPasswords, appServer } = data;
+export default async function AccountPage() {
+  const { email, settings, passwords } = await getAccount();
 
   return (
-    <main className="mx-auto flex w-full max-w-sm flex-col gap-8 p-6 lg:pt-16">
-      <Link
-        href="/channel"
-        className="self-start text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
-      >
-        Back to feeds
-      </Link>
-      <div className="space-y-2">
-        <h1 className="font-serif text-3xl font-semibold tracking-tight">Account</h1>
-        <p className="text-sm text-muted-foreground">
-          Signed in as{" "}
-          <bdi className="font-medium wrap-anywhere text-foreground">{email}</bdi>
+    <SubPage title="Account" intro={<SignedInAs email={email} />} className="max-w-sm">
+      <AccountSettings showCounts={settings.showCounts} shortcuts={settings.shortcuts} />
+      <section className="space-y-4 border-t pt-6 text-sm text-muted-foreground">
+        <h2
+          // The focus moves here once a password is revoked.
+          id="app-passwords"
+          tabIndex={-1}
+          className="text-base font-semibold text-foreground"
+        >
+          Phone apps
+        </h2>
+        <p>
+          Apps that support the Google Reader API or FreshRSS can sync with zenread. Sign in there
+          with your email address, an app password from here and this server address:
         </p>
-      </div>
-      <AccountSettings showCounts={showCounts} shortcuts={shortcuts} />
-      <section className="space-y-4 border-t pt-6">
-        <div className="space-y-2">
-          <h2
-            // AppPasswords moves focus here once a password is revoked.
-            id="app-passwords"
-            tabIndex={-1}
-            className="font-semibold"
-          >
-            Phone apps
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            Apps that support the Google Reader API or FreshRSS can sync with
-            zenread. Sign in there with your email address, an app password from
-            here and this server address:
-          </p>
-          <p className="font-mono text-sm wrap-anywhere select-all">
-            {appServer}
-          </p>
-          <p className="text-sm text-muted-foreground">
-            Revoking a password signs that app out. Once your saved articles
-            reach 100 MB, an article you star in an app is not saved, and the
-            app may not tell you.
-          </p>
-        </div>
-        <AppPasswords passwords={appPasswords} />
+        <p className="font-mono wrap-anywhere text-foreground select-all">
+          {`${process.env.BETTER_AUTH_URL}/api/greader`}
+        </p>
+        <p>
+          Revoking a password signs that app out. Once your saved articles reach 100 MB, an article
+          you star in an app is not saved, and the app may not tell you.
+        </p>
       </section>
-    </main>
+      <AppPasswords passwords={passwords} />
+    </SubPage>
   );
-};
-
-export default AccountPage;
+}

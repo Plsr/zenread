@@ -1,7 +1,7 @@
 import type { Viewport } from "next";
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
-import { getLandingPage } from "@/data/services/pages/landingPage.service";
+import { buttonClass } from "@/components/ui/button";
+import { isSignedIn } from "@/server/auth";
 
 // The theme colours match --desk in globals.css.
 export const viewport: Viewport = {
@@ -17,8 +17,8 @@ const features = [
   "Save favorites",
 ];
 
-const LandingPage = async () => {
-  const { data } = await getLandingPage();
+export default async function LandingPage() {
+  const signedIn = await isSignedIn();
 
   return (
     <main
@@ -39,13 +39,12 @@ const LandingPage = async () => {
               zenread is a quiet RSS reader. It gathers new articles from the
               sites you follow.
             </p>
-            <Button asChild size="lg" className="mt-9 text-base">
-              {data.signedIn ? (
-                <Link href="/channel">Go to your feeds</Link>
-              ) : (
-                <Link href="/login">Sign in</Link>
-              )}
-            </Button>
+            <Link
+              href={signedIn ? "/channel" : "/login"}
+              className={buttonClass({ size: "lg", className: "mt-9 text-base" })}
+            >
+              {signedIn ? "Go to your feeds" : "Sign in"}
+            </Link>
           </div>
         </div>
         <div
@@ -60,6 +59,4 @@ const LandingPage = async () => {
       </div>
     </main>
   );
-};
-
-export default LandingPage;
+}

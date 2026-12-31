@@ -1,15 +1,9 @@
-// What services return to pages and components, ready to render. Types only.
+// What the server returns to pages and components, ready to render. Types only.
 
 import type { Teaser } from "./feeds/teaser";
 
-// Every service returns this: the data its call site needs, or a string that says
-// what went wrong. The call site decides what to do about each error; the
-// service's return type lists them all.
-export type Result<Data, Error extends string = never> =
-  | { data: Data; error?: undefined }
-  | ([Error] extends [never] ? never : { data?: undefined; error: Error });
-
-export type { FeedLink } from "./feeds/discover";
+// What every Server Action returns. The error is written for the user.
+export type Result<Data = unknown> = { ok: true; data: Data } | { ok: false; error: string };
 
 export type DisplayDate = { iso: string; label: string };
 
@@ -40,7 +34,7 @@ export type Sidebar = {
   listsVersion: string;
 };
 
-type ListedArticle = {
+export type SavedArticle = {
   id: number;
   title: string;
   excerpt: string; // plain text, may be empty
@@ -48,10 +42,10 @@ type ListedArticle = {
   feedName: string; // empty in the list of a single feed
 };
 
-export type ListRow = ListedArticle & {
+export type ListRow = SavedArticle & {
   read: boolean;
   saved: boolean;
-  sort: number; // the date it is sorted by, see lib/list.ts
+  sort: number; // the date it is sorted by, in microseconds
 };
 
 export type ListPage = {
@@ -60,14 +54,19 @@ export type ListPage = {
   scope: string; // what the rows were chosen by; if it changes, start over
 };
 
-// Why the articles with a muted word could not be found. A list is not shown
-// then, rather than with the wrong articles.
-export type MutedError = "lists-loading" | "too-many-lists" | "mutes-too-slow";
+export type FeedProblem =
+  // lastWorked is like "3 days ago", null if it never did
+  | { kind: "failing"; channelId: number; reason: string; lastWorked: string | null }
+  | { kind: "incomplete"; reason: string }; // new articles are missing
 
-export type ListDetails = {
+// The highest article id of each subscription in a list
+export type Newest = [feed: number, article: number][];
+
+export type FeedsView = {
+  kind: "feeds";
   title: string;
   page: ListPage; // the first
-  newest: [number, number][]; // for "Mark all as read"
+  newest: Newest; // for "Mark all as read"
   hasUnread: boolean;
   old: number; // articles hidden for their age
   muted: number; // articles hidden for a word
@@ -75,16 +74,13 @@ export type ListDetails = {
   showHidden: boolean; // whether these are in the rows
   unreadOnly: boolean;
   emptyMessage: string; // to show if there are no articles
-  // Set if this is a feed that has been failing for a while
-  problem: {
-    channelId: number;
-    reason: string;
-    lastWorked: string | null; // "3 days ago"
-  } | null;
-  leftOut: string; // why new articles are missing, empty if none are
+  problem: FeedProblem | null; // of a single feed
 };
 
-export type SavedArticle = ListedArticle;
+export type SavedView = { kind: "saved"; articles: SavedArticle[] };
+
+// Rather an error than a list with the wrong articles
+export type ListView = FeedsView | SavedView | { kind: "error"; message: string };
 
 export type ArticleDetails = {
   id: number;
@@ -129,6 +125,6 @@ export type SearchResult = {
 export type ImportResult = {
   added: number;
   skipped: number; // already followed
-  overLimit: number;
+  full: number; // over the limit of feeds
   invalid: string[]; // names of those without a valid address
 };

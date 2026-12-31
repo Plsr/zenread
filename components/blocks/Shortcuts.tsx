@@ -2,16 +2,12 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { markRead, markUnread } from "@/actions";
-import { report } from "@/lib/itemChange";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "../ui/dialog";
-import { ShortcutKeys } from "./ShortcutKeys";
+import { Dialog } from "../ui/dialog";
+import { setRead } from "./ArticleActions";
+import { ShortcutKeys, SHORTCUTS } from "./ShortcutKeys";
+
+type Key = keyof typeof SHORTCUTS;
+const isKey = (key: string): key is Key => Object.hasOwn(SHORTCUTS, key);
 
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
@@ -48,18 +44,16 @@ export const Shortcuts = () => {
 
     const move = (step: 1 | -1) => {
       const rows = [...document.querySelectorAll<HTMLElement>("a[id^='item-']")];
-      const focused = rows.indexOf(document.activeElement as HTMLElement);
-      const current =
-        focused >= 0
-          ? focused
-          : rows.findIndex((row) => row.getAttribute("aria-current") === "page");
+      const isOpen = (row: HTMLElement) => row.hasAttribute("aria-current");
+      const focused = rows.find((row) => row === document.activeElement);
+      const current = focused ?? rows.find(isOpen);
       // Reached with Tab or "Show more", but not open yet.
-      const isNew =
-        focused >= 0 &&
-        rows[focused].id !== opened.current &&
-        !rows[focused].hasAttribute("aria-current");
+      const isNew = focused && focused.id !== opened.current && !isOpen(focused);
 
-      const next = rows[step === 1 && isNew ? focused : current + step];
+      const next =
+        step === 1 && isNew
+          ? focused
+          : rows[(current ? rows.indexOf(current) : -1) + step];
       if (next) open(next);
       // Loads more articles and moves the focus to the first of them.
       else if (step === 1) document.getElementById("show-more")?.click();
@@ -88,12 +82,21 @@ export const Shortcuts = () => {
         return;
       }
       if (location.pathname.startsWith("/channel/saved")) return; // no unread marks
-      const itemId = Number(row.id.slice("item-".length));
-      const read = !("read" in row.dataset);
-      report(itemId, { read });
-      void (read ? markRead(itemId) : markUnread(null, itemId)).catch(() =>
-        report(itemId, { read: !read })
-      );
+      setRead(Number(row.id.slice("item-".length)), !("read" in row.dataset));
+    };
+
+    const actions: Record<Key, () => void> = {
+      j: () => move(1),
+      k: () => move(-1),
+      m: toggleRead,
+      // With focus, since the row may leave the list of saved articles.
+      s: () => press("[data-action=save]", true),
+      h: () => press("[data-action=highlight]"),
+      v: () => press("#open-original"),
+      "?": () => {
+        beforeHelp.current = document.activeElement;
+        setHelp(true);
+      },
     };
 
     const onKeyDown = (event: KeyboardEvent) => {
@@ -109,19 +112,11 @@ export const Shortcuts = () => {
       }
       // With Caps Lock on, letters arrive as capitals.
       const key = event.shiftKey ? event.key : event.key.toLowerCase();
-      if (key === "j") move(1);
-      else if (key === "k") move(-1);
+      if (!isKey(key)) return;
       // Until the new article is there, the buttons belong to the last one.
-      else if (event.repeat || (loading.current && key !== "?")) return;
-      else if (key === "m") toggleRead();
-      // With focus, since the row may leave the list of saved articles.
-      else if (key === "s") press("[data-action=save]", true);
-      else if (key === "h") press("[data-action=highlight]");
-      else if (key === "v") press("#open-original");
-      else if (key === "?") {
-        beforeHelp.current = document.activeElement;
-        setHelp(true);
-      } else return;
+      const isEarly = event.repeat || (loading.current && key !== "?");
+      if (isEarly && key !== "j" && key !== "k") return;
+      actions[key]();
       event.preventDefault();
     };
     document.addEventListener("keydown", onKeyDown);
@@ -129,18 +124,16 @@ export const Shortcuts = () => {
   }, []);
 
   return (
-    <Dialog open={help} onOpenChange={setHelp}>
-      <DialogContent
-        finalFocus={() => beforeHelp.current as HTMLElement | null}
-      >
-        <DialogHeader>
-          <DialogTitle>Keyboard shortcuts</DialogTitle>
-          <DialogDescription>
-            You can turn them off on the account page.
-          </DialogDescription>
-        </DialogHeader>
-        <ShortcutKeys />
-      </DialogContent>
+    <Dialog
+      open={help}
+      onOpenChange={setHelp}
+      title="Keyboard shortcuts"
+      description="You can turn them off on the account page."
+      finalFocus={() =>
+        beforeHelp.current instanceof HTMLElement ? beforeHelp.current : null
+      }
+    >
+      <ShortcutKeys />
     </Dialog>
   );
 };

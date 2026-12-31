@@ -1,7 +1,7 @@
 import { escape } from "he";
 import { Parser } from "htmlparser2";
 import { decodeBody } from "./feed.ts";
-import { LoadError } from "./LoadError.ts";
+import { UserError } from "../errors.ts";
 
 export type Subscription = {
   title: string; // may be empty
@@ -21,7 +21,7 @@ const INVALID_XML = /[\0-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]|\p{Surrogate}/gu;
 
 export const parseOpml = (body: Buffer): Subscription[] => {
   if (body.length > MAX_OPML_BYTES) {
-    throw new LoadError("This file is too large. The limit is 1 MB");
+    throw new UserError("This file is too large. The limit is 1 MB");
   }
 
   const subscriptions: Subscription[] = [];
@@ -33,7 +33,7 @@ export const parseOpml = (body: Buffer): Subscription[] => {
     {
       onopentag(name, attribs) {
         if (++depth > MAX_DEPTH) {
-          throw new LoadError("This file has too many nested folders");
+          throw new UserError("This file has too many nested folders");
         }
         if (name === "opml") isOpml = true;
         if (name !== "outline") return;
@@ -63,8 +63,9 @@ export const parseOpml = (body: Buffer): Subscription[] => {
   );
   parser.end(decodeBody({ url: "", status: 200, movedTo: null, headers: {}, body }));
 
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- set by the parser
   if (!isOpml) {
-    throw new LoadError("This is not an OPML file");
+    throw new UserError("This is not an OPML file");
   }
   return subscriptions;
 };

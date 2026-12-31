@@ -8,7 +8,8 @@ const textNodes = (root: HTMLElement) => {
   const nodes: { node: Text; at: number }[] = [];
   let at = 0;
   while (walker.nextNode()) {
-    const node = walker.currentNode as Text;
+    const node = walker.currentNode;
+    if (!(node instanceof Text)) continue;
     nodes.push({ node, at });
     at += node.length;
   }

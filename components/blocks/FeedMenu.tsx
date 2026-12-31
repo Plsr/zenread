@@ -2,59 +2,32 @@
 
 import { useParams } from "next/navigation";
 import { useState } from "react";
-import {
-  moveChannel,
-  removeChannel,
-  renameChannel,
-  setDisplay,
-} from "@/actions";
+import { moveChannel, removeChannel, renameChannel, setDisplay } from "@/actions";
 import { withoutHidden } from "@/lib/list";
-import { DialogFooter } from "../ui/dialog";
-import { Input } from "../ui/input";
-import {
-  ConfirmForm,
-  FormError,
-  OptionsMenu,
-  RenameForm,
-  SubmitButton,
-  useSubmit,
-} from "./OptionsMenu";
+import type { SidebarFeed } from "@/lib/types";
+import { ActionForm } from "../ui/form";
+import { Field, Input, Select } from "../ui/input";
+import { OptionsMenu, renameOption } from "./OptionsMenu";
 
-type Props = {
-  id: number;
-  name: string;
-  folderId: number | null;
-  folders: { id: number; name: string }[];
-  inAll: boolean;
-  hideAfterDays: number | null;
-};
+type Folders = { folderId: number | null; folders: { id: number; name: string }[] };
+type FormProps = { id: number; onSuccess: () => void };
 
-const MoveForm = ({
-  id,
-  folderId,
-  folders,
-  onSuccess,
-}: Pick<Props, "id" | "folderId" | "folders"> & { onSuccess: () => void }) => {
-  const [folder, setFolder] = useState(
-    folders.length === 0 ? "new" : String(folderId ?? "")
-  );
-  const { error, isPending, onSubmit } = useSubmit(
-    moveChannel.bind(null, id),
-    onSuccess
-  );
+const MoveForm = ({ id, folderId, folders, onSuccess }: FormProps & Folders) => {
+  const [folder, setFolder] = useState(folders.length === 0 ? "new" : String(folderId ?? ""));
 
   return (
-    <form onSubmit={onSubmit} className="grid gap-4">
-      <div className="grid gap-2">
-        <label htmlFor="folder" className="text-sm font-medium">
-          Folder
-        </label>
-        <select
+    <ActionForm
+      action={(formData) => moveChannel(id, formData)}
+      onSuccess={onSuccess}
+      submit="Move"
+      pendingLabel="Moving…"
+    >
+      <Field id="folder" label="Folder">
+        <Select
           id="folder"
           name="folder"
           value={folder}
           onChange={(event) => setFolder(event.target.value)}
-          className="h-10 w-full rounded-md border border-input bg-background px-3 text-base ring-offset-background focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:text-sm"
         >
           <option value="">No folder</option>
           {folders.map(({ id, name }) => (
@@ -63,30 +36,14 @@ const MoveForm = ({
             </option>
           ))}
           <option value="new">New folder…</option>
-        </select>
-      </div>
+        </Select>
+      </Field>
       {folder === "new" && (
-        <div className="grid gap-2">
-          <label htmlFor="folderName" className="text-sm font-medium">
-            Name of the new folder
-          </label>
-          <Input
-            id="folderName"
-            name="name"
-            dir="auto"
-            required
-            maxLength={200}
-            autoComplete="off"
-          />
-        </div>
+        <Field id="folderName" label="Name of the new folder">
+          <Input id="folderName" name="name" dir="auto" required maxLength={200} autoComplete="off" />
+        </Field>
       )}
-      <FormError>{error}</FormError>
-      <DialogFooter>
-        <SubmitButton isPending={isPending}>
-          {isPending ? "Moving…" : "Move"}
-        </SubmitButton>
-      </DialogFooter>
-    </form>
+    </ActionForm>
   );
 };
 
@@ -95,131 +52,83 @@ const DisplayForm = ({
   inAll,
   hideAfterDays,
   onSuccess,
-}: Pick<Props, "id" | "inAll" | "hideAfterDays"> & { onSuccess: () => void }) => {
-  const { error, isPending, onSubmit } = useSubmit(
-    setDisplay.bind(null, id),
-    onSuccess
-  );
+}: FormProps & Pick<SidebarFeed, "inAll" | "hideAfterDays">) => (
+  <ActionForm
+    action={(formData) => setDisplay(id, formData)}
+    onSuccess={onSuccess}
+    submit="Save"
+    pendingLabel="Saving…"
+  >
+    <label className="flex items-center gap-2 text-sm font-medium">
+      <input
+        type="checkbox"
+        name="inAll"
+        defaultChecked={inAll}
+        className="size-4 accent-foreground"
+      />
+      Show its articles in All
+    </label>
+    <Field id="days" label="Hide unread articles after this many days">
+      <Input
+        id="days"
+        name="days"
+        type="number"
+        inputMode="numeric"
+        min={1}
+        max={9999}
+        placeholder="Never"
+        defaultValue={hideAfterDays ?? ""}
+        aria-describedby="days-hint"
+      />
+      <p id="days-hint" className="text-sm text-muted-foreground">
+        Leave it empty to never hide any. Hidden articles are not deleted, and the feed says how
+        many there are.
+      </p>
+    </Field>
+  </ActionForm>
+);
 
-  return (
-    <form onSubmit={onSubmit} className="grid gap-4">
-      <label className="flex items-center gap-2 text-sm font-medium">
-        <input
-          type="checkbox"
-          name="inAll"
-          defaultChecked={inAll}
-          className="size-4 accent-foreground"
-        />
-        Show its articles in All
-      </label>
-      <div className="grid gap-2">
-        <label htmlFor="days" className="text-sm font-medium">
-          Hide unread articles after this many days
-        </label>
-        <Input
-          id="days"
-          name="days"
-          type="number"
-          inputMode="numeric"
-          min={1}
-          max={9999}
-          placeholder="Never"
-          defaultValue={hideAfterDays ?? ""}
-          aria-describedby="days-hint"
-        />
-        <p id="days-hint" className="text-sm text-muted-foreground">
-          Leave it empty to never hide any. Hidden articles are not deleted, and
-          the feed says how many there are.
-        </p>
-      </div>
-      <FormError>{error}</FormError>
-      <DialogFooter>
-        <SubmitButton isPending={isPending}>
-          {isPending ? "Saving…" : "Save"}
-        </SubmitButton>
-      </DialogFooter>
-    </form>
-  );
-};
-
-export const FeedMenu = ({
-  id,
-  name,
-  folderId,
-  folders,
-  inAll,
-  hideAfterDays,
-}: Props) => {
+export const FeedMenu = ({ feed, ...folders }: { feed: SidebarFeed } & Folders) => {
+  const { id, name } = feed;
   const isOpen = withoutHidden(String(useParams().listId)) === String(id);
+  const quoted = (
+    <>
+      “<bdi>{name}</bdi>”
+    </>
+  );
 
   return (
     <OptionsMenu
       id={`feed-${id}`}
       name={name}
       options={[
+        renameOption(
+          { title: "Rename feed", description: "Only you see this name.", name },
+          (formData) => renameChannel(id, formData)
+        ),
         {
-          label: "Rename",
-          title: "Rename feed",
-          description: "Only you see this name.",
-          form: (close) => (
-            <RenameForm
-              action={renameChannel.bind(null, id)}
-              name={name}
-              onSuccess={close}
-            />
-          ),
-        },
-        {
+          kind: "form",
           label: "Move to folder",
-          title: (
-            <>
-              Move “<bdi>{name}</bdi>”
-            </>
-          ),
+          title: <>Move {quoted}</>,
           description: "A feed can be in one folder.",
-          form: (close) => (
-            <MoveForm
-              id={id}
-              folderId={folderId}
-              folders={folders}
-              onSuccess={close}
-            />
-          ),
+          form: (close) => <MoveForm id={id} {...folders} onSuccess={close} />,
         },
         {
+          kind: "form",
           label: "Show and hide",
-          title: (
-            <>
-              Show and hide “<bdi>{name}</bdi>”
-            </>
-          ),
+          title: <>Show and hide {quoted}</>,
           description: "For feeds that post more than you want to read.",
-          form: (close) => (
-            <DisplayForm
-              id={id}
-              inAll={inAll}
-              hideAfterDays={hideAfterDays}
-              onSuccess={close}
-            />
-          ),
+          form: (close) => <DisplayForm {...feed} onSuccess={close} />,
         },
         {
+          kind: "confirm",
           label: "Remove",
-          title: (
-            <>
-              Remove “<bdi>{name}</bdi>”?
-            </>
-          ),
+          title: <>Remove {quoted}?</>,
           description:
             "It disappears from your list. Articles you saved stay saved. You can add the feed again at any time.",
-          isAlert: true,
-          form: () => (
-            <ConfirmForm
-              action={() => removeChannel(id, isOpen)}
-              label="Remove feed"
-              pendingLabel="Removing…"
-            />
-          ),
+          submit: "Remove feed",
+          pendingLabel: "Removing…",
+          action: () => removeChannel(id, isOpen),
         },
       ]}
     />

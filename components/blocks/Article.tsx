@@ -1,54 +1,50 @@
 import type { ArticleDetails, Highlight } from "@/lib/types";
-import { Button } from "../ui/button";
+import { cn } from "@/lib/utils";
+import { buttonClass } from "../ui/button";
 import { ScrollArea } from "../ui/scroll-area";
+import { MarkRead } from "./ArticleActions";
 import { ArticleBar } from "./ArticleBar";
+import { ArticleMeta } from "./ArticleMeta";
 import { ArticleText } from "./ArticleText";
-import { ArticleDate } from "./feed";
-import { MarkRead } from "./MarkRead";
 
-type Props = {
-  article: ArticleDetails;
-  highlights: Highlight[];
-  listName: string;
-};
+type Props = { article: ArticleDetails; highlights: Highlight[]; listName: string };
 
 export const Article = ({ article, highlights, listName }: Props) => {
+  const { id, title, link, feedName, date, read, saved } = article;
+
   return (
-    <div key={article.id} data-article className="flex h-full flex-col">
-      <MarkRead itemId={article.id} read={article.read} />
+    <div key={id} data-article className="flex h-full flex-col">
+      <MarkRead itemId={id} read={read} />
       <ScrollArea data-scroll>
         <article className="mx-auto max-w-[calc(36rem+2rem)] px-4 py-6 wrap-anywhere lg:max-w-[calc(36rem+4rem)] lg:px-8 lg:py-10">
-          <header className={article.link ? "mb-5" : "mb-8"}>
-            {/* Negative tracking pulls apart the joined letters of Arabic script. */}
+          <header className={link ? "mb-5" : "mb-8"}>
             <h1
               dir="auto"
-              className={`mb-3 font-serif text-[1.75rem] font-semibold leading-tight lg:text-4xl ${
-                /\p{Script=Arabic}/u.test(article.title) ? "" : "tracking-tight"
-              }`}
+              className={cn(
+                "mb-3 font-serif text-[1.75rem] font-semibold leading-tight lg:text-4xl",
+                // It pulls apart the joined letters of Arabic script.
+                !/\p{Script=Arabic}/u.test(title) && "tracking-tight"
+              )}
             >
-              {article.title}
+              {title}
             </h1>
-            <div className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
-              {article.feedName && <bdi>{article.feedName}</bdi>}
-              <ArticleDate date={article.date} />
-            </div>
+            <ArticleMeta feedName={feedName} date={date} />
           </header>
-          {article.link && (
-            <Button variant="outline" size="sm" className="mb-8" asChild>
-              <a
-                id="open-original"
-                href={article.link}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Open original
-              </a>
-            </Button>
+          {link && (
+            <a
+              id="open-original"
+              href={link}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={buttonClass({ variant: "outline", size: "sm", className: "mb-8" })}
+            >
+              Open original
+            </a>
           )}
           <ArticleText article={article} highlights={highlights} />
         </article>
       </ScrollArea>
-      <ArticleBar listName={listName} article={{ id: article.id, saved: article.saved }} />
+      <ArticleBar listName={listName} article={{ id, saved }} />
     </div>
   );
 };

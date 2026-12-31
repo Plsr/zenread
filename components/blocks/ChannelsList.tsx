@@ -1,24 +1,26 @@
 import { MagnifyingGlassIcon } from "@heroicons/react/16/solid";
 import Link from "next/link";
 import type { Sidebar } from "@/lib/types";
-import { Button } from "../ui/button";
-import { AccountDialog } from "./AccountDialog";
+import { Button, buttonClass } from "../ui/button";
+import { AccountDialog } from "./AccountSettings";
 import { AddChannel } from "./AddChannel";
 import { RefreshButton } from "./RefreshButton";
 import { SidebarFeeds } from "./SidebarFeeds";
 import { SidebarLink } from "./SidebarLink";
 
 // A column on large screens. Below lg a top bar, whose button opens the feeds.
-export const ChannelsList = ({ sidebar }: { sidebar: Sidebar }) => {
-  return (
+export const ChannelsList = ({ sidebar }: { sidebar: Sidebar }) => (
     <aside className="flex shrink-0 items-center gap-2 p-3 lg:min-h-0 lg:flex-col lg:items-stretch">
       <div className="flex flex-1 flex-wrap items-center gap-1 lg:flex-none lg:justify-between">
         <span className="px-1 font-serif text-lg font-semibold lg:px-3">zenread</span>
-        <Button variant="ghost" size="icon" className="size-9 lg:ml-auto" asChild>
-          <Link href="/search" aria-label="Search" title="Search">
-            <MagnifyingGlassIcon className="size-4" />
-          </Link>
-        </Button>
+        <Link
+          href="/search"
+          aria-label="Search"
+          title="Search"
+          className={buttonClass({ variant: "ghost", size: "icon", className: "size-9 lg:ml-auto" })}
+        >
+          <MagnifyingGlassIcon className="size-4" />
+        </Link>
         <RefreshButton />
       </div>
       <Button
@@ -31,7 +33,7 @@ export const ChannelsList = ({ sidebar }: { sidebar: Sidebar }) => {
         Feeds
       </Button>
       <nav
-        // focusFirst moves focus here once a feed is gone.
+        // The focus moves here once a feed is gone.
         id="feeds"
         tabIndex={-1}
         aria-label="Feeds"
@@ -57,5 +59,4 @@ export const ChannelsList = ({ sidebar }: { sidebar: Sidebar }) => {
         </div>
       </nav>
     </aside>
-  );
-};
+);

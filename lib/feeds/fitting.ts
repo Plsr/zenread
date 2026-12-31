@@ -7,7 +7,7 @@ export const MAX_FEED_BYTES = 5 * 1024 * 1024;
 export const fitting = (sizes: number[], stored: number[], room: number) => {
   let total = 0;
   return sizes.map((size, i) => {
-    const fits = size <= stored[i] || total + size <= room;
+    const fits = size <= (stored[i] ?? -1) || total + size <= room;
     if (fits) total += size;
     return fits;
   });

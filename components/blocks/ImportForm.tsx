@@ -1,94 +1,75 @@
 "use client";
 
-import { useActionState } from "react";
-import { type ImportState, importOpml } from "@/actions";
-import { Button } from "../ui/button";
-import { Input } from "../ui/input";
+import { useState } from "react";
+import { importOpml } from "@/actions";
+import type { ImportResult, Result } from "@/lib/types";
+import { ActionForm } from "../ui/form";
+import { Field, Input } from "../ui/input";
 
 const MAX_LISTED = 20;
 
-const feeds = (count: number) => `${count} ${count === 1 ? "feed" : "feeds"}`;
+const count = (feeds: number) => `${feeds} ${feeds === 1 ? "feed" : "feeds"}`;
+
+const send = async (formData: FormData): Promise<Result<ImportResult>> => {
+  // Next refuses larger requests before the action can say why.
+  const file = formData.get("file");
+  return file instanceof File && file.size > 1_000_000
+    ? { ok: false, error: "This file is too large. The limit is 1 MB" }
+    : importOpml(formData);
+};
+
+const Imported = ({ added, skipped, full, invalid }: ImportResult) => (
+  <>
+    <p className="font-medium">
+      {count(added)} added{added > 0 && ". Their articles arrive over the next minutes"}
+    </p>
+    {skipped > 0 && <p>{count(skipped)} skipped, already in your list</p>}
+    {full > 0 && <p>{count(full)} not added, over the limit</p>}
+    {invalid.length > 0 && (
+      <>
+        <p>{count(invalid.length)} not added, no valid address:</p>
+        <ul className="list-disc pl-5 text-muted-foreground wrap-anywhere">
+          {invalid.slice(0, MAX_LISTED).map((name, index) => (
+            <li key={index}>
+              <bdi>{name.slice(0, 200)}</bdi>
+            </li>
+          ))}
+          {invalid.length > MAX_LISTED && <li>and {invalid.length - MAX_LISTED} more</li>}
+        </ul>
+      </>
+    )}
+    {added + skipped + full + invalid.length === 0 && <p>The file lists no feeds.</p>}
+  </>
+);
 
 export const ImportForm = () => {
-  const [{ error, result }, formAction, isPending] = useActionState<
-    ImportState,
-    FormData
-  >(
-    async (_state, formData) => {
-      // Next refuses larger requests before the action can say why.
-      const file = formData.get("file");
-      return file instanceof File && file.size > 1_000_000
-        ? { error: "This file is too large. The limit is 1 MB" }
-        : // Fails in the browser when offline, or if the file changed since.
-          // Not with the last result, which may be long: requests have a limit.
-          importOpml({ error: "" }, formData).catch(() => ({
-            error: "Could not send the file. Choose it again",
-          }));
-    },
-    { error: "" }
-  );
+  const [result, setResult] = useState<ImportResult | null>(null);
 
   return (
-    <form action={formAction} className="grid gap-4">
-      <div className="grid gap-2">
-        <label htmlFor="file" className="text-sm font-medium">
-          OPML file
-        </label>
-        {/* No accept: phones grey out .opml files when it is set. */}
-        <Input
-          id="file"
-          name="file"
-          type="file"
-          required
-          aria-invalid={!!error}
-          aria-describedby={error ? "file-error" : undefined}
-        />
-        {error && (
-          <p id="file-error" role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
-      </div>
-      {/* Not disabled while importing, which would drop the keyboard focus. */}
-      <Button
-        className="justify-self-start aria-disabled:opacity-50"
-        aria-disabled={isPending}
-        onClick={(event) => isPending && event.preventDefault()}
+    <>
+      <ActionForm
+        action={(formData) => {
+          setResult(null);
+          return send(formData);
+        }}
+        onSuccess={(result, form) => {
+          setResult(result);
+          form.reset();
+        }}
+        submit="Import"
+        pendingLabel="Importing…"
+        button={{ className: "sm:mr-auto" }}
       >
-        {isPending ? "Importing…" : "Import"}
-      </Button>
-      <div role="status" className="space-y-1 text-sm">
-        {result && (
-          <>
-            <p className="font-medium">
-              {feeds(result.added)} added
-              {result.added > 0 && ". Their articles arrive over the next minutes"}
-            </p>
-            {result.skipped > 0 && <p>{feeds(result.skipped)} skipped, already in your list</p>}
-            {result.overLimit > 0 && (
-              <p>{feeds(result.overLimit)} not added, over the limit</p>
-            )}
-            {result.invalid.length > 0 && (
-              <>
-                <p>{feeds(result.invalid.length)} not added, no valid address:</p>
-                <ul className="list-disc pl-5 text-muted-foreground wrap-anywhere">
-                  {result.invalid.slice(0, MAX_LISTED).map((name, index) => (
-                    <li key={index}>
-                      <bdi>{name.slice(0, 200)}</bdi>
-                    </li>
-                  ))}
-                  {result.invalid.length > MAX_LISTED && (
-                    <li>and {result.invalid.length - MAX_LISTED} more</li>
-                  )}
-                </ul>
-              </>
-            )}
-            {result.added + result.skipped + result.overLimit + result.invalid.length === 0 && (
-              <p>The file lists no feeds.</p>
-            )}
-          </>
+        {(invalid) => (
+          <Field id="file" label="OPML file">
+            {/* No accept: phones grey out .opml files when it is set. */}
+            <Input id="file" name="file" type="file" required {...invalid} />
+          </Field>
         )}
+      </ActionForm>
+      <div role="status" className="space-y-1 text-sm">
+        {result && <Imported {...result} />}
       </div>
-    </form>
+    </>
   );
 };

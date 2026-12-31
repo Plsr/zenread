@@ -4,7 +4,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, afterEach, before, beforeEach, mock, test } from "node:test";
 import { brotliCompressSync, gzipSync } from "node:zlib";
-import { LoadError } from "../feeds/LoadError.ts";
+import { UserError } from "../errors.ts";
 import { fetchUrl, isPublicAddress } from "./fetchUrl.ts";
 
 let handler: http.RequestListener;
@@ -113,7 +113,7 @@ test("tells permanent moves from other redirects", async () => {
   const next: Record<string, string> = { "/a": "/b", "/b": "/c", "/c": "/d", "/d": "/end" };
   handler = (req, res) => {
     const to = next[req.url!];
-    if (to) res.writeHead(codes[req.url!], { location: to });
+    if (to) res.writeHead(codes[req.url!]!, { location: to });
     res.end();
   };
   const response = await fetchUrl(`${base}/a`);
@@ -169,7 +169,7 @@ test("gives up on slow servers within 10 seconds", async () => {
     res.on("close", () => clearInterval(timer));
   };
   const slow = (error: unknown) =>
-    error instanceof LoadError && /too long/.test(error.message);
+    error instanceof UserError && /too long/.test(error.message);
   const resolving = mock.method(dns, "lookup", () => new Promise(() => {}));
   const dnsHangs = assert.rejects(fetchUrl("http://feed.test/"), slow);
   resolving.mock.restore();

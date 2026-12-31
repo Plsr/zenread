@@ -60,10 +60,10 @@ test("reads the declared encoding", () => {
     ["UTF-8", "utf8"],
   ] as const) {
     const file = opml(body, `<?xml version="1.0" encoding="${declared}"?>`);
-    assert.equal(parseOpml(Buffer.from(file, bytes))[0].title, "Café", declared);
+    assert.equal(parseOpml(Buffer.from(file, bytes))[0]!.title, "Café", declared);
   }
   const utf16 = Buffer.from(`\ufeff${opml(body)}`, "utf16le");
-  assert.equal(parseOpml(utf16)[0].title, "Café");
+  assert.equal(parseOpml(utf16)[0]!.title, "Café");
 });
 
 test("refuses other and hostile files", () => {
@@ -81,7 +81,7 @@ test("reads a long list without closing tags", () => {
   );
   const found = parse(list.join(""));
   assert.equal(found.length, 900);
-  assert.deepEqual(found[899].folder, []);
+  assert.deepEqual(found[899]!.folder, []);
 });
 
 test("does not expand entities or load external ones", () => {
@@ -89,7 +89,7 @@ test("does not expand entities or load external ones", () => {
     '<outline text="&b;&x;" xmlUrl="https://a.example/feed"/>',
     `<!DOCTYPE opml [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;"><!ENTITY x SYSTEM "file:///etc/passwd">]>`
   );
-  assert.equal(parseOpml(Buffer.from(file))[0].title, "&b;&x;");
+  assert.equal(parseOpml(Buffer.from(file))[0]!.title, "&b;&x;");
 });
 
 test("an export reads back as the same list", () => {

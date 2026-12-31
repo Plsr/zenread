@@ -1,71 +1,69 @@
-import type { Change } from "./itemChange";
-import type { ListDetails, SavedArticle } from "./types";
+import type { FeedsView, Newest, SavedView } from "./types.ts";
 
-export type ListContent = { details: ListDetails } | { saved: SavedArticle[] };
+export type KeptList = FeedsView | SavedView;
+export type Change = { read?: boolean; saved?: boolean };
 
 const PAGE = 100; // as many as the server sends first
 
 // The lists opened since the page was loaded, only in the browser's memory.
-let lists = new Map<string, ListContent>();
+let lists = new Map<string, KeptList>();
 let version = "";
+const listeners = new Set<(id: number, change: Change) => void>();
 
 // The server's answer may be older than what was read since.
-const withUnread = (details: ListDetails): ListDetails => {
-  const { rows, more } = details.page;
-  return {
-    ...details,
-    hasUnread: rows.some((row) => !row.read) || (more && details.hasUnread),
+const withUnread = (list: KeptList): KeptList =>
+  list.kind === "saved"
+    ? list
+    : {
+        ...list,
+        hasUnread: list.page.rows.some((row) => !row.read) || (list.page.more && list.hasUnread),
+      };
+
+export const changeRows = <Row extends { id: number }>(rows: Row[], id: number, change: Change) =>
+  rows.map((row) => (row.id === id ? { ...row, ...change } : row));
+
+// A change to an article that lists show at once: the server only sends their
+// first page again, so rows after it depend on this.
+export const report = (id: number, change: Change) => {
+  if (change.saved !== undefined) lists.delete("saved");
+  for (const [listId, list] of lists) {
+    if (list.kind !== "feeds" || !list.page.rows.some((row) => row.id === id)) continue;
+    const rows = changeRows(list.page.rows, id, change);
+    lists.set(listId, withUnread({ ...list, page: { ...list.page, rows } }));
+  }
+  listeners.forEach((listener) => listener(id, change));
+};
+
+// Returns how to stop listening.
+export const onReport = (listener: (id: number, change: Change) => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
   };
 };
 
-const update = (change: (details: ListDetails) => ListDetails) => {
-  for (const [listId, content] of lists) {
-    if ("details" in content) lists.set(listId, { details: change(content.details) });
-  }
-};
-
 export const keptLists = {
-  set: (current: string, listId: string, content: ListContent) => {
+  set: (current: string, listId: string, list: KeptList) => {
     if (version !== current) lists = new Map();
     version = current;
-    lists.set(
-      listId,
-      "details" in content ? { details: withUnread(content.details) } : content
-    );
+    lists.set(listId, withUnread(list));
   },
 
   // As the server would send it: without further pages, and with "Unread only"
   // without the articles read since.
-  get: (current: string, listId: string): ListContent | undefined => {
-    const content = version === current ? lists.get(listId) : undefined;
-    if (!content || "saved" in content) return content;
-
-    const { details } = content;
-    const { rows: all, more, scope } = details.page;
-    const rows = details.unreadOnly ? all.filter((row) => !row.read) : all;
-    return {
-      details: {
-        ...details,
-        page: { rows: rows.slice(0, PAGE), more: more || rows.length > PAGE, scope },
-      },
-    };
-  },
-
-  change: (id: number, change: Change) => {
-    if (change.saved !== undefined) lists.delete("saved");
-    update((details) => {
-      const { page } = details;
-      if (!page.rows.some((row) => row.id === id)) return details;
-      const rows = page.rows.map((row) => (row.id === id ? { ...row, ...change } : row));
-      return withUnread({ ...details, page: { ...page, rows } });
-    });
+  get: (current: string, listId: string): KeptList | undefined => {
+    const list = version === current ? lists.get(listId) : undefined;
+    if (list?.kind !== "feeds") return list;
+    const rows = list.page.rows.filter((row) => !list.unreadOnly || !row.read);
+    const more = list.page.more || rows.length > PAGE;
+    return { ...list, page: { ...list.page, rows: rows.slice(0, PAGE), more } };
   },
 
   // Those with a feed in common with this list, after "Mark all as read".
-  forgetRelated: (newest: ListDetails["newest"]) => {
+  forgetRelated: (newest: Newest) => {
     const feeds = new Set(newest.map(([feed]) => feed));
-    for (const [listId, content] of lists) {
-      if ("details" in content && content.details.newest.some(([feed]) => feeds.has(feed))) {
+    for (const [listId, list] of lists) {
+      if (list.kind === "feeds" && list.newest.some(([feed]) => feeds.has(feed))) {
         lists.delete(listId);
       }
     }
