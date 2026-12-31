@@ -66,8 +66,11 @@ export const ChannelsList = ({ sidebar }: { sidebar: Sidebar }) => {
               <SidebarLink list="all" name="All" unread={sidebar.unread} />
             </li>
           )}
-          <li className="mb-3 flex">
+          <li className="flex">
             <SidebarLink list="saved" name="Saved" />
+          </li>
+          <li className="mb-3 flex">
+            <SidebarLink list="highlights" name="Highlights" />
           </li>
           {sidebar.folders.map((folder) => (
             <SidebarFolder key={folder.id} folder={folder}>

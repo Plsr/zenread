@@ -60,7 +60,7 @@ export const setRead = (userId: string, itemId: number, read: boolean) =>
 
 // Which of these articles the user has no room to save, not counting those that
 // are saved already. Lock the feeds first, in the same order as addChannel.
-const withoutRoom = async (tx: Db, userId: string, itemIds: number[]) => {
+export const withoutRoom = async (tx: Db, userId: string, itemIds: number[]) => {
   await tx.users.lock(userId);
   const items = await tx.items.sizesToSave(userId, itemIds);
   const fits = fitting(

@@ -116,6 +116,7 @@ export const Shortcuts = () => {
       else if (key === "m") toggleRead();
       // With focus, since the row may leave the list of saved articles.
       else if (key === "s") press("[data-action=save]", true);
+      else if (key === "h") press("[data-action=highlight]");
       else if (key === "v") press("#open-original");
       else if (key === "?") {
         beforeHelp.current = document.activeElement;

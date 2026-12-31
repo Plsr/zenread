@@ -1,21 +1,21 @@
-import type { ArticleDetails } from "@/lib/types";
+import type { ArticleDetails, Highlight } from "@/lib/types";
 import { Button } from "../ui/button";
 import { ArticleBar } from "./ArticleBar";
+import { ArticleText } from "./ArticleText";
 import { ArticleDate } from "./feed";
-import { ItemContent } from "./ItemContent";
 import { MarkRead } from "./MarkRead";
-import { TeaserNote } from "./TeaserNote";
 
 type Props = {
   article: ArticleDetails;
+  highlights: Highlight[];
   listName: string;
 };
 
-export const Article = ({ article, listName }: Props) => {
+export const Article = ({ article, highlights, listName }: Props) => {
   return (
     <div key={article.id} data-article className="flex h-full flex-col">
       <MarkRead itemId={article.id} read={article.read} />
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <div data-scroll className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <article className="mx-auto max-w-[calc(36rem+2rem)] px-4 py-6 wrap-anywhere lg:max-w-[calc(36rem+4rem)] lg:px-8 lg:py-10">
           <header className={article.link ? "mb-5" : "mb-8"}>
             {/* Negative tracking pulls apart the joined letters of Arabic script. */}
@@ -44,8 +44,7 @@ export const Article = ({ article, listName }: Props) => {
               </a>
             </Button>
           )}
-          <ItemContent body={article.body} />
-          {article.teaser && <TeaserNote teaser={article.teaser} link={article.link} />}
+          <ArticleText article={article} highlights={highlights} />
         </article>
       </div>
       <ArticleBar listName={listName} article={{ id: article.id, saved: article.saved }} />

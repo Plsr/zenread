@@ -3,6 +3,7 @@ const keys = [
   ["k", "Previous article"],
   ["m", "Mark as read or unread"],
   ["s", "Save or remove from saved"],
+  ["h", "Highlight the selected text"],
   ["v", "Open the original page"],
   ["?", "Show these shortcuts"],
 ];

@@ -99,6 +99,23 @@ export type ArticleDetails = {
   saved: boolean;
 };
 
+export type Highlight = {
+  id: number;
+  quote: string; // empty for a note on the whole article
+  position: number; // see lib/articleText.ts
+  note: string; // may be empty
+};
+
+export type HighlightedArticle = {
+  id: number;
+  listId: string | null; // to open the article in, null if it is not available
+  title: string;
+  feedName: string;
+  date: DisplayDate | null;
+  link: string; // may be empty
+  highlights: Highlight[];
+};
+
 export type SearchResult = {
   id: number;
   listId: string; // to open the article in
