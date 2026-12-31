@@ -41,7 +41,7 @@ export const findTeaser = (html: string): Teaser | null => {
   // Only a link at the very end leads to the rest.
   const start = article.lastIndexOf("<a ");
   if (start !== -1) {
-    const [link, after = ""] = article.slice(start).split("</a>");
+    const [link = "", after = ""] = article.slice(start).split("</a>");
     if (READ_MORE.test(plain(link)) && !/[\p{L}\p{N}]/u.test(plain(after))) return "cut";
   }
 

@@ -6,17 +6,42 @@ import { useParams, usePathname } from "next/navigation";
 import type { DragEventHandler } from "react";
 import { closeFeeds } from "@/lib/focus";
 import { withoutHidden } from "@/lib/list";
-import { FeedIcon } from "./FeedIcon";
+import { cn } from "@/lib/utils";
+
+// The icon of the feed's site, or the first letter of its name. Decorative: the
+// name is next to it.
+const FeedIcon = ({ name, icon }: { name: string; icon: string }) =>
+  icon ? (
+    // Many icons are black on nothing, so in dark mode they lie on a light
+    // square. scheme-light keeps SVGs from switching to white ones.
+    // eslint-disable-next-line @next/next/no-img-element -- tiny, and private to the user
+    <img
+      src={icon}
+      alt=""
+      width={16}
+      height={16}
+      loading="lazy"
+      decoding="async"
+      draggable={false}
+      className="size-4 shrink-0 rounded-[3px] object-contain scheme-light dark:bg-white/90"
+    />
+  ) : (
+    <span
+      aria-hidden
+      className="flex size-4 shrink-0 items-center justify-center rounded-[3px] bg-foreground/10 font-serif text-[0.6875rem] leading-none font-semibold text-foreground/80"
+    >
+      {name.match(/[\p{L}\p{N}]/u)?.[0].toUpperCase()}
+    </span>
+  );
 
 export const SidebarLink = ({
   list,
   name,
   icon,
-  unread,
+  unread = 0,
   warning,
-  isFolder,
-  onDragStart,
-  onDragEnd,
+  isFolder = false,
+  ...drag
 }: {
   list: string; // see lib/list.ts, or another page in /channel
   name: string;
@@ -38,11 +63,11 @@ export const SidebarLink = ({
       title={name}
       aria-current={isOpen ? "true" : undefined}
       onClick={closeFeeds}
-      onDragStart={onDragStart}
-      onDragEnd={onDragEnd}
-      className={`flex min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-2 text-sm -outline-offset-2 hover:bg-background/50 aria-[current]:bg-background aria-[current]:shadow-xs ${
+      className={cn(
+        "flex min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-2 text-sm -outline-offset-2 hover:bg-background/50 aria-[current]:bg-background aria-[current]:shadow-xs",
         isFolder ? "font-semibold" : "aria-[current]:font-medium"
-      }`}
+      )}
+      {...drag}
     >
       {icon !== undefined && <FeedIcon name={name} icon={icon} />}
       <bdi className="min-w-0 flex-1 truncate">{name}</bdi>
@@ -55,7 +80,7 @@ export const SidebarLink = ({
           <span className="sr-only">({warning})</span>
         </>
       )}
-      {!!unread && (
+      {unread > 0 && (
         <span className="text-xs font-normal tabular-nums text-foreground/70">
           {unread}
           <span className="sr-only"> unread</span>

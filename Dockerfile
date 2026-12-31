@@ -13,7 +13,7 @@ ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000
 # The standalone server writes its cache to .next
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
-COPY --from=build /app/lib/db/schema.sql ./lib/db/schema.sql
+COPY --from=build /app/server/schema.sql ./server/schema.sql
 USER node
 EXPOSE 3000
 CMD ["node", "server.js"]

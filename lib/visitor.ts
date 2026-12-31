@@ -9,10 +9,10 @@ export const visitorFrom = (forwardedFor: string | null) => {
   if (!isIPv6(ip)) return ip || "unknown";
 
   // One IPv6 customer gets at least a /64, so the first four groups identify them.
-  const [head, tail] = new URL(`http://[${ip.split("%")[0]}]`).hostname
+  const [head = [], tail] = new URL(`http://[${ip.split("%")[0]}]`).hostname
     .slice(1, -1)
     .split("::")
     .map((part) => part.split(":").filter(Boolean));
-  const zeros = tail ? Array(8 - head.length - tail.length).fill("0") : [];
+  const zeros = tail ? Array.from({ length: 8 - head.length - tail.length }, () => "0") : [];
   return [...head, ...zeros, ...(tail ?? [])].slice(0, 4).join(":") + "::/64";
 };

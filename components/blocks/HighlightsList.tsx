@@ -1,51 +1,98 @@
 "use client";
 
 import Link from "next/link";
-import { unstable_rethrow } from "next/navigation";
-import { useRef, useState, useTransition } from "react";
+import { useRef, useState } from "react";
 import { removeHighlight, setNote } from "@/actions";
 import { toMarkdown } from "@/lib/highlightsMarkdown";
 import type { Highlight, HighlightedArticle } from "@/lib/types";
-import { Button } from "../ui/button";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogTitle,
-  DialogFooter,
-  DialogHeader,
-} from "../ui/dialog";
-import { Note, NoteButtons } from "./ArticleText";
-import { ArticleDate } from "./feed";
-import { NoteDialog } from "./NoteDialog";
-import { FormError } from "./OptionsMenu";
+import { Button, buttonClass } from "../ui/button";
+import { ConfirmDialog } from "../ui/form";
+import { ArticleMeta } from "./ArticleMeta";
+import { Note, NoteButtons, NoteDialog } from "./Notes";
 
-const CopyButton = ({
-  articles,
-  label,
-}: {
-  articles: HighlightedArticle[];
-  label: string;
-}) => {
+const CopyButton = ({ articles, label }: { articles: HighlightedArticle[]; label: string }) => {
   const [result, setResult] = useState("");
+  const copy = async () => {
+    await navigator.clipboard.writeText(toMarkdown(articles)).then(
+      () => setResult("Copied"),
+      () => setResult("Could not copy")
+    );
+    setTimeout(() => setResult(""), 3000);
+  };
   return (
-    <Button
-      type="button"
-      variant="outline"
-      size="sm"
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(toMarkdown(articles));
-          setResult("Copied");
-        } catch {
-          setResult("Could not copy");
-        }
-        setTimeout(() => setResult(""), 3000);
-      }}
-    >
+    <Button type="button" variant="outline" size="sm" onClick={() => void copy()}>
       <span aria-live="polite">{result || label}</span>
     </Button>
+  );
+};
+
+const Quote = ({ highlight: { id, quote }, href }: { highlight: Highlight; href: string | null }) => {
+  const text = (
+    <span className="bg-marker box-decoration-clone py-0.5 whitespace-pre-line">{quote}</span>
+  );
+  return (
+    <blockquote dir="auto" className="font-serif text-[1.0625rem] leading-relaxed">
+      {href ? (
+        <Link href={`${href}#highlight-${id}`} prefetch={false}>
+          {text}
+        </Link>
+      ) : (
+        text
+      )}
+    </blockquote>
+  );
+};
+
+const Article = ({
+  article,
+  onEdit,
+  onRemove,
+}: {
+  article: HighlightedArticle;
+  onEdit: (highlight: Highlight) => void;
+  onRemove: (highlight: Highlight) => void;
+}) => {
+  const { id, listId, title, feedName, date, link, highlights } = article;
+  const href = listId && `/channel/${listId}/${id}`; // null if it is gone
+  const button = buttonClass({ variant: "outline", size: "sm" });
+
+  return (
+    <section className="space-y-4 border-t py-6">
+      <div>
+        <h2 dir="auto" className="mb-1 font-serif text-lg leading-snug font-semibold">
+          {title}
+        </h2>
+        <ArticleMeta feedName={feedName} date={date}>
+          {!href && <span>No longer in zenread</span>}
+        </ArticleMeta>
+      </div>
+      <ul className="space-y-4">
+        {highlights.map((highlight) => (
+          <li key={highlight.id} className="space-y-2">
+            {highlight.quote && <Quote highlight={highlight} href={href} />}
+            {highlight.note && <Note>{highlight.note}</Note>}
+            <NoteButtons
+              hasNote={Boolean(highlight.note)}
+              onEdit={() => onEdit(highlight)}
+              onRemove={() => onRemove(highlight)}
+            />
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-wrap gap-2">
+        <CopyButton articles={[article]} label="Copy as Markdown" />
+        {href && (
+          <Link href={href} className={button}>
+            Open article
+          </Link>
+        )}
+        {!href && link && (
+          <a href={link} target="_blank" rel="noopener noreferrer" className={button}>
+            Open original
+          </a>
+        )}
+      </div>
+    </section>
   );
 };
 
@@ -53,18 +100,6 @@ export const HighlightsList = ({ articles }: { articles: HighlightedArticle[] })
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [editing, setEditing] = useState<Highlight | null>(null);
   const [removing, setRemoving] = useState<Highlight | null>(null);
-  const [error, setError] = useState("");
-  const [pending, startTransition] = useTransition();
-
-  const remove = (id: number) =>
-    startTransition(async () => {
-      const message = await removeHighlight(id).catch((error) => {
-        unstable_rethrow(error); // the redirect to sign in
-        return "That did not work. Try again";
-      });
-      setError(message);
-      if (!message) setRemoving(null);
-    });
 
   return (
     <div className="mx-auto max-w-[calc(36rem+2rem)] px-4 py-6 wrap-anywhere lg:max-w-[calc(36rem+4rem)] lg:px-8 lg:py-10">
@@ -77,127 +112,38 @@ export const HighlightsList = ({ articles }: { articles: HighlightedArticle[] })
         >
           Highlights
         </h1>
-        {articles.length > 0 && (
-          <CopyButton articles={articles} label="Copy all as Markdown" />
-        )}
+        {articles.length > 0 && <CopyButton articles={articles} label="Copy all as Markdown" />}
       </div>
       {articles.length === 0 && (
         <p className="text-sm text-muted-foreground">
-          Nothing highlighted yet. Select text in an article to highlight it or to
-          add a note.
+          Nothing highlighted yet. Select text in an article to highlight it or to add a note.
         </p>
       )}
       {articles.map((article) => (
-        <section key={article.id} className="space-y-4 border-t py-6">
-          <div>
-            <h2 dir="auto" className="mb-1 font-serif text-lg leading-snug font-semibold">
-              {article.title}
-            </h2>
-            <div className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
-              <bdi>{article.feedName}</bdi>
-              <ArticleDate date={article.date} />
-              {!article.listId && <span>No longer in zenread</span>}
-            </div>
-          </div>
-          <ul className="space-y-4">
-            {article.highlights.map((highlight) => {
-              const quote = (
-                <span className="bg-marker box-decoration-clone py-0.5 whitespace-pre-line">
-                  {highlight.quote}
-                </span>
-              );
-              return (
-                <li key={highlight.id} className="space-y-2">
-                  {highlight.quote && (
-                    <blockquote dir="auto" className="font-serif text-[1.0625rem] leading-relaxed">
-                      {article.listId ? (
-                        <Link
-                          href={`/channel/${article.listId}/${article.id}#highlight-${highlight.id}`}
-                          prefetch={false}
-                        >
-                          {quote}
-                        </Link>
-                      ) : (
-                        quote
-                      )}
-                    </blockquote>
-                  )}
-                  {highlight.note && <Note>{highlight.note}</Note>}
-                  <NoteButtons
-                    hasNote={Boolean(highlight.note)}
-                    onEdit={() => setEditing(highlight)}
-                    onRemove={() => {
-                      setError("");
-                      setRemoving(highlight);
-                    }}
-                  />
-                </li>
-              );
-            })}
-          </ul>
-          <div className="flex flex-wrap gap-2">
-            <CopyButton articles={[article]} label="Copy as Markdown" />
-            {article.listId ? (
-              <Button variant="outline" size="sm" asChild>
-                <Link href={`/channel/${article.listId}/${article.id}`}>Open article</Link>
-              </Button>
-            ) : (
-              article.link && (
-                <Button variant="outline" size="sm" asChild>
-                  <a href={article.link} target="_blank" rel="noopener noreferrer">
-                    Open original
-                  </a>
-                </Button>
-              )
-            )}
-          </div>
-        </section>
+        <Article key={article.id} article={article} onEdit={setEditing} onRemove={setRemoving} />
       ))}
 
       {editing && (
         <NoteDialog
-          title={editing.note ? "Edit note" : "Add a note"}
-          quote={editing.quote}
-          note={editing.note}
-          required={!editing.quote}
-          onSave={async (note) => {
-            const message = await setNote(editing.id, note);
-            if (!message) setEditing(null);
-            return message;
-          }}
+          editing={{ ...editing, save: (note) => setNote(editing.id, note) }}
           onClose={() => setEditing(null)}
         />
       )}
-      <AlertDialog
+      <ConfirmDialog
         open={removing !== null}
-        onOpenChange={(open) => !open && setRemoving(null)}
-      >
-        <AlertDialogContent finalFocus={() => headingRef.current}>
-          <DialogHeader>
-            <AlertDialogTitle>
-              {removing?.quote ? "Remove this highlight?" : "Remove this note?"}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {removing?.quote && removing.note
-                ? "Its note is removed too. You cannot undo this."
-                : "You cannot undo this."}
-            </AlertDialogDescription>
-          </DialogHeader>
-          <FormError>{error}</FormError>
-          <DialogFooter>
-            <AlertDialogClose render={<Button type="button" variant="outline" />}>
-              Cancel
-            </AlertDialogClose>
-            <Button
-              className="aria-disabled:opacity-50"
-              aria-disabled={pending}
-              onClick={() => removing && !pending && remove(removing.id)}
-            >
-              {pending ? "Removing…" : "Remove"}
-            </Button>
-          </DialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        onOpenChange={() => setRemoving(null)}
+        title={removing?.quote ? "Remove this highlight?" : "Remove this note?"}
+        description={
+          removing?.quote && removing.note
+            ? "Its note is removed too. You cannot undo this."
+            : "You cannot undo this."
+        }
+        submit="Remove"
+        pendingLabel="Removing…"
+        action={() => removeHighlight(removing?.id ?? 0)}
+        onSuccess={() => setRemoving(null)}
+        finalFocus={() => headingRef.current}
+      />
     </div>
   );
 };

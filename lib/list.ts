@@ -1,26 +1,26 @@
-// A list of articles, named by the first part of its address: "all",
+// A list of articles, named by the first part of its address: "all", "saved",
 // "folder-7", or "42" for the subscription with that id. With "-hidden" after it,
 // the list includes the articles its feeds hide.
-export type List = {
-  channelId: number | null;
-  folderId: number | null;
-  showHidden: boolean;
-};
+export type FeedList = (
+  | { kind: "all" }
+  | { kind: "folder"; id: number }
+  | { kind: "feed"; id: number }
+) & { showHidden: boolean };
+export type List = FeedList | { kind: "saved" };
 
 export const withoutHidden = (key: string) => key.replace(/-hidden$/, "");
 
 export const parseList = (key: string): List | undefined => {
+  if (key === "saved") return { kind: "saved" };
   const name = withoutHidden(key);
   const showHidden = name !== key;
-  if (name === "all") return { channelId: null, folderId: null, showHidden };
+  if (name === "all") return { kind: "all", showHidden };
 
   const [, folder, digits] = name.match(/^(folder-)?([1-9]\d{0,9})$/) ?? [];
   const id = Number(digits);
   // Postgres raises an error for larger ids.
-  if (!digits || id > 2 ** 31 - 1) return;
-  return folder
-    ? { channelId: null, folderId: id, showHidden }
-    : { channelId: id, folderId: null, showHidden };
+  if (!digits || id >= 2 ** 31) return;
+  return { kind: folder ? "folder" : "feed", id, showHidden };
 };
 
 type Row = { id: number; sort: number; read: boolean };
@@ -39,16 +39,15 @@ export const mergeRows = <T extends Row>(
 ): Page<T> => {
   const ids = new Set(page.rows.map(({ id }) => id));
   const last = page.more ? page.rows.at(-1) : undefined;
+  const isFurther = (row: T) => last !== undefined && compare(last, row) < 0;
   // All rows come after the page: articles in between would be missing.
-  if (last && shown.rows.every((row) => compare(last, row) < 0)) return page;
+  if (last && shown.rows.every(isFurther)) return page;
 
   const missing = shown.rows.filter(({ id }) => !ids.has(id));
-  const further = missing.filter((row) => last && compare(last, row) < 0);
-  const read = keep
-    ? missing
-        .filter((row) => !further.includes(row) && (keep === "all" || row.read))
-        .map((row) => ({ ...row, read: true }))
-    : [];
+  const further = missing.filter(isFurther);
+  const read = missing
+    .filter((row) => keep && !isFurther(row) && (keep === "all" || row.read))
+    .map((row) => ({ ...row, read: true }));
 
   return {
     rows: [...page.rows, ...read, ...further].sort(compare),

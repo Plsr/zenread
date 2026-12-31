@@ -1,48 +1,46 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { keptLists, type ListContent } from "./keptLists.ts";
-import type { ListDetails } from "./types.ts";
+import { keptLists, report } from "./keptLists.ts";
+import type { FeedsView } from "./types.ts";
 
 const list = (
   feeds: number[],
   ids: number[],
   { unreadOnly = false, more = false } = {}
-): ListContent => ({
-  details: {
-    title: "",
-    page: {
-      rows: ids.map((id) => ({
-        id,
-        sort: id,
-        read: false,
-        saved: false,
-        title: "",
-        excerpt: "",
-        date: null,
-        feedName: "",
-      })),
-      more,
-      scope: "",
-    },
-    newest: feeds.map((feed): [number, number] => [feed, 1]),
-    hasUnread: true,
-    old: 0,
-    muted: 0,
-    showCounts: true,
-    showHidden: false,
-    unreadOnly,
-    emptyMessage: "",
-    problem: null,
-    leftOut: "",
+): FeedsView => ({
+  kind: "feeds",
+  title: "",
+  page: {
+    rows: ids.map((id) => ({
+      id,
+      sort: id,
+      read: false,
+      saved: false,
+      title: "",
+      excerpt: "",
+      date: null,
+      feedName: "",
+    })),
+    more,
+    scope: "",
   },
+  newest: feeds.map((feed): [number, number] => [feed, 1]),
+  hasUnread: true,
+  old: 0,
+  muted: 0,
+  showCounts: true,
+  showHidden: false,
+  unreadOnly,
+  emptyMessage: "",
+  problem: null,
 });
 
-const details = (listId: string): ListDetails => {
-  const content = keptLists.get("v", listId);
-  assert.ok(content && "details" in content);
-  return content.details;
+const get = (listId: string): FeedsView => {
+  const list = keptLists.get("v", listId);
+  assert.ok(list?.kind === "feeds");
+  return list;
 };
-const ids = (listId: string) => details(listId).page.rows.map(({ id }) => id);
+const ids = (listId: string) => get(listId).page.rows.map(({ id }) => id);
 
 beforeEach(() => keptLists.forgetAll());
 
@@ -57,29 +55,27 @@ test("keeps nothing for another user or other settings", () => {
 test("marks an article as read in every list", () => {
   keptLists.set("v", "all", list([1, 2], [6, 5]));
   keptLists.set("v", "1", list([1], [5]));
-  keptLists.change(5, { read: true });
-  assert.deepEqual(details("all").page.rows.map(({ read }) => read), [false, true]);
-  assert.equal(details("all").hasUnread, true);
-  assert.equal(details("1").hasUnread, false);
+  report(5, { read: true });
+  assert.deepEqual(get("all").page.rows.map(({ read }) => read), [false, true]);
+  assert.equal(get("all").hasUnread, true);
+  assert.equal(get("1").hasUnread, false);
 });
 
 test("corrects an outdated answer about unread articles", () => {
-  const content = list([1], [5]);
-  assert.ok("details" in content);
-  content.details.page.rows[0].read = true;
-  keptLists.set("v", "1", content);
-  assert.equal(details("1").hasUnread, false);
+  const first = list([1], [5]);
+  const rows = first.page.rows.map((row) => ({ ...row, read: true }));
+  keptLists.set("v", "1", { ...first, page: { ...first.page, rows } });
+  assert.equal(get("1").hasUnread, false);
 
-  content.details.page.rows[0].read = false;
-  keptLists.set("v", "1", { details: { ...content.details, hasUnread: false } });
-  assert.equal(details("1").hasUnread, true);
+  keptLists.set("v", "1", { ...first, hasUnread: false });
+  assert.equal(get("1").hasUnread, true);
 });
 
 test("leaves read articles out of 'Unread only' until they are unread again", () => {
   keptLists.set("v", "1", list([1], [6, 5], { unreadOnly: true }));
-  keptLists.change(6, { read: true });
+  report(6, { read: true });
   assert.deepEqual(ids("1"), [5]);
-  keptLists.change(6, { read: false });
+  report(6, { read: false });
   assert.deepEqual(ids("1"), [6, 5]);
 });
 
@@ -96,13 +92,13 @@ test("forgets the lists that 'Mark all as read' changes", () => {
 test("starts with one page", () => {
   keptLists.set("v", "1", list([1], Array.from({ length: 150 }, (_, i) => 150 - i)));
   assert.equal(ids("1").length, 100);
-  assert.equal(details("1").page.more, true);
+  assert.equal(get("1").page.more, true);
 });
 
 test("shows a saved article as saved and forgets the saved list", () => {
   keptLists.set("v", "1", list([1], [5]));
-  keptLists.set("v", "saved", { saved: [] });
-  keptLists.change(5, { saved: true });
-  assert.equal(details("1").page.rows[0].saved, true);
+  keptLists.set("v", "saved", { kind: "saved", articles: [] });
+  report(5, { saved: true });
+  assert.equal(get("1").page.rows[0]?.saved, true);
   assert.equal(keptLists.get("v", "saved"), undefined);
 });

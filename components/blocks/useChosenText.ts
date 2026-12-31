@@ -9,12 +9,11 @@ export type Chosen = { span: Span; taken: boolean };
 
 const isTouch = () => matchMedia("(pointer: coarse)").matches;
 
-export const useChosenText = (rootRef: RefObject<HTMLElement | null>, enabled: boolean) => {
+export const useChosenText = (rootRef: RefObject<HTMLElement | null>) => {
   const [chosen, setChosen] = useState<Chosen | null>(null);
   const takenAt = useRef(0);
 
   useEffect(() => {
-    if (!enabled) return;
     let span: Span | null = null; // selected, but not taken yet
     let finger = false;
     let timer: number | undefined;
@@ -32,21 +31,19 @@ export const useChosenText = (rootRef: RefObject<HTMLElement | null>, enabled: b
     };
 
     const onSelect = () => {
-      const root = rootRef.current;
-      const selected = root && selectedSpan(root);
-      if (selected) {
-        span = selected;
-        if (!isTouch()) {
-          setChosen({ span, taken: false });
-          return;
-        }
+      const selected = rootRef.current && selectedSpan(rootRef.current);
+      span = selected;
+      if (!selected) {
+        clearTimeout(timer);
+        setChosen((chosen) => (chosen?.taken ? chosen : null));
+      } else if (isTouch()) {
         setChosen(null);
         // Not every phone says when the finger leaves the screen.
-        later(() => !finger && take(), 700);
+        later(() => {
+          if (!finger) take();
+        }, 700);
       } else {
-        clearTimeout(timer);
-        span = null;
-        setChosen((chosen) => (chosen?.taken ? chosen : null));
+        setChosen({ span: selected, taken: false });
       }
     };
     const onTouchStart = () => {
@@ -57,18 +54,17 @@ export const useChosenText = (rootRef: RefObject<HTMLElement | null>, enabled: b
       if (event.type === "touchend" && span && isTouch()) later(take, 250);
     };
 
-    document.addEventListener("selectionchange", onSelect);
-    document.addEventListener("touchstart", onTouchStart, { passive: true });
-    document.addEventListener("touchend", onTouchEnd, { passive: true });
-    document.addEventListener("touchcancel", onTouchEnd, { passive: true });
+    const listening = new AbortController();
+    const options = { passive: true, signal: listening.signal };
+    document.addEventListener("selectionchange", onSelect, options);
+    document.addEventListener("touchstart", onTouchStart, options);
+    document.addEventListener("touchend", onTouchEnd, options);
+    document.addEventListener("touchcancel", onTouchEnd, options);
     return () => {
       clearTimeout(timer);
-      document.removeEventListener("selectionchange", onSelect);
-      document.removeEventListener("touchstart", onTouchStart);
-      document.removeEventListener("touchend", onTouchEnd);
-      document.removeEventListener("touchcancel", onTouchEnd);
+      listening.abort();
     };
-  }, [rootRef, enabled]);
+  }, [rootRef]);
 
   const clear = useCallback(() => {
     setChosen(null);

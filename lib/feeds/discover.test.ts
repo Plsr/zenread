@@ -17,7 +17,7 @@ test("parseAddress adds https:// when there is no scheme", () => {
     ["HTTPS://Example.com/Feed", "https://example.com/Feed"],
     ["example.com/feed#top", "https://example.com/feed"],
     ["münchen.de", "https://xn--mnchen-3ya.de/"],
-  ]) {
+  ] as const) {
     assert.equal(parseAddress(input)?.href, expected, input);
   }
 });

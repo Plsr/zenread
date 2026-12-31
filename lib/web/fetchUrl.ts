@@ -4,7 +4,7 @@ import https from "node:https";
 import { BlockList, type LookupFunction } from "node:net";
 import { pipeline } from "node:stream/promises";
 import { createBrotliDecompress, createGunzip } from "node:zlib";
-import { LoadError } from "../feeds/LoadError.ts";
+import { UserError } from "../errors.ts";
 
 const TIMEOUT = 8_000;
 const MAX_REDIRECTS = 5;
@@ -67,13 +67,14 @@ const checkedLookup = async (hostname: string): Promise<LookupFunction> => {
     process.env.ALLOW_PRIVATE_FEEDS !== "true" &&
     !addresses.every((a) => isPublicAddress(a.address, a.family))
   ) {
-    throw new LoadError("This address is not on the public internet");
+    throw new UserError("This address is not on the public internet");
   }
 
-  return (_hostname, options, callback) =>
-    options.all
-      ? callback(null, addresses)
-      : callback(null, addresses[0].address, addresses[0].family);
+  return (_hostname, options, callback) => {
+    const [first] = addresses;
+    if (options.all) callback(null, addresses);
+    else callback(null, first?.address ?? "", first?.family);
+  };
 };
 
 const request = async (
@@ -131,7 +132,7 @@ const readBody = async (res: IncomingMessage, signal: AbortSignal) => {
   } catch (error) {
     // Checked here because pipeline can replace the error thrown in collect.
     throw size > MAX_BYTES
-      ? new LoadError("This page or feed is too large")
+      ? new UserError("This page or feed is too large")
       : error;
   }
 
@@ -154,7 +155,7 @@ const follow = async (
       url.username ||
       url.password
     ) {
-      throw new LoadError("Only plain http:// and https:// URLs can be loaded");
+      throw new UserError("Only plain http:// and https:// URLs can be loaded");
     }
 
     const res = await request(url, headers, signal);
@@ -181,12 +182,12 @@ const follow = async (
     };
   }
 
-  throw new LoadError("This URL redirects too many times");
+  throw new UserError("This URL redirects too many times");
 };
 
 // The only way to request a URL that came from a user or a feed: it refuses
 // addresses outside the public internet, on every redirect. Returns whatever
-// status the server gave and throws a LoadError for everything else.
+// status the server gave and throws a UserError for everything else.
 export const fetchUrl = async (
   url: string,
   headers: Record<string, string> = {}
@@ -199,12 +200,12 @@ export const fetchUrl = async (
       follow(url, headers, signal),
       // DNS lookups cannot be aborted, so stop waiting for them instead.
       new Promise<never>((_resolve, reject) =>
-        signal.addEventListener("abort", () => reject(signal.reason))
+        signal.addEventListener("abort", () => reject(new Error("Timeout")))
       ),
     ]);
   } catch (error) {
-    if (error instanceof LoadError) throw error;
-    throw new LoadError(
+    if (error instanceof UserError) throw error;
+    throw new UserError(
       signal.aborted
         ? "The server took too long to respond"
         : "Could not get a response from this address",

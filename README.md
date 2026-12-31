@@ -19,7 +19,7 @@ curl -s http://localhost:8025/view/latest.txt   # text of the newest message, co
 
 Stop the services with `docker compose -f compose.dev.yml down`; add `-v` to also wipe the database. The script also works in cloud sandboxes, where it starts the Docker daemon if needed.
 
-The database schema (`lib/db/schema.sql`) is applied when the app starts.
+The database schema (`server/schema.sql`) is applied when the app starts.
 
 ## Deploying on Coolify
 

@@ -2,7 +2,7 @@
 
 import { useParams } from "next/navigation";
 import { useKeptList } from "@/components/blocks/KeptLists";
-import { ListArticles, LoadingList } from "@/components/blocks/ListPane";
+import { List, LoadingList } from "@/components/blocks/ListPane";
 import { ListSheet, NoArticle } from "@/components/blocks/ListSheet";
 import LoadingArticle from "./[listId]/[itemId]/loading";
 
@@ -14,9 +14,7 @@ export default function Loading() {
 
   return (
     <ListSheet
-      list={
-        kept ? <ListArticles listId={listId} content={kept} status="loading" /> : <LoadingList />
-      }
+      list={kept ? <List listId={listId} view={kept} status="loading" /> : <LoadingList />}
     >
       {itemId ? <LoadingArticle /> : <NoArticle />}
     </ListSheet>

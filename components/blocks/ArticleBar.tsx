@@ -4,9 +4,9 @@ import { ChevronLeftIcon, ChevronRightIcon } from "@heroicons/react/16/solid";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useRef } from "react";
-import { Button } from "../ui/button";
-import { SaveButton } from "./SaveButton";
-import { UnreadButton } from "./UnreadButton";
+import { cn } from "@/lib/utils";
+import { Button, buttonClass } from "../ui/button";
+import { SaveButton, UnreadButton } from "./ArticleActions";
 
 type Props = {
   listName?: string;
@@ -29,32 +29,31 @@ export const ArticleBar = ({ listName = "Back", article }: Props) => {
 
   return (
     <nav
-      id="article-bar" // ItemsList shows here why "Next" failed
+      id="article-bar" // FeedsList shows here why "Next" failed
       aria-label="Article"
-      className={`relative flex shrink-0 items-center border-t px-2 py-1 ${
+      className={cn(
+        "relative flex shrink-0 items-center border-t px-2 py-1",
         article ? "lg:group-has-[[data-entry]]/reader:hidden" : "lg:hidden"
-      }`}
+      )}
     >
-      <Button
-        variant="ghost"
-        className="h-11 min-w-0 shrink justify-start gap-1 px-2 lg:hidden"
-        asChild
+      <Link
+        href={`/channel/${listId}`}
+        onNavigate={() => {
+          leaving.current = true;
+        }}
+        className={buttonClass({
+          variant: "ghost",
+          className: "h-11 min-w-0 shrink justify-start gap-1 px-2 lg:hidden",
+        })}
       >
-        <Link
-          href={`/channel/${listId}`}
-          onNavigate={() => {
-            leaving.current = true;
-          }}
-        >
-          <ChevronLeftIcon className="size-4 shrink-0" />
-          <bdi className="truncate">{listName}</bdi>
-        </Link>
-      </Button>
+        <ChevronLeftIcon className="size-4 shrink-0" />
+        <bdi className="truncate">{listName}</bdi>
+      </Link>
       <div className="ml-auto flex shrink-0 items-center lg:ml-0">
         {article && (
           <>
             <SaveButton bar itemId={article.id} saved={article.saved} />
-            {listId !== "saved" && <UnreadButton bar list={listId} itemId={article.id} />}
+            {listId !== "saved" && <UnreadButton bar listId={listId} itemId={article.id} />}
           </>
         )}
         <Button

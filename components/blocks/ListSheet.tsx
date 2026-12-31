@@ -1,10 +1,12 @@
+import type { ReactNode } from "react";
+
 // The list and the article are the two pages of a sheet, with a line between them.
 export const ListSheet = ({
   list,
   children,
 }: {
-  list: React.ReactNode;
-  children: React.ReactNode; // the article
+  list: ReactNode;
+  children: ReactNode; // the article
 }) => (
   <div className="sheet-flat flex min-h-0 flex-1 rounded-t-lg max-lg:border-x-0 max-lg:border-b-0 lg:my-3 lg:mr-3 lg:rounded-md flex-col overflow-hidden lg:grid lg:grid-cols-[22rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
     <section

@@ -22,7 +22,7 @@ test("an id shared by different articles is not used", () => {
   // Nor is a link shared by such articles
   const items = ["One", "Two", ""].map((title) => item("same", "/", title));
   assert.equal(new Set(itemGuids(items)).size, 3);
-  for (const [id, title] of [["", ""], ["", "Daily"], ["same", "Daily"]]) {
+  for (const [id, title] of [["", ""], ["", "Daily"], ["same", "Daily"]] as const) {
     const texts = ["a", "b"].map((content) => ({ ...item(id, "", title), content }));
     assert.equal(new Set(itemGuids(texts)).size, 2);
   }

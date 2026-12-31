@@ -1,45 +1,32 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useRef, useState } from "react";
+import { verifyOtp } from "@/actions";
 import { Button } from "../ui/button";
 import { CODE_LENGTH, CodeInput } from "../ui/code-input";
-import { navigate, verifyOtp } from "@/actions";
+import { FormError, useAction } from "../ui/form";
 
-type OtpFormProps = {
-  email: string;
-};
-
-export const OtpForm = ({ email }: OtpFormProps) => {
+export const OtpForm = ({ email }: { email: string }) => {
   const [digits, setDigits] = useState<string[]>(Array(CODE_LENGTH).fill(""));
-  const [error, setError] = useState("");
-  const [pending, startTransition] = useTransition();
+  const { error, pending, run } = useAction();
   const firstBox = useRef<HTMLInputElement>(null);
 
-  const signIn = (code: string) => {
-    if (pending) return;
-    setError("");
-    startTransition(async () => {
-      const res = await verifyOtp(email, code);
-
-      if (res.status === "error") {
-        setError("That code didn’t work. Check it or request a new one.");
-        firstBox.current?.focus();
-        return;
-      }
-
-      await navigate("/channel");
+  const signIn = (code: string) =>
+    run(async () => {
+      const result = await verifyOtp(email, code);
+      if (!result.ok) firstBox.current?.focus();
+      return result;
     });
-  };
 
   return (
     <form
-      onSubmit={(e) => {
-        e.preventDefault();
+      onSubmit={(event) => {
+        event.preventDefault();
         signIn(digits.join(""));
       }}
       className="space-y-4"
     >
-      <fieldset>
+      <fieldset className="space-y-2">
         <legend className="mb-2 text-sm font-medium">Code</legend>
         <CodeInput
           ref={firstBox}
@@ -47,16 +34,12 @@ export const OtpForm = ({ email }: OtpFormProps) => {
           onChange={setDigits}
           onFill={signIn}
           readOnly={pending}
-          invalid={!!error}
-          describedBy={error ? "otp-error" : undefined}
+          invalid={Boolean(error)}
+          describedBy="otp-error"
         />
-        {error && (
-          <p id="otp-error" role="alert" className="mt-2 text-sm text-destructive">
-            {error}
-          </p>
-        )}
+        <FormError id="otp-error">{error}</FormError>
       </fieldset>
-      <Button type="submit" className="w-full" disabled={pending}>
+      <Button className="w-full" pending={pending}>
         {pending ? "Signing in…" : "Sign in"}
       </Button>
     </form>

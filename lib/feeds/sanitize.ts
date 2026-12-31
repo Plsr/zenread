@@ -39,10 +39,11 @@ export const sanitizeArticle = (html: string, baseUrl: string) => {
 
   const absolute = (tagName: string, attribs: sanitizeHtml.Attributes) => {
     for (const name of ["href", "src", "poster"]) {
-      if (!(name in attribs)) continue;
-      const url = URL.parse(attribs[name], baseUrl);
+      const address = attribs[name];
+      if (address === undefined) continue;
+      const url = URL.parse(address, baseUrl);
       if (url) attribs[name] = url.href;
-      else delete attribs[name];
+      else Reflect.deleteProperty(attribs, name);
     }
     // Without controls a video cannot be started.
     if (tagName === "video" || tagName === "audio") attribs.controls = "";

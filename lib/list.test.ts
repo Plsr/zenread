@@ -3,9 +3,9 @@ import { test } from "node:test";
 import { mergeRows, parseList } from "./list.ts";
 
 test("reads the address of a list", () => {
-  assert.deepEqual(parseList("all"), { channelId: null, folderId: null, showHidden: false });
-  assert.deepEqual(parseList("folder-7"), { channelId: null, folderId: 7, showHidden: false });
-  assert.deepEqual(parseList("42-hidden"), { channelId: 42, folderId: null, showHidden: true });
+  assert.deepEqual(parseList("all"), { kind: "all", showHidden: false });
+  assert.deepEqual(parseList("folder-7"), { kind: "folder", id: 7, showHidden: false });
+  assert.deepEqual(parseList("42-hidden"), { kind: "feed", id: 42, showHidden: true });
   for (const key of ["", "0", "-1", "1.5", "4x", "folder-", "-hidden", "42-hidden-hidden", "9999999999", "All"]) {
     assert.equal(parseList(key), undefined);
   }
@@ -46,8 +46,10 @@ test("starts over rather than leaving a gap", () => {
 });
 
 test("drops what was read elsewhere from a list of an earlier visit", () => {
-  const [a, b, c] = rows(5, 4, 3);
-  const shown = { rows: [a, { ...b, read: true }, c], more: false };
+  const shown = {
+    rows: rows(5, 4, 3).map((row) => ({ ...row, read: row.id === 4 })),
+    more: false,
+  };
   const merged = mergeRows(shown, { rows: rows(3), more: false }, "read");
   assert.deepEqual(ids(merged), [4, 3]);
 });

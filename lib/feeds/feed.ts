@@ -1,7 +1,7 @@
 import { decode, escape } from "he";
 import { DomHandler, DomUtils, Parser } from "htmlparser2";
 import type { Response } from "../web/fetchUrl.ts";
-import { LoadError } from "./LoadError.ts";
+import { UserError } from "../errors.ts";
 import { htmlToText } from "./sanitize.ts";
 
 export type Item = {
@@ -23,6 +23,7 @@ export type Feed = {
 };
 
 type Element = ReturnType<typeof DomUtils.getElementsByTagName>[number];
+const isElement = (node: Element["children"][number]): node is Element => "attribs" in node;
 
 // These keep a hostile feed from blocking the server: the parser slows down
 // quadratically with depth, and an empty item takes only seven bytes.
@@ -66,7 +67,7 @@ class LimitedHandler extends DomHandler {
 
   onopentag(name: string, attribs: Record<string, string>) {
     if (this.tagStack.length > MAX_DEPTH || ++this.elements > MAX_ELEMENTS) {
-      throw new LoadError("This feed is too complex to load");
+      throw new UserError("This feed is too complex to load");
     }
     super.onopentag(name, attribs);
   }
@@ -75,7 +76,7 @@ class LimitedHandler extends DomHandler {
 const parseXml = (xml: string) => {
   const handler = new LimitedHandler(undefined, { xmlMode: true });
   new Parser(handler, { xmlMode: true }).end(xml);
-  return handler.root.children as Element[];
+  return handler.root.children.filter(isElement);
 };
 
 const children = (parent: Element, name: string) =>
@@ -102,7 +103,8 @@ const html = (parent: Element, ...names: string[]) => {
   for (const name of names) {
     const [element] = children(parent, name);
     if (!element) continue;
-    if (element.children.some((child) => child.type === "tag")) {
+    if (element.children.some(isElement)) {
+      // eslint-disable-next-line @typescript-eslint/no-deprecated -- instead of one more package
       return DomUtils.getInnerHTML(element).trim();
     }
     const value = DomUtils.textContent(element).trim();
@@ -151,14 +153,9 @@ const newest = (items: Element[]) => {
 
   const dates = items.map((item) => date(item)?.getTime());
   let last = dates.find((time) => time !== undefined) ?? 0;
-  const times = dates.map((time) => (last = time ?? last));
-  const kept = new Set(
-    items
-      .map((_item, i) => i)
-      .sort((a, b) => times[b] - times[a])
-      .slice(0, MAX_ITEMS)
-  );
-  return items.filter((_item, i) => kept.has(i));
+  const dated = items.map((item, i) => ({ item, time: (last = dates[i] ?? last) }));
+  const kept = new Set(dated.toSorted((a, b) => b.time - a.time).slice(0, MAX_ITEMS));
+  return dated.filter((entry) => kept.has(entry)).map(({ item }) => item);
 };
 
 const statusReason = (status: number) => {
@@ -173,7 +170,7 @@ const statusReason = (status: number) => {
 // many feeds are served as text/html or text/plain.
 export const parseFeed = (response: Response): Feed => {
   if (response.status < 200 || response.status >= 300) {
-    throw new LoadError(`${statusReason(response.status)} (${response.status})`);
+    throw new UserError(`${statusReason(response.status)} (${response.status})`);
   }
 
   const root = parseXml(decodeBody(response)).find(({ name }) =>
@@ -183,7 +180,7 @@ export const parseFeed = (response: Response): Feed => {
   const channel = root?.name === "feed" ? root : root && children(root, "channel")[0];
 
   if (!root || !channel) {
-    throw new LoadError("This URL is not an RSS or Atom feed");
+    throw new UserError("This URL is not an RSS or Atom feed");
   }
 
   // RDF puts its items next to the channel instead of inside.

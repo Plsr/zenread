@@ -1,25 +1,21 @@
 import { redirect } from "next/navigation";
+import type { ReactNode } from "react";
 import { ListPane } from "@/components/blocks/ListPane";
 import { ListSheet } from "@/components/blocks/ListSheet";
-import { getListLayout } from "@/data/services/pages/listLayout.service";
+import { getList } from "@/server/articles";
+import { requireUser } from "@/server/auth";
+import { getChannels } from "@/server/channels";
 
-type Params = { params: Promise<{ listId: string }> };
+type Props = { params: Promise<{ listId: string }>; children: ReactNode };
 
-export default async function ListLayout({
-  children,
-  params,
-}: Params & { children: React.ReactNode }) {
+export default async function ListLayout({ params, children }: Props) {
   const { listId } = await params;
-  const { data, error } = await getListLayout(listId);
-
-  switch (error) {
-    case "unauthenticated":
-      redirect("/login");
-    case "no-feeds":
-      redirect("/channel"); // it says how to start
-  }
+  const { id } = await requireUser();
+  // That page says how to start.
+  if (listId !== "saved" && (await getChannels(id)).length === 0) redirect("/channel");
 
   return (
-    <ListSheet list={<ListPane listId={listId} data={data} />}>{children}</ListSheet>
+    // A promise, so that the page need not wait for the articles.
+    <ListSheet list={<ListPane listId={listId} view={getList(id, listId)} />}>{children}</ListSheet>
   );
 }

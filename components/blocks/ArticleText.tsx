@@ -1,124 +1,54 @@
 "use client";
 
-import { unstable_rethrow } from "next/navigation";
-import {
-  startTransition,
-  useEffect,
-  useMemo,
-  useOptimistic,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
-import { addHighlight, removeHighlight, saveArticle, setNote } from "@/actions";
-import {
-  type ArticleText as Text,
-  findQuote,
-  indexText,
-  overlaps,
-  positionOf,
-  type Span,
-} from "@/lib/articleText";
-import { report } from "@/lib/itemChange";
-import { keptLists } from "@/lib/keptLists";
+import { type MouseEvent, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { type ArticleText as Text, indexText, type Span } from "@/lib/articleText";
 import { quoteOf, rectsOf, toRange } from "@/lib/textRange";
 import type { ArticleDetails, Highlight } from "@/lib/types";
-import { MAX_LENGTH } from "@/lib/util/highlightInput";
 import { Button } from "../ui/button";
-import { ItemContent } from "./ItemContent";
-import { NoteDialog } from "./NoteDialog";
-import { TeaserNote } from "./TeaserNote";
+import styles from "./ItemContent.module.css";
+import { type Editing, Note, NoteButtons, NoteDialog } from "./Notes";
 import { PopoverButton, TextPopover } from "./TextPopover";
 import { useChosenText } from "./useChosenText";
+import { type Passage, type Status, useHighlights } from "./useHighlights";
 
-type Props = { article: ArticleDetails; highlights: Highlight[] };
-type Change = { add: Highlight; replaces: number[] } | { remove: number };
-type Status = { text: string; isError?: boolean; undo?: () => void };
-type Editing = { highlight: Highlight } | { quote: string; span: Span | null };
+type RootRef = RefObject<HTMLDivElement | null>;
 
-const FAILED = "That did not work. Try again";
-
-const noSubscribe = () => () => {};
-// Without this there is no way to show highlights, so none are offered.
-const useCanHighlight = () =>
-  useSyncExternalStore(
-    noSubscribe,
-    () => "highlights" in CSS && typeof window.Highlight === "function",
-    () => false
-  );
-
-const paint = (name: string, root: HTMLElement, spans: Span[], priority = 0) => {
-  const ranges = new window.Highlight(...spans.map((span) => toRange(root, span)));
-  ranges.priority = priority;
-  CSS.highlights.set(name, ranges);
-};
-
-// The text of an article with its highlights, and the notes on all of it.
-export const ArticleText = ({ article, highlights }: Props) => {
-  const rootRef = useRef<HTMLDivElement>(null);
-  const canHighlight = useCanHighlight();
-  // Known in the browser only, once the HTML is in the page
-  const [text, setText] = useState<Text | null>(null);
-  const [status, setStatus] = useState<Status | null>(null);
-  const [editing, setEditing] = useState<Editing | null>(null);
-  const [openId, setOpenId] = useState<number | null>(null);
-  // The ids of highlights added here, by the temporary ones
-  const added = useRef(new Map<number, Promise<number | null>>());
-  const { chosen, setChosen, clear, wasJustTaken } = useChosenText(rootRef, canHighlight);
-
-  // Shows a change at once; the action brings the new list, or it goes back.
-  const [current, change] = useOptimistic(highlights, (list, change: Change) =>
-    "remove" in change
-      ? list.filter(({ id }) => id !== change.remove)
-      : [...list.filter(({ id }) => !change.replaces.includes(id)), change.add]
-  );
-  const notes = current.filter(({ quote }) => !quote);
-  const passages = useMemo(
-    () =>
-      current
-        .filter(({ quote }) => quote)
-        .map((highlight) => ({
-          highlight,
-          span: text && findQuote(text, highlight.quote, highlight.position),
-        })),
-    [current, text]
-  );
-  const missing = text ? passages.filter(({ span }) => !span) : [];
-  const open = passages.find(({ highlight }) => highlight.id === openId);
-
-  const html = article.body?.html;
-  useEffect(() => {
-    setText(rootRef.current && indexText(rootRef.current.textContent));
-  }, [html]);
-
+const usePaint = (rootRef: RootRef, name: string, spans: Span[], priority = 0) =>
   useEffect(() => {
     const root = rootRef.current;
-    if (!root || !canHighlight) return;
-    const spans = (noted: boolean) =>
-      passages.flatMap(({ highlight, span }) =>
-        span && Boolean(highlight.note) === noted ? [span] : []
-      );
-    paint("marked", root, spans(false));
-    paint("noted", root, spans(true));
+    if (!root || !("highlights" in CSS)) return;
+    const painted = new window.Highlight(...spans.map((span) => toRange(root, span)));
+    painted.priority = priority;
+    CSS.highlights.set(name, painted);
     return () => {
-      CSS.highlights.delete("marked");
-      CSS.highlights.delete("noted");
+      CSS.highlights.delete(name);
     };
-  }, [passages, canHighlight]);
+  }, [rootRef, name, spans, priority]);
 
-  useEffect(() => {
-    if (!rootRef.current || !chosen?.taken) return;
-    paint("chosen", rootRef.current, [chosen.span], 2);
-    return () => {
-      CSS.highlights.delete("chosen");
-    };
-  }, [chosen]);
+const usePaintedPassages = (rootRef: RootRef, passages: Passage[]) => {
+  const [marked, noted] = useMemo(() => {
+    const spans = (hasNote: boolean) =>
+      passages
+        .filter(({ highlight }) => Boolean(highlight.note) === hasNote)
+        .flatMap(({ span }) => span ?? []);
+    return [spans(false), spans(true)];
+  }, [passages]);
+  usePaint(rootRef, "marked", marked);
+  usePaint(rootRef, "noted", noted);
+};
 
-  // Links on the page with all highlights end in #highlight-<id>.
+const NOTHING: Span[] = [];
+
+// Links on the page with all highlights end in #highlight-<id>: scrolls there once,
+// and marks it for a moment.
+const useLinkedPassage = (rootRef: RootRef, isReady: boolean, passages: Passage[]) => {
+  const [found, setFound] = useState(NOTHING);
+  usePaint(rootRef, "found", found, 1);
+
   const wasFound = useRef(false);
   useEffect(() => {
     const root = rootRef.current;
-    if (!root || !text || wasFound.current) return;
+    if (!root || !isReady || wasFound.current) return;
     wasFound.current = true;
     const id = Number(location.hash.match(/^#highlight-(\d+)$/)?.[1]);
     const span = passages.find(({ highlight }) => highlight.id === id)?.span;
@@ -127,221 +57,199 @@ export const ArticleText = ({ article, highlights }: Props) => {
 
     const { top } = toRange(root, span).getBoundingClientRect();
     view.scrollTop += top - view.getBoundingClientRect().top - view.clientHeight / 3;
-    if (!canHighlight) return;
-    paint("found", root, [span], 1);
-    setTimeout(() => CSS.highlights.delete("found"), 1500);
-  }, [text, passages, canHighlight]);
+    setFound([span]);
+    setTimeout(() => setFound(NOTHING), 1500);
+  }, [rootRef, isReady, passages]);
+};
 
+// Closes a pop-over with Escape or a click beside it.
+const useDismiss = (isOpen: boolean, wasJustTaken: () => boolean, close: () => void) => {
+  const closeRef = useRef(close);
   useEffect(() => {
-    if (!status || status.isError) return;
-    const timer = setTimeout(() => setStatus(null), 10_000);
-    return () => clearTimeout(timer);
-  }, [status]);
+    closeRef.current = close;
+  });
 
-  const isOpen = Boolean(chosen || openId !== null);
   useEffect(() => {
     if (!isOpen) return;
-    const close = () => {
-      clear();
-      setOpenId(null);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close();
-    };
-    // Selecting something else keeps its own pop-over.
-    const onClick = (event: MouseEvent) => {
-      if (event.target instanceof Element && event.target.closest("[data-text-popover]")) return;
-      if (wasJustTaken() || !getSelection()?.isCollapsed) return;
-      close();
-    };
-    document.addEventListener("keydown", onKeyDown);
-    // Before a click on a highlight opens it
-    document.addEventListener("click", onClick, true);
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      document.removeEventListener("click", onClick, true);
-    };
-  }, [isOpen, clear, wasJustTaken]);
+    const listening = new AbortController();
+    const { signal } = listening;
+    document.addEventListener(
+      "keydown",
+      ({ key }) => {
+        if (key === "Escape") closeRef.current();
+      },
+      { signal }
+    );
+    document.addEventListener(
+      "click",
+      ({ target }) => {
+        if (target instanceof Element && target.closest("[data-text-popover]")) return;
+        // Selecting something else keeps its own pop-over.
+        if (!wasJustTaken() && getSelection()?.isCollapsed) closeRef.current();
+      },
+      { capture: true, signal } // before a click on a highlight opens it
+    );
+    return () => listening.abort();
+  }, [isOpen, wasJustTaken]);
+};
 
-  const run = (action: () => Promise<Status | null>) => {
-    setStatus(null);
-    startTransition(async () => {
-      try {
-        setStatus(await action());
-      } catch (error) {
-        unstable_rethrow(error); // the redirect to sign in
-        setStatus({ text: FAILED, isError: true });
-      }
-    });
+const StatusNote = ({ status, onClose }: { status: Status | null; onClose: () => void }) => {
+  const undo = status?.kind === "done" ? status.undo : undefined;
+  return (
+    // Stays in sight while the article scrolls, and takes no room.
+    <div className="pointer-events-none sticky bottom-3 z-10 flex h-0 items-end justify-center">
+      <div role={status?.kind === "error" ? "alert" : "status"}>
+        {status && (
+          <p className="pointer-events-auto flex items-center gap-1 rounded-md border border-input bg-popover px-4 py-1 text-sm text-popover-foreground shadow-sheet">
+            <span className={status.kind === "error" ? "py-2 text-destructive" : "py-2"}>
+              {status.text}
+            </span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="-mr-3 h-11"
+              onClick={undo ?? onClose}
+            >
+              {undo ? "Undo" : "Close"}
+            </Button>
+          </p>
+        )}
+      </div>
+    </div>
+  );
+};
+
+const TEASERS = {
+  cut: "This is only a teaser.",
+  short: "This may be only a teaser.",
+  empty: "This feed sent no text.",
+};
+
+const Content = ({ body }: Pick<ArticleDetails, "body">) =>
+  body ? (
+    <div
+      dir={body.direction}
+      className={styles.itemContent}
+      dangerouslySetInnerHTML={{ __html: body.html }}
+    />
+  ) : (
+    <p className="text-sm text-muted-foreground">
+      This article is too long to show here. Open the original to read it.
+    </p>
+  );
+
+const Teaser = ({ kind, site, link }: { kind: keyof typeof TEASERS; site: string; link: string }) => (
+  <p className="mt-8 rounded-md border px-4 py-3 text-sm text-muted-foreground">
+    {TEASERS[kind]}{" "}
+    <a
+      href={link}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="text-foreground underline underline-offset-4"
+    >
+      Read the full article on <bdi>{site}</bdi>
+    </a>
+  </p>
+);
+
+// The text of an article with its highlights, and the notes on all of it.
+export const ArticleText = ({
+  article,
+  highlights,
+}: {
+  article: ArticleDetails;
+  highlights: Highlight[];
+}) => {
+  const rootRef = useRef<HTMLDivElement>(null);
+  // Known in the browser only, once the HTML is in the page
+  const [text, setText] = useState<Text | null>(null);
+  useEffect(() => {
+    setText(rootRef.current && indexText(rootRef.current.textContent));
+  }, [article.body?.html]);
+
+  const { notes, passages, status, setStatus, highlight, remove, addNote, editNote, copy } =
+    useHighlights(rootRef, text, article.id, highlights);
+  const { chosen, setChosen, clear, wasJustTaken } = useChosenText(rootRef);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const [openId, setOpenId] = useState<number | null>(null);
+  const open = passages.find(({ highlight }) => highlight.id === openId);
+  const missing = text ? passages.filter(({ span }) => !span) : [];
+
+  usePaintedPassages(rootRef, passages);
+  usePaint(
+    rootRef,
+    "chosen",
+    useMemo(() => (chosen?.taken ? [chosen.span] : NOTHING), [chosen]),
+    2
+  );
+  useLinkedPassage(rootRef, text !== null, passages);
+
+  const isOpen = chosen !== null || openId !== null;
+  const close = () => {
+    clear();
+    setOpenId(null);
+  };
+  useDismiss(isOpen, wasJustTaken, close);
+
+  useEffect(() => {
+    if (status?.kind !== "done") return;
+    const timer = setTimeout(() => setStatus(null), 10_000);
+    return () => clearTimeout(timer);
+  }, [status, setStatus]);
+
+  const edit = ({ id, quote, note }: Highlight) =>
+    setEditing({ quote, note, save: (note) => editNote(id, note) });
+  const quoteChosen = () =>
+    rootRef.current && chosen ? quoteOf(rootRef.current, chosen.span) : "";
+  // Each choice in a pop-over also closes it.
+  const choose = (action: () => void) => {
+    action();
+    close();
   };
 
-  const undoAdd = (id: number, unsave: boolean) =>
-    run(async () => {
-      change({ remove: id });
-      const error = await removeHighlight(id);
-      if (error) return { text: error, isError: true };
-      if (unsave) {
-        keptLists.forgetSaved();
-        const { error, confirm } = await saveArticle(article.id, false);
-        if (!error && !confirm) report(article.id, { saved: false });
-      }
-      return null;
-    });
-
-  // Highlights that overlap become one, with the notes of all, unless that would
-  // be longer than one may be.
-  const add = async (span: Span | null, note: string): Promise<Status> => {
+  const openAt = ({ target, clientX: x, clientY: y }: MouseEvent) => {
     const root = rootRef.current;
-    const merge = (covered: typeof passages) => {
-      const spans = [span, ...covered.map((passage) => passage.span)].filter(
-        (span) => span !== null
-      );
-      const whole = span && {
-        start: Math.min(...spans.map(({ start }) => start)),
-        end: Math.max(...spans.map(({ end }) => end)),
-      };
-      return {
-        quote: whole && root ? quoteOf(root, whole) : "",
-        position: whole && text ? positionOf(text, whole.start) : 0,
-        note: [...covered.map((passage) => passage.highlight.note), note]
-          .filter(Boolean)
-          .join("\n\n"),
-      };
-    };
-    let covered = passages.filter(
-      (passage) => span && passage.span && overlaps(passage.span, span)
-    );
-    let highlight = merge(covered);
-    if (highlight.quote.length > MAX_LENGTH || highlight.note.length > MAX_LENGTH) {
-      covered = [];
-      highlight = merge(covered);
-    }
-    const replaces = covered.map((passage) => passage.highlight.id);
-
-    const temporaryId = -Date.now(); // until it has its own
-    change({ add: { id: temporaryId, ...highlight }, replaces });
-    // Some of the others may still be on their way.
-    const sent = Promise.all(replaces.map((id) => added.current.get(id) ?? id)).then(
-      (ids) => addHighlight(article.id, highlight, ids.filter((id) => id !== null))
-    );
-    added.current.set(
-      temporaryId,
-      sent.then(
-        (result) => ("id" in result && result.id) || null,
-        () => null
-      )
-    );
-    keptLists.forgetSaved();
-    const result = await sent;
-    if (!("id" in result) || result.id === undefined) {
-      return { text: result.error, isError: true };
-    }
-    const { id, saved, wasSaved } = result;
-    if (saved && !wasSaved) report(article.id, { saved: true });
-    const done = span ? "Highlighted" : "Note added";
-    return {
-      text: !saved
-        ? `${done}. The article itself is not saved: your saved articles have reached their limit`
-        : wasSaved
-          ? done
-          : `${done}, article saved`,
-      // Not if it took the place of others, which would be gone.
-      undo: replaces.length ? undefined : () => undoAdd(id, saved && !wasSaved),
-    };
-  };
-
-  const remove = (highlight: Highlight) =>
-    run(async () => {
-      change({ remove: highlight.id });
-      const error = await removeHighlight(highlight.id);
-      if (error) return { text: error, isError: true };
-      return {
-        text: highlight.quote ? "Highlight removed" : "Note removed",
-        undo: () =>
-          run(async () => {
-            const { quote, position, note } = highlight;
-            change({ add: { ...highlight, id: -Date.now() }, replaces: [] });
-            const { error } = await addHighlight(article.id, { quote, position, note });
-            return error ? { text: error, isError: true } : null;
-          }),
-      };
-    });
-
-  const copy = async (quote: string) => {
-    try {
-      await navigator.clipboard.writeText(quote);
-      setStatus({ text: "Copied" });
-    } catch {
-      setStatus({ text: "Could not copy the text", isError: true });
-    }
-  };
-
-  // Returns an error message, if any.
-  const save = async (note: string) => {
-    if (!editing) return "";
-    if ("highlight" in editing) {
-      const error = await setNote(editing.highlight.id, note);
-      if (error) return error;
-      setStatus({ text: "Note saved" });
-    } else {
-      const status = await add(editing.span, note);
-      if (status.isError) return status.text;
-      setStatus(status);
-    }
-    setEditing(null);
-    return "";
-  };
-
-  const openAt = (event: React.MouseEvent) => {
-    if (event.target instanceof Element && event.target.closest("a, summary")) return;
-    if (!canHighlight || wasJustTaken() || !getSelection()?.isCollapsed) return;
-    const { clientX: x, clientY: y } = event;
-    const hit = passages.find(
-      ({ span, highlight }) =>
-        span &&
-        highlight.id > 0 && // else it is still being added
-        rootRef.current &&
-        rectsOf(toRange(rootRef.current, span)).some(
-          (rect) =>
-            x >= rect.left - 2 && x <= rect.right + 2 && y >= rect.top - 4 && y <= rect.bottom + 4
-        )
-    );
+    if (!root || (target instanceof Element && target.closest("a, summary"))) return;
     // A click that closes a pop-over opens no other.
-    if (hit && !isOpen) setOpenId(hit.highlight.id);
+    if (isOpen || wasJustTaken() || !getSelection()?.isCollapsed) return;
+    const isHit = (span: Span) =>
+      rectsOf(toRange(root, span)).some(
+        ({ left, right, top, bottom }) =>
+          x >= left - 2 && x <= right + 2 && y >= top - 4 && y <= bottom + 4
+      );
+    const hit = passages.find(
+      ({ span, highlight }) => highlight.id > 0 && span && isHit(span) // else still being added
+    );
+    if (hit) setOpenId(hit.highlight.id);
   };
 
   return (
     <div className="relative">
       {/* Keyboards reach the same on the page with all highlights. */}
       <div ref={rootRef} onClick={openAt}>
-        <ItemContent body={article.body} />
+        <Content body={article.body} />
       </div>
-      {article.teaser && <TeaserNote teaser={article.teaser} link={article.link} />}
+      {article.teaser && <Teaser {...article.teaser} link={article.link} />}
 
       <section aria-label="Your notes" className="mt-10 space-y-4 border-t pt-5">
-        {missing.map(({ highlight }) => (
+        {[...missing.map(({ highlight }) => highlight), ...notes].map((highlight) => (
           <div key={highlight.id} className="space-y-2">
-            <p className="text-sm text-muted-foreground">
-              You highlighted this before the article changed:
-            </p>
-            <blockquote dir="auto" className="font-serif whitespace-pre-line">
-              {highlight.quote}
-            </blockquote>
+            {highlight.quote && (
+              <>
+                <p className="text-sm text-muted-foreground">
+                  You highlighted this before the article changed:
+                </p>
+                <blockquote dir="auto" className="font-serif whitespace-pre-line">
+                  {highlight.quote}
+                </blockquote>
+              </>
+            )}
             {highlight.note && <Note>{highlight.note}</Note>}
-            <NoteButtons
-              hasNote={Boolean(highlight.note)}
-              onEdit={() => setEditing({ highlight })}
-              onRemove={() => remove(highlight)}
-            />
-          </div>
-        ))}
-        {notes.map((highlight) => (
-          <div key={highlight.id} className="space-y-2">
-            <Note>{highlight.note}</Note>
             {highlight.id > 0 && (
               <NoteButtons
-                hasNote
-                onEdit={() => setEditing({ highlight })}
+                hasNote={Boolean(highlight.note)}
+                onEdit={() => edit(highlight)}
                 onRemove={() => remove(highlight)}
               />
             )}
@@ -353,7 +261,9 @@ export const ArticleText = ({ article, highlights }: Props) => {
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => setEditing({ quote: "", span: null })}
+            onClick={() =>
+              setEditing({ quote: "", note: "", save: (note) => addNote(null, note) })
+            }
           >
             Add a note on this article
           </Button>
@@ -369,10 +279,7 @@ export const ArticleText = ({ article, highlights }: Props) => {
         >
           <PopoverButton
             data-action="highlight"
-            onClick={() => {
-              clear();
-              run(() => add(chosen.span, ""));
-            }}
+            onClick={() => choose(() => highlight(chosen.span))}
           >
             <span
               aria-hidden
@@ -381,23 +288,18 @@ export const ArticleText = ({ article, highlights }: Props) => {
             Highlight
           </PopoverButton>
           <PopoverButton
-            onClick={() => {
-              if (!rootRef.current) return;
-              const quote = quoteOf(rootRef.current, chosen.span);
-              setEditing({ quote, span: chosen.span });
-              clear();
-            }}
+            onClick={() =>
+              choose(() =>
+              setEditing({
+                quote: quoteChosen(),
+                note: "",
+                save: (note) => addNote(chosen.span, note),
+              }))
+            }
           >
             Note
           </PopoverButton>
-          <PopoverButton
-            onClick={() => {
-              if (rootRef.current) void copy(quoteOf(rootRef.current, chosen.span));
-              clear();
-            }}
-          >
-            Copy
-          </PopoverButton>
+          <PopoverButton onClick={() => choose(() => void copy(quoteChosen()))}>Copy</PopoverButton>
         </TextPopover>
       )}
       {!chosen && open?.span && (
@@ -410,68 +312,20 @@ export const ArticleText = ({ article, highlights }: Props) => {
               {open.highlight.note}
             </p>
           )}
-          <PopoverButton
-            onClick={() => {
-              setEditing({ highlight: open.highlight });
-              setOpenId(null);
-            }}
-          >
+          <PopoverButton onClick={() => choose(() => edit(open.highlight))}>
             {open.highlight.note ? "Edit note" : "Add note"}
           </PopoverButton>
-          <PopoverButton
-            onClick={() => {
-              void copy(open.highlight.quote);
-              setOpenId(null);
-            }}
-          >
+          <PopoverButton onClick={() => choose(() => void copy(open.highlight.quote))}>
             Copy
           </PopoverButton>
-          <PopoverButton
-            onClick={() => {
-              remove(open.highlight);
-              setOpenId(null);
-            }}
-          >
-            Remove
-          </PopoverButton>
+          <PopoverButton onClick={() => choose(() => remove(open.highlight))}>Remove</PopoverButton>
         </TextPopover>
       )}
 
-      {/* Stays in sight while the article scrolls, and takes no room. */}
-      <div className="pointer-events-none sticky bottom-3 z-10 flex h-0 items-end justify-center">
-        <div role={status?.isError ? "alert" : "status"}>
-          {status && (
-            <p className="pointer-events-auto flex items-center gap-1 rounded-md border border-input bg-popover px-4 py-1 text-sm text-popover-foreground shadow-sheet">
-              <span className={status.isError ? "py-2 text-destructive" : "py-2"}>
-                {status.text}
-              </span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="-mr-3 h-11"
-                onClick={status.undo ?? (() => setStatus(null))}
-              >
-                {status.undo ? "Undo" : "Close"}
-              </Button>
-            </p>
-          )}
-        </div>
-      </div>
-
+      <StatusNote status={status} onClose={() => setStatus(null)} />
       {editing && (
         <NoteDialog
-          title={
-            "highlight" in editing && editing.highlight.note
-              ? "Edit note"
-              : ("highlight" in editing ? editing.highlight.quote : editing.quote)
-                ? "Add a note"
-                : "Note on this article"
-          }
-          quote={"highlight" in editing ? editing.highlight.quote : editing.quote}
-          note={"highlight" in editing ? editing.highlight.note : ""}
-          required={"highlight" in editing ? !editing.highlight.quote : !editing.quote}
-          onSave={save}
+          editing={editing}
           onClose={() => setEditing(null)}
           finalFocus={() => document.getElementById("add-note") ?? document.querySelector("main")}
         />
@@ -479,31 +333,3 @@ export const ArticleText = ({ article, highlights }: Props) => {
     </div>
   );
 };
-
-export const Note = ({ children }: { children: string }) => (
-  <p
-    dir="auto"
-    className="border-s-2 border-input ps-3 font-serif whitespace-pre-line wrap-anywhere"
-  >
-    {children}
-  </p>
-);
-
-export const NoteButtons = ({
-  hasNote,
-  onEdit,
-  onRemove,
-}: {
-  hasNote: boolean;
-  onEdit: () => void;
-  onRemove: () => void;
-}) => (
-  <div className="-ml-3 flex">
-    <Button type="button" variant="ghost" size="sm" onClick={onEdit}>
-      {hasNote ? "Edit note" : "Add note"}
-    </Button>
-    <Button type="button" variant="ghost" size="sm" onClick={onRemove}>
-      Remove
-    </Button>
-  </div>
-);

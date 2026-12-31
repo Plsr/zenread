@@ -36,8 +36,8 @@ test("RSS 2.0", () => {
     summary: "Short &amp; sweet",
     content: "<p>Long &amp; <b>bold</b></p>",
   });
-  assert.equal(feed.items[1].title, "1.0");
-  assert.equal(feed.items[1].link, "https://site.test/two");
+  assert.equal(feed.items[1]!.title, "1.0");
+  assert.equal(feed.items[1]!.link, "https://site.test/two");
   assert.deepEqual(feed.items[2], {
     id: "tag:three", title: "", link: "", date: null, summary: "", content: "",
   });
@@ -59,19 +59,19 @@ test("Atom", () => {
   </feed>`);
 
   assert.equal(title, "The Feed");
-  assert.equal(items[0].id, "tag:1");
-  assert.equal(items[0].link, "https://site.test/one");
-  assert.equal(items[0].date?.toISOString(), "2026-12-01T00:00:00.000Z");
-  assert.equal(items[0].summary, "Short");
-  assert.match(items[0].content, /<p>a <b>b<\/b> c &lt;d<br><\/p>/);
-  assert.equal(items[1].link, "https://site.test/feeds/two");
-  assert.equal(items[1].content, "<p>Only</p>");
+  assert.equal(items[0]!.id, "tag:1");
+  assert.equal(items[0]!.link, "https://site.test/one");
+  assert.equal(items[0]!.date?.toISOString(), "2026-12-01T00:00:00.000Z");
+  assert.equal(items[0]!.summary, "Short");
+  assert.match(items[0]!.content, /<p>a <b>b<\/b> c &lt;d<br><\/p>/);
+  assert.equal(items[1]!.link, "https://site.test/feeds/two");
+  assert.equal(items[1]!.content, "<p>Only</p>");
 });
 
 test("Atom text is HTML only if it says so or looks like it", () => {
   const content = (attributes: string, value: string) =>
     parse(`<feed><entry><content ${attributes}>${value}</content></entry></feed>`)
-      .items[0].content;
+      .items[0]!.content;
 
   assert.equal(content('type="text"', "a &lt;b&gt;c&lt;/b&gt;"), "a &lt;b&gt;c&lt;/b&gt;");
   assert.equal(content("", "use List&lt;T&gt; &amp;amp; go"), "use List&lt;T&gt; &amp;amp; go");
@@ -90,9 +90,9 @@ test("RSS 1.0 (RDF)", () => {
 
   assert.equal(title, "Old");
   assert.deepEqual(items.map((i) => i.id), ["https://site.test/1", "https://site.test/2"]);
-  assert.equal(items[0].link, "https://site.test/1");
-  assert.equal(items[0].date?.getUTCFullYear(), 2026);
-  assert.equal(items[0].content, "Text");
+  assert.equal(items[0]!.link, "https://site.test/1");
+  assert.equal(items[0]!.date?.getUTCFullYear(), 2026);
+  assert.equal(items[0]!.content, "Text");
 });
 
 test("goes by the document, not the content type", () => {
@@ -126,7 +126,7 @@ test("removes characters Postgres refuses", () => {
     `<rss><channel><title>${bad}</title><item rdf:about="${bad}"><title>${bad}</title>
      <description>${bad}&amp;#0;</description></item></channel></rss>`
   );
-  const strings = [title, items[0].id, items[0].title, items[0].content, items[0].summary];
+  const strings = [title, items[0]!.id, items[0]!.title, items[0]!.content, items[0]!.summary];
   for (const value of strings) {
     assert.match(value, /^ab.*d/u);
     assert.ok(!value.includes("\0") && value.isWellFormed());
@@ -157,7 +157,7 @@ test("ignores impossible dates", () => {
   const { items } = parse(
     "<rss><channel><item><dc:date>0001-01-01T00:00:00Z</dc:date></item></channel></rss>"
   );
-  assert.equal(items[0].date, null);
+  assert.equal(items[0]!.date, null);
 });
 
 test("hostile documents neither expand nor block", () => {
@@ -170,7 +170,7 @@ test("hostile documents neither expand nor block", () => {
   );
   const { items } = parse(`<!DOCTYPE r [<!ENTITY x SYSTEM "file:///etc/passwd">]>
     <rss><channel><item><title>&x;</title></item></channel></rss>`);
-  assert.equal(items[0].title, "&x;");
+  assert.equal(items[0]!.title, "&x;");
   assert.ok(Date.now() - start < 5_000);
 });
 

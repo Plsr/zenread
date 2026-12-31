@@ -1,51 +1,28 @@
 "use client";
 
 import { ArrowPathIcon } from "@heroicons/react/16/solid";
-import clsx from "clsx";
-import { unstable_rethrow } from "next/navigation";
-import { useState, useTransition } from "react";
 import { refreshFeeds } from "@/actions";
+import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
+import { FormError, useAction } from "../ui/form";
 
 export const RefreshButton = () => {
-  const [pending, startTransition] = useTransition();
-  const [failed, setFailed] = useState(false);
-
-  const refresh = () =>
-    startTransition(async () => {
-      const ok = await refreshFeeds().then(
-        () => true,
-        (error) => {
-          unstable_rethrow(error); // the redirect to sign in
-          return false;
-        }
-      );
-      startTransition(() => setFailed(!ok));
-    });
+  const { error, pending, run } = useAction();
 
   return (
     <>
       <Button
         variant="ghost"
         size="icon"
-        className="size-9 aria-disabled:opacity-50"
+        className="size-9"
         aria-label="Refresh feeds"
         title="Refresh feeds"
-        // Not disabled: that would drop the keyboard focus.
-        aria-disabled={pending}
-        onClick={() => {
-          if (!pending) refresh();
-        }}
+        pending={pending}
+        onClick={() => run(refreshFeeds)}
       >
-        <ArrowPathIcon
-          className={clsx("size-4", pending && "motion-safe:animate-spin")}
-        />
+        <ArrowPathIcon className={cn("size-4", pending && "motion-safe:animate-spin")} />
       </Button>
-      {failed && !pending && (
-        <p role="alert" className="basis-full px-1 text-xs text-destructive lg:px-3">
-          Could not refresh. Try again
-        </p>
-      )}
+      <FormError>{error}</FormError>
     </>
   );
 };
