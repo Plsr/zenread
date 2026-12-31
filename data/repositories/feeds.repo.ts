@@ -33,6 +33,7 @@ export const storeFeed = async (tx: Db, feedId: number, feed: Feed) => {
     lastModified: feed.lastModified,
     nextFetchIn: jitter(HOUR),
     baseUrl: feed.url,
+    siteUrl: feed.siteUrl,
   });
 
   // The first of equal ones wins; one statement cannot update a row twice.

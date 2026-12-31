@@ -16,6 +16,7 @@ export type DisplayDate = { iso: string; label: string };
 export type SidebarFeed = {
   id: number;
   name: string;
+  icon: string; // its address, empty if there is none
   unread: number; // 0 if the user turned counts off
   warning: string; // empty if all is well
   inAll: boolean; // whether the list "All" has its articles

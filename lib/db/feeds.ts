@@ -10,6 +10,8 @@ export type ClaimedFeed = {
   move_due: boolean;
 };
 
+export type ClaimedIcon = { id: number; site_url: string };
+
 // Nobody follows it and nobody saved one of its articles.
 const UNUSED = `NOT EXISTS (SELECT 1 FROM channels WHERE feed_id = feeds.id)
        AND NOT EXISTS (
@@ -77,7 +79,9 @@ export const feeds = (sql: Executor) => ({
            AND EXISTS (SELECT 1 FROM channels WHERE feed_id = feeds.id)
          ORDER BY next_fetch_at LIMIT 1 FOR UPDATE SKIP LOCKED
        )
-       RETURNING id, url, etag, last_modified, error_count, moved_to,
+       -- Without the site's address the whole feed is needed, not a 304.
+       RETURNING id, url, CASE WHEN site_url IS NOT NULL THEN etag END AS etag,
+         CASE WHEN site_url IS NOT NULL THEN last_modified END AS last_modified, error_count, moved_to,
          coalesce(moved_since < now() - interval '24 hours', false) AS move_due`
     );
     return res.rows[0] as ClaimedFeed | undefined;
@@ -92,14 +96,29 @@ export const feeds = (sql: Executor) => ({
       lastModified: string | null;
       nextFetchIn: number; // milliseconds
       baseUrl: string;
+      siteUrl: string;
     }
   ) => {
     await sql.query(
       `UPDATE feeds SET title = $2, etag = $3, last_modified = $4,
          fetched_at = now(), succeeded_at = now(), error = NULL, error_count = 0,
-         next_fetch_at = now() + $5 * interval '1 ms', base_url = $6
+         next_fetch_at = now() + $5 * interval '1 ms', base_url = $6,
+         -- Another site has another icon.
+         icon_fetch_at = CASE WHEN site_url IS DISTINCT FROM $7 THEN now() ELSE icon_fetch_at END,
+         icon = CASE WHEN site_url = $7 THEN icon END,
+         icon_type = CASE WHEN site_url = $7 THEN icon_type END,
+         icon_version = CASE WHEN site_url = $7 THEN icon_version END,
+         site_url = $7
        WHERE id = $1`,
-      [id, feed.title, feed.etag, feed.lastModified, feed.nextFetchIn, feed.baseUrl]
+      [
+        id,
+        feed.title,
+        feed.etag,
+        feed.lastModified,
+        feed.nextFetchIn,
+        feed.baseUrl,
+        feed.siteUrl,
+      ]
     );
   },
 
@@ -154,6 +173,43 @@ export const feeds = (sql: Executor) => ({
       "UPDATE feeds SET url = $2, moved_to = NULL, moved_since = NULL WHERE id = $1",
       [id, url]
     );
+  },
+
+  // Takes the next feed whose icon is due. Without an icon, it is due again
+  // a week later.
+  claimIconDue: async () => {
+    const res = await sql.query<ClaimedIcon>(
+      `UPDATE feeds SET icon_fetch_at = now() + interval '7 days'
+       WHERE id = (
+         SELECT id FROM feeds WHERE icon_fetch_at <= now() AND site_url IS NOT NULL
+           AND EXISTS (SELECT 1 FROM channels WHERE feed_id = feeds.id)
+         ORDER BY icon_fetch_at LIMIT 1 FOR UPDATE SKIP LOCKED
+       )
+       RETURNING id, site_url`
+    );
+    return res.rows[0] as ClaimedIcon | undefined;
+  },
+
+  // Unless the feed has another site by now. Sites rarely change their icon.
+  setIcon: async (
+    { id, site_url }: ClaimedIcon,
+    { body, type }: { body: Buffer; type: string }
+  ) => {
+    await sql.query(
+      `UPDATE feeds SET icon = $3::bytea, icon_type = $4, icon_version = md5($3::bytea),
+         icon_fetch_at = now() + interval '90 days'
+       WHERE id = $1 AND site_url = $2`,
+      [id, site_url, body, type]
+    );
+  },
+
+  findIcon: async (userId: string, channelId: number) => {
+    const res = await sql.query<{ body: Buffer; type: string }>(
+      `SELECT icon AS body, icon_type AS type FROM feeds JOIN channels ON feed_id = feeds.id
+       WHERE channels.id = $1 AND user_id = $2 AND icon IS NOT NULL`,
+      [channelId, userId]
+    );
+    return res.rows[0] as { body: Buffer; type: string } | undefined;
   },
 
   // Makes a clean-up of the articles' feeds wait, or waits for one.
