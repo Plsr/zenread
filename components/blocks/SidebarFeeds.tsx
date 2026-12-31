@@ -14,15 +14,26 @@ type Dragged = { id: number; from: number | null }; // from: its folder, if any
 const DROP_HERE =
   "rounded-md bg-background/50 outline-2 -outline-offset-2 outline-dashed outline-foreground/50";
 
-// The folders and feeds. Feeds can be dragged into and out of folders; for
+// The list in the sidebar. Feeds can be dragged into and out of folders; for
 // keyboards and screen readers, "Move to folder" in FeedMenu does the same.
-export const SidebarFeeds = (props: Pick<Sidebar, "folders" | "feeds">) => {
-  const { folders, feeds } = props;
+export const SidebarFeeds = ({
+  folders,
+  feeds,
+  children,
+}: Pick<Sidebar, "folders" | "feeds"> & {
+  children: React.ReactNode; // the entries above the folders
+}) => {
   const [shown, showMove] = useOptimistic({ folders, feeds }, moveFeed);
   const [, startTransition] = useTransition();
   const [dragged, setDragged] = useState<Dragged | null>(null);
   const [over, setOver] = useState<number | null>(); // undefined: no target
   const [error, setError] = useState("");
+  const [lastFolders, setLastFolders] = useState(folders);
+  // The server sent the sidebar again, so the message may no longer be true.
+  if (folders !== lastFolders) {
+    setLastFolders(folders);
+    setError("");
+  }
 
   const endDrag = () => {
     setDragged(null);
@@ -56,7 +67,7 @@ export const SidebarFeeds = (props: Pick<Sidebar, "folders" | "feeds">) => {
             setOver(undefined);
           },
           onDrop: (event: DragEvent) => {
-            event.preventDefault(); // Firefox would open the link
+            event.preventDefault();
             // The feed's old row is gone before it could get "dragend".
             endDrag();
             move(dragged.id, folderId);
@@ -101,31 +112,33 @@ export const SidebarFeeds = (props: Pick<Sidebar, "folders" | "feeds">) => {
 
   return (
     <>
+      {/* relative, or hidden text for screen readers widens the page. */}
+      <ul className="relative flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain">
+        {children}
+        {shown.folders.map((folder) => (
+          <SidebarFolder
+            key={folder.id}
+            folder={folder}
+            dropTarget={dropTarget(folder.id)}
+          >
+            {renderFeeds(folder.feeds, folder.id)}
+          </SidebarFolder>
+        ))}
+        {(shown.feeds.length > 0 || canLeaveFolder) && (
+          // grow: the empty space below the feeds is part of it.
+          <li {...leaveFolder} className={`grow ${className}`}>
+            {shown.feeds.length > 0 ? (
+              <ul className="flex flex-col gap-1">{renderFeeds(shown.feeds, null)}</ul>
+            ) : (
+              <p className="px-3 py-2 text-sm text-muted-foreground">No folder</p>
+            )}
+          </li>
+        )}
+      </ul>
       {error && (
-        <li role="presentation">
-          <p role="alert" className="px-3 py-2 text-sm text-destructive">
-            {error}
-          </p>
-        </li>
-      )}
-      {shown.folders.map((folder) => (
-        <SidebarFolder
-          key={folder.id}
-          folder={folder}
-          dropTarget={dropTarget(folder.id)}
-        >
-          {renderFeeds(folder.feeds, folder.id)}
-        </SidebarFolder>
-      ))}
-      {(shown.feeds.length > 0 || canLeaveFolder) && (
-        // grow: the empty space below the feeds is part of it.
-        <li {...leaveFolder} className={`grow ${className}`}>
-          {shown.feeds.length > 0 ? (
-            <ul className="flex flex-col gap-1">{renderFeeds(shown.feeds, null)}</ul>
-          ) : (
-            <p className="px-3 py-2 text-sm text-muted-foreground">No folder</p>
-          )}
-        </li>
+        <p role="alert" className="px-3 text-sm text-destructive">
+          {error}
+        </p>
       )}
     </>
   );

@@ -38,8 +38,7 @@ export const ChannelsList = ({ sidebar }: { sidebar: Sidebar }) => {
         popover="auto"
         className="inset-x-3 top-16 bottom-3 h-auto w-auto flex-col gap-2 rounded-lg border bg-desk p-2 text-foreground shadow-sheet -outline-offset-2 open:flex lg:static lg:flex lg:min-h-0 lg:flex-1 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none"
       >
-        {/* relative, or hidden text for screen readers widens the page. */}
-        <ul className="relative flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain">
+        <SidebarFeeds folders={sidebar.folders} feeds={sidebar.feeds}>
           {sidebar.hasFeeds && (
             <li className="flex">
               <SidebarLink list="all" name="All" unread={sidebar.unread} />
@@ -51,8 +50,7 @@ export const ChannelsList = ({ sidebar }: { sidebar: Sidebar }) => {
           <li className="mb-3 flex">
             <SidebarLink list="highlights" name="Highlights" />
           </li>
-          <SidebarFeeds folders={sidebar.folders} feeds={sidebar.feeds} />
-        </ul>
+        </SidebarFeeds>
         <AddChannel variant="outline" />
         <div className="flex flex-col border-t border-foreground/15 pt-2">
           <AccountDialog {...sidebar.account} />
