@@ -14,6 +14,7 @@ type FollowedChannel = {
   broken: boolean; // failing for a while
   succeeded_at: Date | null;
   left_out: string | null; // why new articles are missing, null if none are
+  icon_version: string | null; // null if it has no icon
 };
 
 // There is no Row Level Security: every query for a user must be scoped to
@@ -25,7 +26,7 @@ export const channels = (sql: Executor) => ({
       // The time matters too: pressing refresh during a short outage quickly
       // adds up failures.
       `SELECT channels.id, channels.url, name, succeeded_at IS NOT NULL AS fetched, error, unread,
-         folder_id, hide_after_days, in_all, succeeded_at, left_out,
+         folder_id, hide_after_days, in_all, succeeded_at, left_out, icon_version,
          error_count >= 3 AND coalesce(succeeded_at < now() - interval '3 hours', true) AS broken
        FROM channels JOIN feeds ON feeds.id = feed_id
          LEFT JOIN (

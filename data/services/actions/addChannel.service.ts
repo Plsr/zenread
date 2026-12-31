@@ -3,6 +3,7 @@ import { parseAddress } from "@/lib/feeds/discover";
 import { LoadError } from "@/lib/feeds/LoadError";
 import { addChannel as saveChannel, listChannels } from "@/data/repositories/channels.repo";
 import { getFeedTitle } from "@/data/repositories/feeds.repo";
+import { loadIcons } from "@/data/repositories/icons.repo";
 import { claim, HOUR } from "@/data/repositories/limits.repo";
 import { loadFeed, loadFeedOrLinks } from "@/data/repositories/remoteFeeds.repo";
 import type { FeedLink, Result } from "@/lib/types";
@@ -80,9 +81,9 @@ export const addChannel = async (
   try {
     const name = title.slice(0, 200) || new URL(url).host;
     const saved = await saveChannel(userId, url, name, feed);
-    return saved === "full"
-      ? { error: "account-full" }
-      : { data: { channelId: saved } };
+    if (saved === "full") return { error: "account-full" };
+    void loadIcons(); // shows up with the next change of the page
+    return { data: { channelId: saved } };
   } catch (error) {
     console.error("Failed to save feed", error);
     return { error: "failed" };

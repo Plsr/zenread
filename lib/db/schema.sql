@@ -80,6 +80,14 @@ alter table feeds add column if not exists moved_since timestamptz;
 -- Why the last answer was not stored completely, null if it was
 alter table feeds add column if not exists left_out text;
 
+-- The website of the feed, null until the feed was loaded since this column
+-- exists, and its icon. The version is a hash of the icon.
+alter table feeds add column if not exists site_url text;
+alter table feeds add column if not exists icon bytea;
+alter table feeds add column if not exists icon_type text;
+alter table feeds add column if not exists icon_version text;
+alter table feeds add column if not exists icon_fetch_at timestamptz not null default now();
+
 -- Fills in the feed of a new subscription. A trigger, so it also covers the old
 -- version of the app, which knows no feeds and still runs during a deploy.
 alter table channels add column if not exists feed_id integer references feeds (id);
