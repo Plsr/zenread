@@ -104,7 +104,9 @@ export const addHighlight = (
       FROM ${accessible(userId)} AND items.id = ${itemId}`;
     if (!item) throw new UserError("This article is no longer available");
 
-    await sql`DELETE FROM highlights WHERE user_id = ${userId} AND id = ANY (${replaces}::int[])`;
+    await sql`
+      DELETE FROM highlights
+      WHERE user_id = ${userId} AND item_id = ${itemId} AND id = ANY (${replaces}::int[])`;
     const { id } = only(await sql<{ id: number }>`
       INSERT INTO highlights
         (user_id, item_id, quote, position, note, title, link, feed_name, published_at)

@@ -1,5 +1,6 @@
 "use server";
 
+import { isAPIError } from "better-auth/api";
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect, RedirectType, unstable_rethrow } from "next/navigation";
@@ -186,7 +187,8 @@ export const verifyOtp = async (email: string, otp: string) =>
   toResult(async () => {
     try {
       await auth.signInEmailOTP({ body: { email, otp } });
-    } catch {
+    } catch (error) {
+      if (!isAPIError(error)) throw error; // the database, not the code
       throw new UserError("That code didn’t work. Check it or request a new one.");
     }
     (await cookies()).delete(EMAIL_COOKIE);
