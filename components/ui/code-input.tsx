@@ -60,10 +60,12 @@ export const CodeInput = ({
 
   const handleKeyDown = (index: number, e: React.KeyboardEvent) => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    if (e.key === "Backspace" && !value[index] && index > 0) {
+    if (e.key === "Backspace") {
+      // Not left to the browser: after a click the caret can be before the digit
       e.preventDefault();
-      if (!readOnly) setBox(index - 1, "");
-      focusBox(index - 1);
+      const box = value[index] ? index : Math.max(index - 1, 0);
+      if (!readOnly) setBox(box, "");
+      focusBox(box);
     } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
       e.preventDefault();
       const next = index + (e.key === "ArrowLeft" ? -1 : 1);
