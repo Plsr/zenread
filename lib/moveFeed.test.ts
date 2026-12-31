@@ -7,6 +7,7 @@ const feed = (id: number, unread: number): SidebarFeed => ({
   id,
   unread,
   name: `Feed ${id}`,
+  icon: "",
   warning: "",
   inAll: true,
   hideAfterDays: null,

@@ -6,10 +6,12 @@ import { useParams, usePathname } from "next/navigation";
 import type { DragEventHandler } from "react";
 import { closeFeeds } from "@/lib/focus";
 import { withoutHidden } from "@/lib/list";
+import { FeedIcon } from "./FeedIcon";
 
 export const SidebarLink = ({
   list,
   name,
+  icon,
   unread,
   warning,
   isFolder,
@@ -18,6 +20,7 @@ export const SidebarLink = ({
 }: {
   list: string; // see lib/list.ts, or another page in /channel
   name: string;
+  icon?: string; // of a feed, empty if it has none
   unread?: number; // not shown if 0
   warning?: string; // may be empty; for screen readers, others see an icon
   isFolder?: boolean;
@@ -41,6 +44,7 @@ export const SidebarLink = ({
         isFolder ? "font-semibold" : "aria-[current]:font-medium"
       }`}
     >
+      {icon !== undefined && <FeedIcon name={name} icon={icon} />}
       <bdi className="min-w-0 flex-1 truncate">{name}</bdi>
       {warning && (
         <>
