@@ -2,6 +2,7 @@ import { MagnifyingGlassIcon } from "@heroicons/react/16/solid";
 import Link from "next/link";
 import type { Sidebar, SidebarFeed } from "@/lib/types";
 import { Button } from "../ui/button";
+import { ScrollArea } from "../ui/scroll-area";
 import { AccountDialog } from "./AccountDialog";
 import { AddChannel } from "./AddChannel";
 import { FeedMenu } from "./FeedMenu";
@@ -58,28 +59,31 @@ export const ChannelsList = ({ sidebar }: { sidebar: Sidebar }) => {
         tabIndex={-1}
         aria-label="Feeds"
         popover="auto"
-        className="inset-x-3 top-16 bottom-3 h-auto w-auto flex-col gap-2 rounded-lg border bg-desk p-2 text-foreground shadow-sheet -outline-offset-2 open:flex lg:static lg:flex lg:min-h-0 lg:flex-1 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none"
+        className="inset-x-3 top-16 bottom-3 h-auto w-auto flex-col gap-2 rounded-lg border bg-desk p-2 text-foreground shadow-sheet -outline-offset-2 open:flex lg:static lg:flex lg:min-h-0 lg:flex-1 lg:rounded-none lg:overflow-visible lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none"
       >
-        {/* relative, or hidden text for screen readers widens the page. */}
-        <ul className="relative flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain">
-          {sidebar.hasFeeds && (
+        {/* The scrollbar lies in the padding, not on the menus of the feeds. */}
+        <ScrollArea className="-mr-2 lg:-mr-3">
+          {/* relative, or hidden text for screen readers widens the page. */}
+          <ul className="relative flex flex-col gap-1 pr-3">
+            {sidebar.hasFeeds && (
+              <li className="flex">
+                <SidebarLink list="all" name="All" unread={sidebar.unread} />
+              </li>
+            )}
             <li className="flex">
-              <SidebarLink list="all" name="All" unread={sidebar.unread} />
+              <SidebarLink list="saved" name="Saved" />
             </li>
-          )}
-          <li className="flex">
-            <SidebarLink list="saved" name="Saved" />
-          </li>
-          <li className="mb-3 flex">
-            <SidebarLink list="highlights" name="Highlights" />
-          </li>
-          {sidebar.folders.map((folder) => (
-            <SidebarFolder key={folder.id} folder={folder}>
-              {renderFeeds(folder.feeds, folder.id)}
-            </SidebarFolder>
-          ))}
-          {renderFeeds(sidebar.feeds, null)}
-        </ul>
+            <li className="mb-3 flex">
+              <SidebarLink list="highlights" name="Highlights" />
+            </li>
+            {sidebar.folders.map((folder) => (
+              <SidebarFolder key={folder.id} folder={folder}>
+                {renderFeeds(folder.feeds, folder.id)}
+              </SidebarFolder>
+            ))}
+            {renderFeeds(sidebar.feeds, null)}
+          </ul>
+        </ScrollArea>
         <AddChannel variant="outline" />
         <div className="flex flex-col border-t border-foreground/15 pt-2">
           <AccountDialog {...sidebar.account} />
