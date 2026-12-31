@@ -113,6 +113,7 @@ They build on these parts of `lib/`:
 - Dark mode follows the OS setting (`prefers-color-scheme`); there is no theme switch. Use the colour tokens in `app/globals.css`, which meet WCAG AA in both themes.
 - The app looks like ink on paper: a flat sheet (`sheet-flat` in `app/globals.css`) lies on a desk (`bg-desk`), without gradients or shadows. Only dialogs and menus have a shadow (`sheet`, `shadow-sheet`), since they lie above it. What is read is set in Literata (`font-serif`), controls in Inter. `mark`, ballpoint blue, is only for what is unread, open, saved or switched on, for links and quotes in articles, and for the handles of selected text. `marker`, yellow, is only for highlights.
 - Columns and pages that scroll use `ScrollArea` (`components/ui/scroll-area.tsx`), which draws its scrollbar over the content, so keep the last 12px at the edge free of buttons.
+- Emails look like the app, but mail programs know neither its CSS nor its fonts. `lib/signInEmail.ts` therefore repeats the colours of `app/globals.css`; change both together. Mails load nothing from the web, and always have a plain text version too.
 - Dialogs render into the body (`useBody` in `components/ui/dialog.tsx`), because the feeds are a popover on small screens and hide everything inside them when they close.
 
 ## Known problems
