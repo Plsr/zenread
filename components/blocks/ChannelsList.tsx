@@ -1,36 +1,15 @@
 import { MagnifyingGlassIcon } from "@heroicons/react/16/solid";
 import Link from "next/link";
-import type { Sidebar, SidebarFeed } from "@/lib/types";
+import type { Sidebar } from "@/lib/types";
 import { Button } from "../ui/button";
 import { AccountDialog } from "./AccountDialog";
 import { AddChannel } from "./AddChannel";
-import { FeedMenu } from "./FeedMenu";
 import { RefreshButton } from "./RefreshButton";
-import { SidebarFolder } from "./SidebarFolder";
+import { SidebarFeeds } from "./SidebarFeeds";
 import { SidebarLink } from "./SidebarLink";
 
 // A column on large screens. Below lg a top bar, whose button opens the feeds.
 export const ChannelsList = ({ sidebar }: { sidebar: Sidebar }) => {
-  const renderFeeds = (feeds: SidebarFeed[], folderId: number | null) =>
-    feeds.map((feed) => (
-      <li key={feed.id} className="flex items-center">
-        <SidebarLink
-          list={String(feed.id)}
-          name={feed.name}
-          unread={feed.unread}
-          warning={feed.warning}
-        />
-        <FeedMenu
-          id={feed.id}
-          name={feed.name}
-          folderId={folderId}
-          folders={sidebar.folders}
-          inAll={feed.inAll}
-          hideAfterDays={feed.hideAfterDays}
-        />
-      </li>
-    ));
-
   return (
     <aside className="flex shrink-0 items-center gap-2 p-3 lg:min-h-0 lg:flex-col lg:items-stretch">
       <div className="flex flex-1 flex-wrap items-center gap-1 lg:flex-none lg:justify-between">
@@ -72,12 +51,7 @@ export const ChannelsList = ({ sidebar }: { sidebar: Sidebar }) => {
           <li className="mb-3 flex">
             <SidebarLink list="highlights" name="Highlights" />
           </li>
-          {sidebar.folders.map((folder) => (
-            <SidebarFolder key={folder.id} folder={folder}>
-              {renderFeeds(folder.feeds, folder.id)}
-            </SidebarFolder>
-          ))}
-          {renderFeeds(sidebar.feeds, null)}
+          <SidebarFeeds folders={sidebar.folders} feeds={sidebar.feeds} />
         </ul>
         <AddChannel variant="outline" />
         <div className="flex flex-col border-t border-foreground/15 pt-2">
