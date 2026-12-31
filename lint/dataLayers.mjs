@@ -20,7 +20,7 @@ const MAY_IMPORT = {
 const SUFFIXES = { services: ".service", repositories: ".repo" };
 
 const HINTS = {
-  services: "Move shared logic to data/context.",
+  services: "Move shared logic to a repository, or to data/context if it needs several.",
   context: "Only services and other contexts may use it.",
   repositories: "Only services and data/context may use them.",
   db: "Only repositories may use it.",
