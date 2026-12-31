@@ -23,6 +23,7 @@
   --color-card-foreground: hsl(var(--card-foreground));
   --color-desk: hsl(var(--desk));
   --color-mark: hsl(var(--mark));
+  --color-marker: hsl(var(--marker));
   --font-serif: var(--font-literata), ui-serif, Georgia, serif;
   --shadow-sheet: var(--sheet-shadow);
   --radius-lg: var(--radius);
@@ -63,6 +64,8 @@
     --ring: 30 12% 13%;
     /* Ballpoint blue, for what is unread, open or saved */
     --mark: 217 58% 40%;
+    /* Text marker, for highlights. ::highlight below repeats it. */
+    --marker: 46 89% 74%;
 
     --radius: 5px;
 
@@ -104,6 +107,7 @@
       --input: 34 6% 50%;
       --ring: 40 18% 89%;
       --mark: 214 75% 74%;
+      --marker: 44 71% 24%;
 
       --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .096 0 0 0 -.024'/%3E%3C/filter%3E%3Crect width='320' height='320' filter='url(%23g)'/%3E%3C/svg%3E");
       --sheet-shadow: 0 0 0 1px hsl(40 20% 90% / 0.07);
@@ -154,4 +158,35 @@
 @utility sheet-flat {
   background: var(--grain) hsl(var(--background));
   border: 1px solid hsl(var(--border));
+}
+
+/* Ranges in the open article, see ArticleText.tsx. Without variables, which not
+   every browser resolves here. */
+::highlight(marked) {
+  background-color: hsl(46 89% 74%);
+}
+::highlight(noted) {
+  background-color: hsl(46 89% 74%);
+  text-decoration: underline 2px hsl(43 100% 27%);
+}
+::highlight(found) {
+  background-color: hsl(43 86% 58%);
+}
+::highlight(chosen) {
+  background-color: hsl(216 74% 85%);
+}
+@media (prefers-color-scheme: dark) {
+  ::highlight(marked) {
+    background-color: hsl(44 71% 24%);
+  }
+  ::highlight(noted) {
+    background-color: hsl(44 71% 24%);
+    text-decoration: underline 2px hsl(45 82% 68%);
+  }
+  ::highlight(found) {
+    background-color: hsl(44 75% 32%);
+  }
+  ::highlight(chosen) {
+    background-color: hsl(216 42% 32%);
+  }
 }

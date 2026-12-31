@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import { getChannels, getFolders } from "@/data/context/channels";
+import { getMutes } from "@/data/context/mutes";
 import { getUser } from "@/data/context/session";
 import { getSettings } from "@/data/context/settings";
 import { feedName } from "@/lib/feeds/display";
@@ -13,11 +15,13 @@ export const getReaderLayout = async (): Promise<
   const user = await getUser();
   if (!user) return { error: "unauthenticated" };
 
-  const [channels, folders, { showCounts, shortcuts }] = await Promise.all([
+  const [channels, folders, settings, mutes] = await Promise.all([
     getChannels(user.id),
     getFolders(user.id),
     getSettings(user.id),
+    getMutes(user.id),
   ]);
+  const { showCounts, shortcuts, unreadOnly } = settings;
   const feedsIn = (folderId: number | null): SidebarFeed[] =>
     channels
       .filter((channel) => channel.folder_id === folderId)
@@ -53,6 +57,24 @@ export const getReaderLayout = async (): Promise<
         };
       }),
       feeds: feedsIn(null),
+      listsVersion: createHash("sha256")
+        .update(
+          JSON.stringify([
+            user.id,
+            unreadOnly,
+            showCounts,
+            mutes.map(({ id }) => id),
+            folders.map(({ id, name }) => [id, name]),
+            channels.map((channel) => [
+              channel.id,
+              feedName(channel),
+              channel.folder_id,
+              channel.in_all,
+              channel.hide_after_days,
+            ]),
+          ])
+        )
+        .digest("base64"),
       account: { email: user.email, showCounts, shortcuts },
     },
   };

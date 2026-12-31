@@ -7,6 +7,7 @@ import { type Executor, pool } from "./client";
 import { feeds } from "./feeds";
 import { folders } from "./folders";
 import { heartbeat } from "./heartbeat";
+import { highlights } from "./highlights";
 import { items } from "./items";
 import { itemStates } from "./itemStates";
 import { createLimiter } from "./limiter";
@@ -26,6 +27,7 @@ const createDb = (sql: Executor) => ({
   feeds: feeds(sql),
   folders: folders(sql),
   heartbeat: heartbeat(sql),
+  highlights: highlights(sql),
   items: items(sql),
   itemStates: itemStates(sql),
   mutes: mutes(sql),

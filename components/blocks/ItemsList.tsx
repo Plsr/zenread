@@ -2,23 +2,38 @@
 
 import Link from "next/link";
 import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
-import { unstable_rethrow, useSelectedLayoutSegment } from "next/navigation";
-import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
-import { loadMore, markAllRead, setUnreadOnly } from "@/actions";
+import { unstable_rethrow } from "next/navigation";
+import {
+  useEffect,
+  useMemo,
+  useOptimistic,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  useTransition,
+} from "react";
+import { createPortal } from "react-dom";
+import { loadMore, markAllRead, setUnreadOnly, undoMarkAllRead } from "@/actions";
 import { focusFirst } from "@/lib/focus";
+import { onReport } from "@/lib/itemChange";
+import { keptLists } from "@/lib/keptLists";
 import { mergeRows, withoutHidden } from "@/lib/list";
+import { type MarkedAll, markedAll } from "@/lib/markedAll";
 import type { ListDetails } from "@/lib/types";
 import { Button } from "../ui/button";
+import { EntryActions } from "./EntryActions";
 import { ArticleDate } from "./feed";
+import { useKeepList, useListsVersion } from "./KeptLists";
+import type { ListStatus } from "./ListPane";
+import { ListRows } from "./ListRows";
+import { useNext } from "./useNext";
 
 type Props = Omit<ListDetails, "problem" | "leftOut"> & {
   listId: string;
+  details: ListDetails; // all of it, to keep for the next visit
+  status: ListStatus;
   notice?: React.ReactNode; // above the articles
 };
-
-// ReadState reports here, since the server only sends the first page again.
-export const READ_EVENT = "zenread:read";
-export type ReadEvent = CustomEvent<{ id: number; read: boolean }>;
 
 // "Show" and "Hide" replace the list, and with it the link that was used.
 let toggledHidden = false;
@@ -27,50 +42,75 @@ const headerButton =
   "px-2 text-xs aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:bg-transparent";
 
 export const ItemsList = (props: Props) => {
-  const { listId, title, page, newest, hasUnread, unreadOnly } = props;
+  const { listId, details, status, title, page, newest, hasUnread, unreadOnly } = props;
   const { old, muted, showCounts, showHidden, emptyMessage, notice } = props;
   const hidden = old + muted;
-  const openId = useSelectedLayoutSegment();
-  const [shown, setShown] = useState({ ...page, page, restart: false });
+  const [shown, setShown] = useState({
+    ...page,
+    page,
+    restart: false,
+    isKept: status !== "fresh",
+  });
+  // With "Unread only", an article read before a reload is not in the list: go on
+  // with the first unread one.
+  const { openId, nextId, atEnd } = useNext(
+    shown.rows.map(({ id }) => id),
+    unreadOnly ? 0 : undefined
+  );
   const [pending, startTransition] = useTransition();
-  const [error, setError] = useState("");
+  const [{ error, during }, setFailure] = useState({ error: "", during: 0 });
+  const setError = (error: string) => setFailure({ error, during: openId });
   const [switchedOn, setSwitchedOn] = useOptimistic(unreadOnly);
   const focusNext = useRef<number>(undefined);
+  const version = useListsVersion();
+  const list = withoutHidden(listId);
+  const last = useSyncExternalStore(markedAll.subscribe, markedAll.get, () => undefined);
+  const undo = last?.list === list && last.version === version ? last : undefined;
 
   // The server sent the list again, for example because an article was read.
   if (shown.page !== page) {
     const restart = shown.restart || shown.scope !== page.scope;
     setShown({
-      ...(restart ? page : mergeRows(shown, page, unreadOnly)),
+      ...(restart ? page : mergeRows(shown, page, unreadOnly && (shown.isKept ? "read" : "all"))),
       scope: page.scope,
       page,
       restart: false,
+      isKept: false,
     });
   }
 
-  useEffect(() => {
-    const update = (event: Event) => {
-      const { id, read } = (event as ReadEvent).detail;
-      setShown((shown) => ({
-        ...shown,
-        rows: shown.rows.map((row) => (row.id === id ? { ...row, read } : row)),
-      }));
-    };
-    window.addEventListener(READ_EVENT, update);
-    return () => window.removeEventListener(READ_EVENT, update);
-  }, []);
+  const { rows, more, scope } = shown;
+  const content = useMemo(
+    () => ({ details: { ...details, page: { rows, more, scope } } }),
+    [details, rows, more, scope]
+  );
+  useKeepList(listId, pending || status !== "fresh" ? null : content);
 
-  // "Show more" disappears at the end of the list, so focus moves on.
+  useEffect(
+    () =>
+      onReport((id, change) =>
+        setShown((shown) => ({
+          ...shown,
+          rows: shown.rows.map((row) => (row.id === id ? { ...row, ...change } : row)),
+        }))
+      ),
+    []
+  );
+
+  // "Show more" disappears at the end of the list, so focus moves on. On small
+  // screens an open article hides the list: then its "Next" loaded the articles.
   useEffect(() => {
     if (focusNext.current === undefined) return;
-    document.getElementById(`item-${focusNext.current}`)?.focus();
+    const row = document.getElementById(`item-${focusNext.current}`);
+    if (row?.getClientRects().length) row.focus();
+    else row?.click();
     focusNext.current = undefined;
   }, [shown.rows]);
 
   useEffect(() => {
     if (toggledHidden) focusFirst("toggle-hidden", "unread-only");
-    toggledHidden = false;
-  }, []);
+    if (status !== "loading") toggledHidden = false; // else it is replaced soon
+  }, [status]);
 
   // The action may return an error message.
   const run = (action: () => Promise<string | void>) => {
@@ -86,17 +126,39 @@ export const ItemsList = (props: Props) => {
     });
   };
 
-  const markAll = () =>
+  // For actions that change articles beyond the first page, which is all that the
+  // server sends again.
+  const runAndRestart = (feeds: typeof newest, action: () => Promise<string | void>) =>
     run(async () => {
+      keptLists.forgetRelated(feeds);
       setShown((shown) => ({ ...shown, restart: true }));
       let failed = true;
       try {
-        const message = await markAllRead(newest, showHidden);
+        const message = await action();
         failed = Boolean(message);
         return message;
       } finally {
         if (failed) setShown((shown) => ({ ...shown, restart: false }));
       }
+    });
+
+  const markAll = () =>
+    runAndRestart(newest, async () => {
+      const before = [...markedAll.opened].filter((id) => id !== openId);
+      const result = await markAllRead(newest, showHidden);
+      if ("error" in result) return result.error;
+      const { marked } = result;
+      if (marked === null) return; // an earlier one can still be undone
+      before.forEach((id) => markedAll.opened.delete(id));
+      markedAll.set({ version, list, marked, newest });
+    });
+
+  const undoMarkAll = ({ marked, newest }: MarkedAll) =>
+    runAndRestart(newest, async () => {
+      await undoMarkAllRead(marked, [...markedAll.opened]);
+      // Its button disappears.
+      document.getElementById("mark-all-read")?.focus();
+      markedAll.clear();
     });
 
   const showMore = () =>
@@ -139,6 +201,7 @@ export const ItemsList = (props: Props) => {
               aria-busy={pending}
               onCheckedChange={(checked) =>
                 run(() => {
+                  keptLists.forgetAll();
                   setSwitchedOn(checked);
                   return setUnreadOnly(checked);
                 })
@@ -150,6 +213,7 @@ export const ItemsList = (props: Props) => {
             Unread only
           </label>
           <Button
+            id="mark-all-read"
             variant="ghost"
             size="sm"
             className={headerButton}
@@ -159,6 +223,21 @@ export const ItemsList = (props: Props) => {
             Mark all as read
           </Button>
         </div>
+      </div>
+      <div role="status">
+        {undo && (
+          <p className="border-b pr-4 pl-7 py-2 text-xs text-muted-foreground">
+            Articles marked as read{" "}
+            <button
+              type="button"
+              aria-disabled={pending}
+              onClick={() => undoMarkAll(undo)}
+              className="ml-1 cursor-pointer font-medium text-foreground underline underline-offset-4 aria-disabled:cursor-default aria-disabled:opacity-50"
+            >
+              Undo
+            </button>
+          </p>
+        )}
       </div>
       {(hidden > 0 || showHidden) && (
         <p className="border-b pr-4 pl-7 py-2 text-xs text-muted-foreground first-letter:uppercase">
@@ -190,19 +269,36 @@ export const ItemsList = (props: Props) => {
           {error}
         </p>
       )}
+      {/* Where the open article hides the list, its "Next" may have failed. */}
+      {error &&
+        during > 0 &&
+        during === openId &&
+        createPortal(
+          <p
+            role="alert"
+            className="absolute inset-x-0 bottom-full border-t bg-background px-4 py-2 text-sm text-destructive lg:hidden"
+          >
+            {error}
+          </p>,
+          document.getElementById("article-bar") ?? document.body
+        )}
       {notice}
       {shown.rows.length === 0 && emptyMessage && (
         <p className="py-4 pr-4 pl-7 text-sm text-muted-foreground">{emptyMessage}</p>
       )}
-      <ul className="min-h-0 flex-1 divide-y overflow-y-auto overscroll-contain">
-        {shown.rows.map(({ id, read, title, feedName, date, excerpt }) => (
-          <li key={id}>
+      <ListRows listId={listId} status={status}>
+        {shown.rows.map(({ id, read, saved, title, feedName, date, excerpt }) => (
+          <li
+            key={id}
+            className="hover:bg-accent/50 has-[[aria-current]]:bg-accent/80 has-[[aria-current]]:shadow-[inset_3px_0_hsl(var(--mark))]"
+          >
             <Link
               id={`item-${id}`}
               href={`/channel/${listId}/${id}`}
-              aria-current={openId === String(id) ? "page" : undefined}
+              aria-current={openId === id ? "page" : undefined}
+              data-next={nextId === id || undefined}
               data-read={read || undefined}
-              className="relative block pr-4 pl-7 py-3 wrap-anywhere -outline-offset-2 hover:bg-accent/50 aria-[current]:bg-accent/80 aria-[current]:shadow-[inset_3px_0_hsl(var(--mark))]"
+              className="relative block pr-4 pl-7 py-3 wrap-anywhere -outline-offset-2"
             >
               {!read && (
                 <>
@@ -218,7 +314,7 @@ export const ItemsList = (props: Props) => {
                 className={`mb-1 font-serif leading-snug ${
                   !read
                     ? "font-semibold"
-                    : openId === String(id)
+                    : openId === id
                       ? "font-medium"
                       : "text-foreground/70"
                 }`}
@@ -235,23 +331,26 @@ export const ItemsList = (props: Props) => {
                 </p>
               )}
             </Link>
+            {openId === id && <EntryActions list={listId} itemId={id} saved={saved} />}
           </li>
         ))}
         {shown.more && (
           <li className="p-3">
             <Button
               id="show-more"
+              data-next={atEnd || undefined}
               variant="outline"
               size="sm"
               className="w-full aria-disabled:opacity-50"
-              aria-disabled={pending}
-              onClick={showMore}
+              // The page about to replace this list would not have the new rows.
+              aria-disabled={pending || status === "loading"}
+              onClick={() => status !== "loading" && showMore()}
             >
               {pending ? "Loading…" : "Show more"}
             </Button>
           </li>
         )}
-      </ul>
+      </ListRows>
     </>
   );
 };

@@ -35,6 +35,8 @@ export type Sidebar = {
   folders: SidebarFolder[];
   feeds: SidebarFeed[]; // outside of any folder
   account: Account;
+  // Changes with the user and what decides which articles their lists have
+  listsVersion: string;
 };
 
 type ListedArticle = {
@@ -47,6 +49,7 @@ type ListedArticle = {
 
 export type ListRow = ListedArticle & {
   read: boolean;
+  saved: boolean;
   sort: number; // the date it is sorted by, see lib/list.ts
 };
 
@@ -94,6 +97,23 @@ export type ArticleDetails = {
   teaser: { kind: Teaser; site: string } | null;
   read: boolean;
   saved: boolean;
+};
+
+export type Highlight = {
+  id: number;
+  quote: string; // empty for a note on the whole article
+  position: number; // see lib/articleText.ts
+  note: string; // may be empty
+};
+
+export type HighlightedArticle = {
+  id: number;
+  listId: string | null; // to open the article in, null if it is not available
+  title: string;
+  feedName: string;
+  date: DisplayDate | null;
+  link: string; // may be empty
+  highlights: Highlight[];
 };
 
 export type SearchResult = {

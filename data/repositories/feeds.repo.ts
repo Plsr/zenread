@@ -129,6 +129,7 @@ const moveFeed = async (
 
   const pairs = await tx.items.match(id, newId);
   await tx.itemStates.copy(id, pairs);
+  await tx.highlights.move(pairs);
   await tx.items.remove(pairs.map((pair) => pair.old_id));
 
   // As for a new subscription, all but the newest of the others count as read.

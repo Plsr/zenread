@@ -1,16 +1,17 @@
 import { toArticleDetails } from "@/data/context/articleDetails";
 import { getListName } from "@/data/context/lists";
 import { getUserId } from "@/data/context/session";
+import { listItemHighlights } from "@/data/repositories/highlights.repo";
 import { findItem } from "@/data/repositories/items.repo";
 import { withoutHidden } from "@/lib/list";
-import type { ArticleDetails, Result } from "@/lib/types";
+import type { ArticleDetails, Highlight, Result } from "@/lib/types";
 
 export const getArticlePage = async (
   listId: string,
   itemId: number
 ): Promise<
   Result<
-    { article: ArticleDetails; listName: string },
+    { article: ArticleDetails; highlights: Highlight[]; listName: string },
     "unauthenticated" | "list-not-found" | "article-not-found"
   >
 > => {
@@ -28,5 +29,6 @@ export const getArticlePage = async (
 
   const article = toArticleDetails(item);
   if (withoutHidden(listId) === String(item.channel_id)) article.feedName = "";
-  return { data: { article, listName } };
+  const highlights = await listItemHighlights(userId, itemId);
+  return { data: { article, highlights, listName } };
 };

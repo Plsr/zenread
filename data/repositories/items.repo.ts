@@ -60,7 +60,7 @@ export const setRead = (userId: string, itemId: number, read: boolean) =>
 
 // Which of these articles the user has no room to save, not counting those that
 // are saved already. Lock the feeds first, in the same order as addChannel.
-const withoutRoom = async (tx: Db, userId: string, itemIds: number[]) => {
+export const withoutRoom = async (tx: Db, userId: string, itemIds: number[]) => {
   await tx.users.lock(userId);
   const items = await tx.items.sizesToSave(userId, itemIds);
   const fits = fitting(
@@ -121,10 +121,16 @@ export const markFeedRead = (
 
 // Pass what getNewest returned with the list the user saw: ids only grow within
 // a feed, so articles that arrived since stay unread, whatever their date.
-// Hidden articles stay unread too, unless the list showed them.
+// Hidden articles stay unread too, unless the list showed them. Returns what
+// undoMarkAllRead needs, or null if nothing was unread.
 export const markAllRead = (
   userId: string,
   newest: [number, number][],
   showHidden: boolean,
   mutedIds: number[]
 ) => db.itemStates.markAllRead(userId, newest, showHidden, mutedIds);
+
+// Makes the articles unread that one markAllRead marked, given what it returned.
+// Those opened since then stay read.
+export const undoMarkAllRead = (userId: string, marked: number, openedSince: number[]) =>
+  db.itemStates.undoMarkAllRead(userId, marked, openedSince);
