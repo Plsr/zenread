@@ -63,7 +63,7 @@ export const ChannelsList = ({ sidebar }: { sidebar: Sidebar }) => {
         {/* The scrollbar lies in the padding, not on the menus of the feeds. */}
         <ScrollArea className="-mr-2 lg:-mr-3">
           {/* relative, or hidden text for screen readers widens the page. */}
-          <ul className="relative flex flex-col gap-1 pr-2 lg:pr-3">
+          <ul className="relative flex flex-col gap-1 pr-3">
             {sidebar.hasFeeds && (
               <li className="flex">
                 <SidebarLink list="all" name="All" unread={sidebar.unread} />
