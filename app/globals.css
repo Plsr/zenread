@@ -127,6 +127,10 @@
   body:has(.bg-desk) {
     background: hsl(var(--desk));
   }
+  /* Where the browser draws the scrollbar. ScrollArea has its own. */
+  html {
+    scrollbar-color: hsl(var(--input)) transparent;
+  }
   /* The default ring is a low-contrast orange in Chrome on Android. */
   :focus-visible {
     outline-color: hsl(var(--ring));

@@ -36,7 +36,7 @@ export const ChannelsList = ({ sidebar }: { sidebar: Sidebar }) => {
         tabIndex={-1}
         aria-label="Feeds"
         popover="auto"
-        className="inset-x-3 top-16 bottom-3 h-auto w-auto flex-col gap-2 rounded-lg border bg-desk p-2 text-foreground shadow-sheet -outline-offset-2 open:flex lg:static lg:flex lg:min-h-0 lg:flex-1 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none"
+        className="inset-x-3 top-16 bottom-3 h-auto w-auto flex-col gap-2 rounded-lg border bg-desk p-2 text-foreground shadow-sheet -outline-offset-2 open:flex lg:static lg:flex lg:min-h-0 lg:flex-1 lg:rounded-none lg:overflow-visible lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none"
       >
         <SidebarFeeds folders={sidebar.folders} feeds={sidebar.feeds}>
           {sidebar.hasFeeds && (

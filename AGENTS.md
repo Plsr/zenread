@@ -36,7 +36,7 @@ Agents have their own ordinary account on the production app, for checking a fea
 - Deployed on Coolify from `docker-compose.yml` (standalone Next.js image from `Dockerfile`). Production Postgres is a separate Coolify database, reached through `DATABASE_URL` over the external `coolify` Docker network
 - GitHub Actions (`.github/workflows/ci.yml`) checks pull requests and `main`, then asks Coolify to deploy `main`. A new required variable in `docker-compose.yml` also needs a value in its `stack` job
 - Tailwind CSS 4 (configured in `app/globals.css`, there is no `tailwind.config`)
-- UI SDK (`@ui-sdk/react`) for behaviour: dialogs, menus and the switch. It has no styles of its own; ours are in `components/ui/dialog.tsx`, `OptionsMenu.tsx` and `ItemsList.tsx`. Before using it, read `node_modules/@ui-sdk/react/docs/llms.txt`, then only the pages you need
+- UI SDK (`@ui-sdk/react`) for behaviour: dialogs, menus, the switch and scrollbars. It has no styles of its own; ours are in `components/ui/dialog.tsx`, `components/ui/scroll-area.tsx`, `OptionsMenu.tsx` and `ItemsList.tsx`. Before using it, read `node_modules/@ui-sdk/react/docs/llms.txt`, then only the pages you need
 
 ## Layout
 
@@ -112,6 +112,8 @@ They build on these parts of `lib/`:
 - Modules under test import each other as `./name.ts`, not with the `@/` alias, because Node runs them directly.
 - Dark mode follows the OS setting (`prefers-color-scheme`); there is no theme switch. Use the colour tokens in `app/globals.css`, which meet WCAG AA in both themes.
 - The app looks like ink on paper: a flat sheet (`sheet-flat` in `app/globals.css`) lies on a desk (`bg-desk`), without gradients or shadows. Only dialogs and menus have a shadow (`sheet`, `shadow-sheet`), since they lie above it. What is read is set in Literata (`font-serif`), controls in Inter. `mark`, ballpoint blue, is only for what is unread, open, saved or switched on, for links and quotes in articles, and for the handles of selected text. `marker`, yellow, is only for highlights.
+- Columns and pages that scroll use `ScrollArea` (`components/ui/scroll-area.tsx`), which draws its scrollbar over the content, so keep the last 12px at the edge free of buttons.
+- Emails look like the app, but mail programs know neither its CSS nor its fonts. `lib/signInEmail.ts` therefore repeats the colours of `app/globals.css`; change both together. Mails load nothing from the web, and always have a plain text version too.
 - Dialogs render into the body (`useBody` in `components/ui/dialog.tsx`), because the feeds are a popover on small screens and hide everything inside them when they close.
 
 ## Known problems
@@ -124,7 +126,7 @@ Security:
 ## Dependency limits
 
 - `typescript` stays on 6.0: `typescript-eslint` does not support 7 yet.
-- `@ui-sdk/react` and `@ui-sdk/core` are in beta and may change with any release, so both are pinned to the same exact version. After an update, check dialogs, menus and the switch by hand.
+- `@ui-sdk/react` and `@ui-sdk/core` are in beta and may change with any release, so both are pinned to the same exact version. After an update, check dialogs, menus, the switch and scrollbars by hand.
 - `eslint` stays on 9: plugins in `eslint-config-next` do not support 10 yet.
 - `@types/node` follows the minimum Node version (22), not the newest release.
 

@@ -5,6 +5,7 @@ import { type DragEvent, useOptimistic, useState, useTransition } from "react";
 import { moveChannel } from "@/actions";
 import { moveFeed } from "@/lib/moveFeed";
 import type { Sidebar, SidebarFeed } from "@/lib/types";
+import { ScrollArea } from "../ui/scroll-area";
 import { FeedMenu } from "./FeedMenu";
 import { SidebarFolder } from "./SidebarFolder";
 import { SidebarLink } from "./SidebarLink";
@@ -113,29 +114,32 @@ export const SidebarFeeds = ({
 
   return (
     <>
-      {/* relative, or hidden text for screen readers widens the page. */}
-      <ul className="relative flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain">
-        {children}
-        {shown.folders.map((folder) => (
-          <SidebarFolder
-            key={folder.id}
-            folder={folder}
-            dropTarget={dropTarget(folder.id)}
-          >
-            {renderFeeds(folder.feeds, folder.id)}
-          </SidebarFolder>
-        ))}
-        {(shown.feeds.length > 0 || canLeaveFolder) && (
-          // grow: the empty space below the feeds is part of it.
-          <li {...leaveFolder} className={`grow ${className}`}>
-            {shown.feeds.length > 0 ? (
-              <ul className="flex flex-col gap-1">{renderFeeds(shown.feeds, null)}</ul>
-            ) : (
-              <p className="px-3 py-2 text-sm text-muted-foreground">No folder</p>
-            )}
-          </li>
-        )}
-      </ul>
+      {/* The scrollbar lies in the padding, not on the menus of the feeds. */}
+      <ScrollArea className="-mr-2 lg:-mr-3">
+        {/* relative, or hidden text for screen readers widens the page. */}
+        <ul className="relative flex flex-col gap-1 pr-3">
+          {children}
+          {shown.folders.map((folder) => (
+            <SidebarFolder
+              key={folder.id}
+              folder={folder}
+              dropTarget={dropTarget(folder.id)}
+            >
+              {renderFeeds(folder.feeds, folder.id)}
+            </SidebarFolder>
+          ))}
+          {(shown.feeds.length > 0 || canLeaveFolder) && (
+            // Larger while it can be a target, so that it is easy to hit.
+            <li {...leaveFolder} className={`${canLeaveFolder ? "min-h-24" : ""} ${className}`}>
+              {shown.feeds.length > 0 ? (
+                <ul className="flex flex-col gap-1">{renderFeeds(shown.feeds, null)}</ul>
+              ) : (
+                <p className="px-3 py-2 text-sm text-muted-foreground">No folder</p>
+              )}
+            </li>
+          )}
+        </ul>
+      </ScrollArea>
       {error && (
         <p role="alert" className="px-3 text-sm text-destructive">
           {error}
