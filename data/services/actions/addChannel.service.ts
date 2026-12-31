@@ -1,3 +1,4 @@
+import { loadIcons } from "@/data/context/icons";
 import { getUserId } from "@/data/context/session";
 import { parseAddress } from "@/lib/feeds/discover";
 import { LoadError } from "@/lib/feeds/LoadError";
@@ -80,9 +81,9 @@ export const addChannel = async (
   try {
     const name = title.slice(0, 200) || new URL(url).host;
     const saved = await saveChannel(userId, url, name, feed);
-    return saved === "full"
-      ? { error: "account-full" }
-      : { data: { channelId: saved } };
+    if (saved === "full") return { error: "account-full" };
+    void loadIcons(); // shows up with the next change of the page
+    return { data: { channelId: saved } };
   } catch (error) {
     console.error("Failed to save feed", error);
     return { error: "failed" };
