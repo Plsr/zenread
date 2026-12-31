@@ -1,7 +1,7 @@
 import type { Viewport } from "next";
 import Link from "next/link";
 import { buttonClass } from "@/components/ui/button";
-import { getUser } from "@/server/auth";
+import { isSignedIn } from "@/server/auth";
 
 // The theme colours match --desk in globals.css.
 export const viewport: Viewport = {
@@ -18,7 +18,7 @@ const features = [
 ];
 
 export default async function LandingPage() {
-  const user = await getUser();
+  const signedIn = await isSignedIn();
 
   return (
     <main
@@ -40,10 +40,10 @@ export default async function LandingPage() {
               sites you follow.
             </p>
             <Link
-              href={user ? "/channel" : "/login"}
+              href={signedIn ? "/channel" : "/login"}
               className={buttonClass({ size: "lg", className: "mt-9 text-base" })}
             >
-              {user ? "Go to your feeds" : "Sign in"}
+              {signedIn ? "Go to your feeds" : "Sign in"}
             </Link>
           </div>
         </div>

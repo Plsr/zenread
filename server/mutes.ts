@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { UserError } from "@/lib/errors";
+import { signedIn } from "./auth";
 import { limiter, lockUser, sql, transaction, only } from "./db";
 
 type Mute = {
@@ -17,6 +18,8 @@ export const getMutes = cache((userId: string) =>
   sql<Mute>`
     SELECT id, word, channel_id FROM mutes WHERE user_id = ${userId} ORDER BY lower(word), id`
 );
+
+export const getMyMutes = signedIn(getMutes);
 
 const limited = limiter({
   running: 3,
@@ -39,7 +42,7 @@ export const getMutedIds = cache(async (userId: string) => {
 });
 
 // Without a channel, for all feeds. Adding a word twice changes nothing.
-export const addMute = (userId: string, text: string, channelId: number | null) => {
+export const addMute = signedIn((userId: string, text: string, channelId: number | null) => {
   // Postgres refuses control characters and halves of characters.
   const word = text.toWellFormed().normalize("NFC").replace(/[\s\p{Cc}]+/gu, " ").trim();
   if (word.length > 100) throw new UserError("Enter at most 100 characters");
@@ -71,7 +74,8 @@ export const addMute = (userId: string, text: string, channelId: number | null) 
       INSERT INTO mutes (user_id, word, channel_id) VALUES (${userId}, ${word}, ${channelId})
       ON CONFLICT DO NOTHING`;
   });
-};
+});
 
-export const removeMute = (userId: string, id: number) =>
-  sql`DELETE FROM mutes WHERE id = ${id} AND user_id = ${userId}`;
+export const removeMute = signedIn((userId: string, id: number) =>
+  sql`DELETE FROM mutes WHERE id = ${id} AND user_id = ${userId}`
+);

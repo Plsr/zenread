@@ -1,16 +1,15 @@
 "use server";
 
-import { isAPIError } from "better-auth/api";
 import { revalidatePath } from "next/cache";
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { redirect, RedirectType, unstable_rethrow } from "next/navigation";
 import { UserError } from "@/lib/errors";
 import { isId } from "@/lib/highlightInput";
 import { parseList } from "@/lib/list";
-import type { Highlight, Newest, Result } from "@/lib/types";
+import type { Highlight, Result } from "@/lib/types";
 import * as account from "@/server/account";
 import * as articles from "@/server/articles";
-import { auth, EMAIL_COOKIE, requireUser, sendCode } from "@/server/auth";
+import { EMAIL_COOKIE, endSession, sendCode, signIn } from "@/server/auth";
 import * as channels from "@/server/channels";
 import * as highlights from "@/server/highlights";
 import * as mutes from "@/server/mutes";
@@ -30,19 +29,17 @@ const toResult = async <T,>(run: () => Promise<T>): Promise<Result<T>> => {
   }
 };
 
-// An action that changes nothing on the page. The first argument of `run` is the
-// signed-in user, the others come from the browser: check what the types promise.
+// An action that changes nothing on the page. Its arguments come from the browser:
+// check what the types promise. The functions in server/ check who is signed in.
 const quietAction =
-  <Args extends unknown[], T>(run: (userId: string, ...args: Args) => Promise<T>) =>
-  async (...args: Args) => {
-    const user = await requireUser();
-    return toResult(() => run(user.id, ...args));
-  };
+  <Args extends unknown[], T>(run: (...args: Args) => Promise<T>) =>
+  async (...args: Args) =>
+    toResult(() => run(...args));
 
-const action = <Args extends unknown[], T>(run: (userId: string, ...args: Args) => Promise<T>) =>
-  quietAction(async (userId: string, ...args: Args) => {
+const action = <Args extends unknown[], T>(run: (...args: Args) => Promise<T>) =>
+  quietAction(async (...args: Args) => {
     try {
-      return await run(userId, ...args);
+      return await run(...args);
     } finally {
       revalidatePath("/", "layout"); // clears the browser's copy, also before a redirect
     }
@@ -54,54 +51,54 @@ const field = (formData: FormData, name: string) => {
   return typeof value === "string" ? value.replaceAll("\0", "").trim() : "";
 };
 
-export const addChannel = action((userId, formData: FormData) =>
-  channels.addChannel(userId, field(formData, "feedUrl"))
+export const addChannel = action((formData: FormData) =>
+  channels.addChannel(field(formData, "feedUrl"))
 );
 
-export const importOpml = action(async (userId, formData: FormData) => {
+export const importOpml = action(async (formData: FormData) => {
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) throw new UserError("Choose an OPML file");
-  return channels.importOpml(userId, Buffer.from(await file.arrayBuffer()));
+  return channels.importOpml(Buffer.from(await file.arrayBuffer()));
 });
 
 export const refreshFeeds = action(channels.refreshAll);
 
 export const retryFeed = action(channels.retryFeed);
 
-export const renameChannel = action((userId, id: number, formData: FormData) =>
-  channels.renameChannel(userId, id, field(formData, "name"))
+export const renameChannel = action((id: number, formData: FormData) =>
+  channels.renameChannel(id, field(formData, "name"))
 );
 
-export const removeChannel = action(async (userId, id: number, isOpen: boolean) => {
-  await channels.removeChannel(userId, id);
+export const removeChannel = action(async (id: number, isOpen: boolean) => {
+  await channels.removeChannel(id);
   // Replaces the history entry: going back to a removed feed is a dead end.
   if (isOpen) redirect("/channel", RedirectType.replace);
 });
 
 // The field "folder" is the id of a folder, "new" for one called "name", or empty
 // for none.
-export const moveChannel = action((userId, id: number, formData: FormData) => {
+export const moveChannel = action((id: number, formData: FormData) => {
   const folder = field(formData, "folder");
   if (folder === "new") {
-    return channels.moveChannel(userId, id, { kind: "new", name: field(formData, "name") });
+    return channels.moveChannel(id, { kind: "new", name: field(formData, "name") });
   }
   const folderId = Number(folder);
-  return channels.moveChannel(userId, id, folderId ? { kind: "folder", id: folderId } : { kind: "none" });
+  return channels.moveChannel(id, folderId ? { kind: "folder", id: folderId } : { kind: "none" });
 });
 
-export const setDisplay = action((userId, id: number, formData: FormData) =>
-  channels.setDisplay(userId, id, {
+export const setDisplay = action((id: number, formData: FormData) =>
+  channels.setDisplay(id, {
     inAll: formData.has("inAll"),
     days: field(formData, "days"),
   })
 );
 
-export const renameFolder = action((userId, id: number, formData: FormData) =>
-  channels.renameFolder(userId, id, field(formData, "name"))
+export const renameFolder = action((id: number, formData: FormData) =>
+  channels.renameFolder(id, field(formData, "name"))
 );
 
-export const removeFolder = action(async (userId, id: number, isOpen: boolean) => {
-  await channels.removeFolder(userId, id);
+export const removeFolder = action(async (id: number, isOpen: boolean) => {
+  await channels.removeFolder(id);
   if (isOpen) redirect("/channel/all", RedirectType.replace);
 });
 
@@ -109,14 +106,12 @@ export const setFolderCollapsed = quietAction(channels.setFolderCollapsed);
 
 // Called by the opened article, not by its page: a GET must not change anything,
 // since links are prefetched and feed images can point at our URLs.
-export const markRead = action((userId, itemId: number) =>
-  articles.setRead(userId, itemId, true)
-);
+export const markRead = action((itemId: number) => articles.setRead(itemId, true));
 
 // Back to the list, because an open article counts as read. Pass null as the list
 // if the article is not open.
-export const markUnread = action(async (userId, listId: string | null, itemId: number) => {
-  await articles.setRead(userId, itemId, false);
+export const markUnread = action(async (listId: string | null, itemId: number) => {
+  await articles.setRead(itemId, false);
   if (listId === null) return;
   redirect(`/channel/${parseList(listId) ? listId : ""}`, RedirectType.replace);
 });
@@ -124,8 +119,8 @@ export const markUnread = action(async (userId, listId: string | null, itemId: n
 // After "confirm", nothing changed yet: ask the user and call again with
 // `confirmed`, which leaves the article.
 export const saveArticle = action(
-  async (userId, itemId: number, change: { saved: boolean; confirmed: boolean }) => {
-    const outcome = await articles.saveArticle(userId, itemId, change);
+  async (itemId: number, change: { saved: boolean; confirmed: boolean }) => {
+    const outcome = await articles.saveArticle(itemId, change);
     if (change.confirmed) redirect("/channel/saved", RedirectType.replace);
     return outcome;
   }
@@ -133,20 +128,18 @@ export const saveArticle = action(
 
 // `replaces` are highlights that this one covers.
 export const addHighlight = action(
-  (userId, itemId: number, highlight: Omit<Highlight, "id">, replaces: number[]) =>
-    highlights.addHighlight(userId, itemId, highlight, replaces.filter(isId))
+  (itemId: number, highlight: Omit<Highlight, "id">, replaces: number[]) =>
+    highlights.addHighlight(itemId, highlight, replaces.filter(isId))
 );
 
 export const setNote = action(highlights.setNote);
 
-export const removeHighlight = action(async (userId, id: number) => {
-  await highlights.removeHighlight(userId, id);
+export const removeHighlight = action(async (id: number) => {
+  await highlights.removeHighlight(id);
 });
 
 // Returns what to pass to undoMarkAllRead, null if nothing was unread.
-export const markAllRead = action((userId, newest: Newest, showHidden: boolean) =>
-  articles.markAllRead(userId, newest, showHidden)
-);
+export const markAllRead = action(articles.markAllRead);
 
 export const undoMarkAllRead = action(articles.undoMarkAllRead);
 
@@ -155,25 +148,23 @@ export const loadMore = quietAction(articles.getMoreRows);
 export const setSetting = action(account.setSetting);
 
 // The field "feed" is the id of a subscription, or empty for all feeds.
-export const mute = action((userId, formData: FormData) =>
-  mutes.addMute(userId, field(formData, "word"), Number(field(formData, "feed")) || null)
+export const mute = action((formData: FormData) =>
+  mutes.addMute(field(formData, "word"), Number(field(formData, "feed")) || null)
 );
 
 export const unmute = action(mutes.removeMute);
 
-export const createAppPassword = action(async (userId, formData: FormData) => {
+export const createAppPassword = action(async (formData: FormData) => {
   const name = field(formData, "name");
-  return { name, password: await account.addAppPassword(userId, name) };
+  return { name, password: await account.addAppPassword(name) };
 });
 
 export const deleteAppPassword = action(account.removeAppPassword);
 
 export const signOut = async () => {
-  await auth.signOut({ headers: await headers() });
+  await endSession();
   redirect("/login");
 };
-
-
 
 export const sendOtp = async (formData: FormData) =>
   toResult(async () => {
@@ -185,12 +176,7 @@ export const sendOtp = async (formData: FormData) =>
 // Signs in, creating the user if new.
 export const verifyOtp = async (email: string, otp: string) =>
   toResult(async () => {
-    try {
-      await auth.signInEmailOTP({ body: { email, otp } });
-    } catch (error) {
-      if (!isAPIError(error)) throw error; // the database, not the code
-      throw new UserError("That code didn’t work. Check it or request a new one.");
-    }
+    await signIn(email, otp);
     (await cookies()).delete(EMAIL_COOKIE);
     redirect("/channel");
   });

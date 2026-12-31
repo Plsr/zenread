@@ -1,14 +1,12 @@
 import type { Metadata } from "next";
 import { ImportForm } from "@/components/blocks/ImportForm";
 import { SubPage } from "@/components/blocks/SubPage";
-import { requireUser } from "@/server/auth";
-import { getChannels } from "@/server/channels";
+import { getMyChannels } from "@/server/channels";
 
 export const metadata: Metadata = { title: "Import and export" };
 
 export default async function OpmlPage() {
-  const { id } = await requireUser();
-  const { length } = await getChannels(id);
+  const { length } = await getMyChannels();
 
   return (
     <SubPage title="Import and export">

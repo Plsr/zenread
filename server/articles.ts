@@ -8,6 +8,7 @@ import { type FeedList, parseList, withoutHidden } from "@/lib/list";
 import type { ArticleDetails, ListPage, ListRow, ListView, Newest } from "@/lib/types";
 import { accessible, FOLLOWED, hidden, muted, NAME, OLD, savingRoom, SIZE } from "./access";
 import { getSettings } from "./account";
+import { signedIn } from "./auth";
 import { type Channel, getChannels, getFolders, problemOf } from "./channels";
 import { claim, fragment, HOUR, lockUser, type Sql, sql, transaction, when } from "./db";
 import { getMutedIds, getMutes } from "./mutes";
@@ -26,7 +27,7 @@ const inList = (userId: string, list: FeedList) => {
 };
 
 // The name of the list, or undefined if the user has no such list
-export const getListName = async (userId: string, listId: string) => {
+const findListName = async (userId: string, listId: string) => {
   const list = parseList(listId);
   switch (list?.kind) {
     case undefined:
@@ -41,6 +42,8 @@ export const getListName = async (userId: string, listId: string) => {
       return (await getChannels(userId)).find(({ id }) => id === list.id)?.name;
   }
 };
+
+export const getListName = signedIn(findListName);
 
 const PAGE = 100;
 
@@ -89,7 +92,7 @@ const getRows = async (
 
 // The next page of a list. The first comes with the list itself. unreadOnly is as
 // in the rows shown; the setting may have changed since.
-export const getMoreRows = async (
+export const getMoreRows = signedIn(async (
   userId: string,
   listId: string,
   after: Place,
@@ -103,10 +106,10 @@ export const getMoreRows = async (
   if (list && list.kind !== "saved") {
     const mutedIds = list.showHidden ? [] : await getMutedIds(userId);
     const page = await getRows(userId, list, { unreadOnly, mutedIds, after });
-    if (page.rows.length > 0 || (await getListName(userId, listId))) return page;
+    if (page.rows.length > 0 || (await findListName(userId, listId))) return page;
   }
   throw new UserError("This list does not exist any more");
-};
+});
 
 // Newest saved first, also those of feeds the user no longer follows
 const getSaved = async (userId: string) => {
@@ -214,11 +217,11 @@ const getFeedList = async (
   };
 };
 
-export const getList = async (userId: string, listId: string): Promise<ListView> => {
+export const getList = signedIn(async (userId: string, listId: string): Promise<ListView> => {
   const list = parseList(listId);
   if (list?.kind === "saved") return { kind: "saved", articles: await getSaved(userId) };
 
-  const title = await getListName(userId, listId);
+  const title = await findListName(userId, listId);
   if (!list || title === undefined) {
     const kind = listId.startsWith("folder-") ? "Folder" : "Feed";
     return { kind: "error", message: `${kind} not found.` };
@@ -229,10 +232,10 @@ export const getList = async (userId: string, listId: string): Promise<ListView>
     if (error instanceof UserError) return { kind: "error", message: error.message };
     throw error;
   }
-};
+});
 
 // Undefined if the user has no such article in this list
-export const getArticle = async (
+export const getArticle = signedIn(async (
   userId: string,
   listId: string,
   itemId: number
@@ -272,7 +275,7 @@ export const getArticle = async (
     body: html === null ? null : { html, direction: textDirection(html) },
     teaser: kind && { kind, site: new URL(link).hostname.replace(/^www\./, "") },
   };
-};
+});
 
 // Marks articles as read or saved, or not. Unread keeps the row, so that
 // start_channels does not mark it read again. What is already set keeps its time.
@@ -295,8 +298,9 @@ export const setState = async (
     RETURNING item_id`;
 };
 
-export const setRead = (userId: string, itemId: number, read: boolean) =>
-  setState(sql, userId, [itemId], "read", read);
+export const setRead = signedIn((userId: string, itemId: number, read: boolean) =>
+  setState(sql, userId, [itemId], "read", read)
+);
 
 // Call this before saving articles. Returns those the user has no room to save, not
 // counting those that are saved already. Locks the feeds and the user: a clean-up
@@ -325,7 +329,7 @@ export const lockForSaving = async (sql: Sql, userId: string, itemIds: number[])
 
 // Unsaving an article of a feed the user no longer follows makes it unavailable,
 // so without `confirmed`, this changes nothing and returns "confirm".
-export const saveArticle = (
+export const saveArticle = signedIn((
   userId: string,
   itemId: number,
   { saved, confirmed }: { saved: boolean; confirmed: boolean }
@@ -347,13 +351,13 @@ export const saveArticle = (
     const changed = await setState(sql, userId, [itemId], "saved", saved);
     if (changed.length === 0) throw new UserError("This article is no longer available");
     return "done";
-  });
+  }));
 
 // Pass `newest` from the list the user saw: ids only grow within a feed, so
 // articles that arrived since stay unread, whatever their date. Hidden articles
 // stay unread too, unless the list showed them. Returns what undoMarkAllRead
 // needs, or null if nothing was unread.
-export const markAllRead = async (userId: string, newest: Newest, showHidden: boolean) => {
+export const markAllRead = signedIn(async (userId: string, newest: Newest, showHidden: boolean) => {
   const mutedIds = showHidden ? [] : await getMutedIds(userId);
   const [result] = await sql<{ marked: number }>`
     WITH marked AS (
@@ -379,12 +383,12 @@ export const markAllRead = async (userId: string, newest: Newest, showHidden: bo
     SELECT (extract(epoch FROM now()) * 1000000)::float8 AS marked
     WHERE EXISTS (SELECT FROM marked)`;
   return result?.marked ?? null;
-};
+});
 
 // Pass what markAllRead returned. Articles opened since then stay read. Rows that it
 // added are deleted again, unless the article was saved since: with a row, an
 // article is never hidden for its age.
-export const undoMarkAllRead = async (userId: string, marked: number, opened: number[]) => {
+export const undoMarkAllRead = signedIn(async (userId: string, marked: number, opened: number[]) => {
   const added = fragment`timestamptz 'epoch' + ${marked}::float8 * interval '1 microsecond'`;
   await sql`
     WITH added AS (
@@ -396,4 +400,4 @@ export const undoMarkAllRead = async (userId: string, marked: number, opened: nu
     WHERE user_id = ${userId} AND item_id <> ALL (${opened}::int[])
       AND (read_at = ${added} + interval '1 microsecond'
         OR saved_at IS NOT NULL AND read_at = ${added})`;
-};
+});

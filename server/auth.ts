@@ -1,6 +1,7 @@
 import "server-only";
 import { betterAuth } from "better-auth";
 import { nextCookies } from "better-auth/next-js";
+import { isAPIError } from "better-auth/api";
 import { emailOTP } from "better-auth/plugins";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -21,7 +22,7 @@ const sendCodeEmail = async (email: string, otp: string) => {
   });
 };
 
-export const { api: auth } = betterAuth({
+const { api: auth } = betterAuth({
   database: pool,
   session: { expiresIn: 60 * 60 * 24 * 30 },
   plugins: [
@@ -32,12 +33,23 @@ export const { api: auth } = betterAuth({
 });
 
 // Once per request, though layouts and their page all ask.
-export const getUser = cache(
+const getUser = cache(
   async () => (await auth.getSession({ headers: await headers() }))?.user
 );
 
-// For every page and action that is not public
 export const requireUser = async () => (await getUser()) ?? redirect("/login");
+
+// Makes a function for pages and actions out of one that needs the user's id. They
+// cannot get an id themselves (ESLint checks this), so nobody can forget to sign
+// them in, or pass the id of someone else.
+export const signedIn =
+  <Args extends unknown[], T>(run: (userId: string, ...args: Args) => T | Promise<T>) =>
+  async (...args: Args) =>
+    run((await requireUser()).id, ...args);
+
+// For pages that show something without asking for data
+export const isSignedIn = async () => Boolean(await getUser());
+export const requireSignIn = signedIn(() => undefined);
 
 // Returns the address the code went to. better-auth's rate limiter does not see
 // these calls, hence the cooldown here.
@@ -75,4 +87,18 @@ export const sendCode = async (email: string) => {
     throw error;
   }
   return address;
+};
+
+// Creates the user if new.
+export const signIn = async (email: string, otp: string) => {
+  try {
+    await auth.signInEmailOTP({ body: { email, otp } });
+  } catch (error) {
+    if (!isAPIError(error)) throw error; // the database, not the code
+    throw new UserError("That code didn’t work. Check it or request a new one.");
+  }
+};
+
+export const endSession = async () => {
+  await auth.signOut({ headers: await headers() });
 };

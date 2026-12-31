@@ -1,4 +1,4 @@
-import { getUser } from "@/server/auth";
+import { isSignedIn } from "@/server/auth";
 import { getIcon } from "@/server/icons";
 
 const nothing = (status: number) =>
@@ -7,12 +7,11 @@ const nothing = (status: number) =>
 type Context = { params: Promise<{ channelId: string }> };
 
 export const GET = async (_request: Request, { params }: Context) => {
-  const user = await getUser();
-  if (!user) return nothing(401);
+  if (!(await isSignedIn())) return nothing(401);
 
   const { channelId } = await params;
   // Postgres raises an error for anything else.
-  const icon = /^\d{1,9}$/.test(channelId) && (await getIcon(user.id, Number(channelId)));
+  const icon = /^\d{1,9}$/.test(channelId) && (await getIcon(Number(channelId)));
   if (!icon) return nothing(404);
 
   return new Response(new Uint8Array(icon.body), {

@@ -3,15 +3,13 @@ import { MuteForm } from "@/components/blocks/MuteForm";
 import { RemoveButton } from "@/components/blocks/RemoveButton";
 import { SubPage } from "@/components/blocks/SubPage";
 import { unmute } from "@/actions";
-import { requireUser } from "@/server/auth";
-import { getChannels } from "@/server/channels";
-import { getMutes } from "@/server/mutes";
+import { getMyChannels } from "@/server/channels";
+import { getMyMutes } from "@/server/mutes";
 
 export const metadata: Metadata = { title: "Muted words" };
 
 export default async function MutePage() {
-  const { id } = await requireUser();
-  const [channels, mutes] = await Promise.all([getChannels(id), getMutes(id)]);
+  const [channels, mutes] = await Promise.all([getMyChannels(), getMyMutes()]);
   const names = new Map(channels.map(({ id, name }) => [id, name]));
 
   return (

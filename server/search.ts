@@ -5,6 +5,7 @@ import { searchText } from "@/lib/feeds/searchText";
 import { oneAtATime } from "@/lib/once";
 import type { SearchResult } from "@/lib/types";
 import { accessible, NAME } from "./access";
+import { signedIn } from "./auth";
 import { fragment, limiter, transaction } from "./db";
 
 export const MAX_RESULTS = 50; // with this many, there may be more
@@ -23,7 +24,7 @@ const TEXT = fragment`coalesce(nullif(search_text, ''), excerpt)`;
 // the user types is read as an operator. The parts of a literal word need not
 // follow each other in the index, because it does not know the positions in long
 // texts; strpos has the last say.
-export const searchItems = async (userId: string, text: string): Promise<SearchResult[]> => {
+export const searchItems = signedIn(async (userId: string, text: string): Promise<SearchResult[]> => {
   const query = parseQuery(text);
   const { literal, other } = query;
   if (literal.length + other.length === 0) return [];
@@ -85,7 +86,7 @@ export const searchItems = async (userId: string, text: string): Promise<SearchR
       .map((text, i) => ({ text, isMatch: i % 2 === 1 }))
       .filter(({ text }) => text),
   }));
-};
+});
 
 // Prepares one new or changed article for the search. Locks it, so that its text
 // cannot change meanwhile. Returns false if there is none left.

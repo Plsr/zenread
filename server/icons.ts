@@ -4,6 +4,7 @@ import { decodeBody } from "@/lib/feeds/feed";
 import { decodeDataUrl, findIcons, imageType } from "@/lib/feeds/icon";
 import { oneAtATime } from "@/lib/once";
 import { fetchUrl } from "@/lib/web/fetchUrl";
+import { signedIn } from "./auth";
 import { isDatabaseFull, sql } from "./db";
 
 type ClaimedIcon = { id: number; site_url: string };
@@ -69,7 +70,7 @@ export const loadIcons = oneAtATime("Loading icons", () =>
 );
 
 // The icon of a feed the user follows
-export const getIcon = async (
+export const getIcon = signedIn(async (
   userId: string,
   channelId: number
 ): Promise<{ body: Buffer; type: string } | undefined> => {
@@ -77,4 +78,4 @@ export const getIcon = async (
     SELECT icon AS body, icon_type AS type FROM feeds JOIN channels ON feed_id = feeds.id
     WHERE channels.id = ${channelId} AND user_id = ${userId} AND icon IS NOT NULL`;
   return icon;
-};
+});

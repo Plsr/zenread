@@ -53,9 +53,9 @@ This code was once more than a third longer. Keep it small:
 
 | Folder | Holds |
 | --- | --- |
-| `app/` | Pages and routes. They call `requireUser()`, then functions from `server/`, and pass the data on as props |
+| `app/` | Pages and routes. They call functions from `server/` and pass the data on as props |
 | `actions.ts` | All Server Actions: read the form, call one function from `server/`, revalidate, redirect |
-| `server/` | What needs the database, the session or background work: one file per subject, with its SQL in it. `components/` and `lib/` must not import it (ESLint checks this) |
+| `server/` | What needs the database, the session or background work: one file per subject, with its SQL in it. It is the only way to the data, and checks who is signed in. `components/` and `lib/` must not import it (ESLint checks this) |
 | `lib/` | Helpers without database or session, and `types.ts`, the shapes that pages and components see. Only `lib/web/fetchUrl.ts` and `lib/feeds/load.ts` use the network |
 | `components/blocks/`, `components/ui/` | Components of the app, and general ones |
 
@@ -67,7 +67,7 @@ This code was once more than a third longer. Keep it small:
 
 ## How it works
 
-- **Auth:** `sendCode` (`server/auth.ts`) emails a code (at most one a minute per address) and stores the address in the `zenread.otp.email` cookie; `verifyOtp` exchanges the code for a session, creating the user if new. Sessions are rows in Postgres. There is no auth API route: everything on the web goes through Server Actions, which skip better-auth's rate limiter. Every page calls `requireUser()` itself: layouts do not run again when a link is followed.
+- **Auth:** `sendCode` (`server/auth.ts`) emails a code (at most one a minute per address) and stores the address in the `zenread.otp.email` cookie; `verifyOtp` exchanges the code for a session, creating the user if new. Sessions are rows in Postgres. There is no auth API route: everything on the web goes through Server Actions, which skip better-auth's rate limiter. Every page needs the check itself, since layouts do not run again when a link is followed: calling a function from `server/` does it, and pages without data call `requireSignIn()`.
 - **Data:** `feeds` and `items` are stored once and shared by all users. `channels` is a user's subscription to a feed, unique per user and URL; a trigger sets its `feed_id` and creates the feed. `item_states` holds read and saved times per user; an article is unread without a `read_at`. Plus `otp_cooldown`, `rate_limits` and better-auth's tables.
 - **Refreshing:** a loop in the app process looks for due feeds (`next_fetch_at`) every minute and writes `heartbeat`. Feeds are due hourly, failing ones less often (up to a day). `claimFeed` reserves a feed, so several processes can run at once. Pages only read the database. A feed counts as broken (`server/channels.ts`) after three failures in a row and three hours without success.
 - **Icons:** `loadIcons` (`server/icons.ts`) looks for the icon of a feed's website (`feeds.site_url`) once the feed is added, again after 90 days, or after a week if there was none. The refresh loop and `addChannel` call it. Icons are stored in `feeds` and served by `/feed-icon/<channel id>`, so that sites do not see who reads them. They are files from strangers, SVGs included: keep the response headers of that route.
@@ -96,7 +96,7 @@ This code was once more than a third longer. Keep it small:
 - **Caching:** nothing is cached between requests. Actions that change what pages show call `revalidatePath("/", "layout")` to clear the browser's copy.
 - **Visited lists:** the browser keeps every list that was open (`lib/keptLists.ts`, in memory only) and shows it at once on the next visit, from `channel/(list)/loading.tsx`, while the server sends it again. So whatever the reader changes must reach the kept lists too: pass every change of an article to `report`. Everything else that decides what lists contain, such as settings and muted words, belongs in `listsVersion` (`getSidebar`); lists kept under another version, or for another user, are never shown.
 - **Database schema:** `server/schema.sql` runs on every server start and is retried until it succeeds, so requests wait while the database is down. Every statement must be safe to re-run (`IF NOT EXISTS`). Changing an existing table needs an `ALTER TABLE ... IF NOT EXISTS` style statement. Upgrading better-auth may require schema changes.
-- **Authorization:** there is no Row Level Security. Every page, route and action checks who is signed in. Every query on user data must filter by the signed-in user's id; queries on `feeds` and `items` must go through that user's `channels` or `item_states`.
+- **Authorization:** there is no Row Level Security. The check is in `server/`: what pages, routes and actions call is wrapped in `signedIn` (`server/auth.ts`), which signs in and adds the user's id as the first argument. Functions that take a `userId` are for other files in `server/`, such as the phone apps' API, which signs in with app passwords. ESLint keeps `requireUser`, `signedIn` and the database out of `app/` and `actions.ts`, so no user id is at hand there; never make one from a request. A new function in `server/` that a page calls and that touches user data must use `signedIn` or `requireUser`. Every query on user data must filter by the signed-in user's id; queries on `feeds` and `items` must go through that user's `channels` or `item_states`.
 
 ## Conventions
 

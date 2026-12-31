@@ -7,7 +7,7 @@ import { FormError } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { UserError } from "@/lib/errors";
 import type { SearchResult } from "@/lib/types";
-import { requireUser } from "@/server/auth";
+import { requireSignIn } from "@/server/auth";
 import { MAX_RESULTS, searchItems } from "@/server/search";
 
 export const metadata: Metadata = { title: "Search" };
@@ -37,8 +37,8 @@ const ResultLink = ({ result }: { result: SearchResult }) => (
   </Link>
 );
 
-const Results = async ({ userId, query }: { userId: string; query: string }) => {
-  const results = await searchItems(userId, query).catch((error: unknown) => {
+const Results = async ({ query }: { query: string }) => {
+  const results = await searchItems(query).catch((error: unknown) => {
     if (error instanceof UserError) return error.message;
     throw error;
   });
@@ -66,7 +66,7 @@ const Results = async ({ userId, query }: { userId: string; query: string }) => 
 type Props = { searchParams: Promise<{ q?: string | string[] }> };
 
 export default async function SearchPage({ searchParams }: Props) {
-  const { id } = await requireUser();
+  await requireSignIn();
   const query = [(await searchParams).q ?? ""].flat().join(" ").trim();
 
   return (
@@ -84,7 +84,7 @@ export default async function SearchPage({ searchParams }: Props) {
         />
         <Button>Search</Button>
       </form>
-      {query && <Results userId={id} query={query} />}
+      {query && <Results query={query} />}
     </SubPage>
   );
 }

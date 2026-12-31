@@ -10,6 +10,7 @@ import { parseOpml, toOpml } from "@/lib/feeds/opml";
 import type { FeedProblem, ImportResult, Sidebar, SidebarFeed } from "@/lib/types";
 import { hidden, NAME } from "./access";
 import { getSettings } from "./account";
+import { requireUser, signedIn } from "./auth";
 import { claim, codeOf, DAY, fragment, HOUR, sql, transaction, when, only } from "./db";
 import { refreshDue, refreshDueBriefly, storeFeed } from "./feeds";
 import { loadIcons } from "./icons";
@@ -61,6 +62,8 @@ export const getChannels = cache(async (userId: string) =>
   )
 );
 
+export const getMyChannels = signedIn(getChannels);
+
 export const getFolders = cache((userId: string) =>
   sql<{ id: number; name: string; collapsed: boolean }>`
     SELECT id, name, collapsed FROM folders WHERE user_id = ${userId} ORDER BY lower(name), id`
@@ -84,7 +87,8 @@ const WARNINGS = { failing: "not updating", incomplete: "new articles are missin
 const totalUnread = (feeds: { unread: number }[]) =>
   feeds.reduce((sum, { unread }) => sum + unread, 0);
 
-export const getSidebar = async (user: { id: string; email: string }): Promise<Sidebar> => {
+export const getSidebar = async (): Promise<Sidebar> => {
+  const user = await requireUser();
   const [channels, folders, { showCounts, shortcuts, unreadOnly }, mutes] = await Promise.all([
     getChannels(user.id),
     getFolders(user.id),
@@ -150,7 +154,7 @@ const lookUp = async (userId: string, url: string): Promise<LookUp> => {
 
 // Subscribes to a feed, or to the only one that a website advertises. Returns the
 // subscription, or several feeds to choose from.
-export const addChannel = async (
+export const addChannel = signedIn(async (
   userId: string,
   address: string
 ): Promise<{ kind: "added"; channelId: number } | { kind: "choices"; feeds: FeedLink[] }> => {
@@ -202,7 +206,7 @@ export const addChannel = async (
       ? new UserError("You have reached the limit of 200 feeds")
       : error;
   }
-};
+});
 
 // Subscribes without loading the feed. A folder is created if there is a name.
 const importChannel = async (
@@ -233,7 +237,7 @@ const MAX_IMPORT = 1_000;
 
 // Row by row and without a transaction: a bad entry stops nothing, and parallel
 // imports cannot deadlock on the feeds they share.
-export const importOpml = async (userId: string, file: Buffer): Promise<ImportResult> => {
+export const importOpml = signedIn(async (userId: string, file: Buffer): Promise<ImportResult> => {
   const subscriptions = parseOpml(file);
   // Otherwise importing and removing lists would make the server load feeds
   // without end.
@@ -266,10 +270,10 @@ export const importOpml = async (userId: string, file: Buffer): Promise<ImportRe
 
   void refreshDue(); // the articles arrive in the background
   return result;
-};
+});
 
 // The content of the file
-export const exportOpml = async (userId: string) => {
+export const exportOpml = signedIn(async (userId: string) => {
   const [channels, folders] = await Promise.all([getChannels(userId), getFolders(userId)]);
   return toOpml(
     [...folders, { id: null, name: undefined }].flatMap((folder) =>
@@ -278,18 +282,18 @@ export const exportOpml = async (userId: string) => {
         .map(({ name, url }) => ({ name, url, folder: folder.name }))
     )
   );
-};
+});
 
-export const refreshAll = async (userId: string) => {
+export const refreshAll = signedIn(async (userId: string) => {
   await sql`
     UPDATE feeds SET next_fetch_at = now()
     WHERE id IN (SELECT feed_id FROM channels WHERE user_id = ${userId})
       AND next_fetch_at > now()
       AND (fetched_at IS NULL OR fetched_at < now() - interval '5 minutes')`;
   await refreshDueBriefly();
-};
+});
 
-export const retryFeed = async (userId: string, channelId: number) => {
+export const retryFeed = signedIn(async (userId: string, channelId: number) => {
   const due = await sql`
     UPDATE feeds SET next_fetch_at = now() FROM channels
     WHERE feeds.id = feed_id AND channels.id = ${channelId} AND user_id = ${userId}
@@ -306,23 +310,24 @@ export const retryFeed = async (userId: string, channelId: number) => {
         : "This takes longer than usual. Reload the page in a minute."
     );
   }
-};
+});
 
 const checkName = (name: string) => {
   if (!name) throw new UserError("Enter a name");
   if (name.length > 200) throw new UserError("Use at most 200 characters");
 };
 
-export const renameChannel = async (userId: string, id: number, name: string) => {
+export const renameChannel = signedIn(async (userId: string, id: number, name: string) => {
   checkName(name);
   await sql`UPDATE channels SET name = ${name} WHERE id = ${id} AND user_id = ${userId}`;
-};
+});
 
-export const removeChannel = (userId: string, id: number) =>
-  sql`DELETE FROM channels WHERE id = ${id} AND user_id = ${userId}`;
+export const removeChannel = signedIn((userId: string, id: number) =>
+  sql`DELETE FROM channels WHERE id = ${id} AND user_id = ${userId}`
+);
 
 // days is what the user typed, empty for never.
-export const setDisplay = async (
+export const setDisplay = signedIn(async (
   userId: string,
   id: number,
   { inAll, days }: { inAll: boolean; days: string }
@@ -333,11 +338,11 @@ export const setDisplay = async (
   await sql`
     UPDATE channels SET in_all = ${inAll}, hide_after_days = ${Number(days) || null}
     WHERE id = ${id} AND user_id = ${userId}`;
-};
+});
 
 export type Target = { kind: "none" } | { kind: "folder"; id: number } | { kind: "new"; name: string };
 
-export const moveChannel = async (userId: string, id: number, to: Target) => {
+export const moveChannel = signedIn(async (userId: string, id: number, to: Target) => {
   if (to.kind === "new") checkName(to.name);
   if (!(await claim(`move:${userId}`, 600, HOUR))) {
     throw new UserError("You are moving feeds very fast. Try again in an hour");
@@ -363,9 +368,9 @@ export const moveChannel = async (userId: string, id: number, to: Target) => {
     }
   };
   if ((await move()).length === 0) throw new UserError("That feed or folder no longer exists");
-};
+});
 
-export const renameFolder = async (userId: string, id: number, name: string) => {
+export const renameFolder = signedIn(async (userId: string, id: number, name: string) => {
   checkName(name);
   try {
     await sql`UPDATE folders SET name = ${name} WHERE id = ${id} AND user_id = ${userId}`;
@@ -374,11 +379,13 @@ export const renameFolder = async (userId: string, id: number, name: string) => 
       ? new UserError("You already have a folder with this name")
       : error;
   }
-};
+});
 
 // Its feeds stay.
-export const removeFolder = (userId: string, id: number) =>
-  sql`DELETE FROM folders WHERE id = ${id} AND user_id = ${userId}`;
+export const removeFolder = signedIn((userId: string, id: number) =>
+  sql`DELETE FROM folders WHERE id = ${id} AND user_id = ${userId}`
+);
 
-export const setFolderCollapsed = (userId: string, id: number, collapsed: boolean) =>
-  sql`UPDATE folders SET collapsed = ${collapsed} WHERE id = ${id} AND user_id = ${userId}`;
+export const setFolderCollapsed = signedIn((userId: string, id: number, collapsed: boolean) =>
+  sql`UPDATE folders SET collapsed = ${collapsed} WHERE id = ${id} AND user_id = ${userId}`
+);

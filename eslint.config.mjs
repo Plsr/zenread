@@ -34,6 +34,16 @@ export default defineConfig([
     },
   },
   {
+    // Without an id, only functions that check who is signed in can be called.
+    files: ["app/**", "actions.ts"],
+    rules: {
+      "no-restricted-imports": ["error", {
+        paths: [{ name: "@/server/auth", importNames: ["requireUser", "signedIn"] }],
+        patterns: ["@/server/db", "@/server/access", "**/../server/*", "./server/*", "pg"],
+      }],
+    },
+  },
+  {
     files: ["**/*.test.ts"],
     rules: {
       "@typescript-eslint/no-non-null-assertion": "off",

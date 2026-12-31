@@ -2,14 +2,12 @@ import type { Metadata } from "next";
 import { AccountSettings, SignedInAs } from "@/components/blocks/AccountSettings";
 import { AppPasswords } from "@/components/blocks/AppPasswords";
 import { SubPage } from "@/components/blocks/SubPage";
-import { getSettings, listAppPasswords } from "@/server/account";
-import { requireUser } from "@/server/auth";
+import { getAccount } from "@/server/account";
 
 export const metadata: Metadata = { title: "Account" };
 
 export default async function AccountPage() {
-  const { id, email } = await requireUser();
-  const [settings, passwords] = await Promise.all([getSettings(id), listAppPasswords(id)]);
+  const { email, settings, passwords } = await getAccount();
 
   return (
     <SubPage title="Account" intro={<SignedInAs email={email} />} className="max-w-sm">

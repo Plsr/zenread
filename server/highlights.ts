@@ -4,6 +4,7 @@ import { articleTitle, displayDate, feedName } from "@/lib/feeds/display";
 import { cleanText, isId, MAX_LENGTH } from "@/lib/highlightInput";
 import type { Highlight, HighlightedArticle } from "@/lib/types";
 import { accessible, NAME } from "./access";
+import { signedIn } from "./auth";
 import { lockForSaving, setState } from "./articles";
 import { isDatabaseFull, lockUser, type Sql, sql, transaction, only } from "./db";
 
@@ -30,14 +31,15 @@ const checkRoom = async (sql: Sql, userId: string) => {
   }
 };
 
-export const listItemHighlights = (userId: string, itemId: number) =>
+export const listItemHighlights = signedIn((userId: string, itemId: number) =>
   sql<Highlight>`
     SELECT id, quote, position, note FROM highlights
-    WHERE user_id = ${userId} AND item_id = ${itemId} ORDER BY position, id`;
+    WHERE user_id = ${userId} AND item_id = ${itemId} ORDER BY position, id`
+);
 
 // By article, the one highlighted last first, also those that are gone. In an
 // article, in the order of its text, after the notes on all of it.
-export const listHighlights = async (userId: string) => {
+export const listHighlights = signedIn(async (userId: string) => {
   const rows = await sql<
     Highlight & {
       item_id: number;
@@ -74,11 +76,11 @@ export const listHighlights = async (userId: string) => {
     articles.set(row.item_id, article);
   }
   return [...articles.values()];
-};
+});
 
 // Also saves the article, or a clean-up would delete it, unless the user has no
 // room for that. `replaces` are highlights that this one covers.
-export const addHighlight = (
+export const addHighlight = signedIn((
   userId: string,
   itemId: number,
   input: Omit<Highlight, "id">,
@@ -118,9 +120,9 @@ export const addHighlight = (
     // Whether the article is saved now, and whether it was before
     return { id, saved: hasRoom || item.saved, wasSaved: item.saved };
   });
-};
+});
 
-export const setNote = (userId: string, id: number, text: string) => {
+export const setNote = signedIn((userId: string, id: number, text: string) => {
   const note = checkNote(text);
   return transaction(async (sql) => {
     await lockUser(sql, userId);
@@ -129,7 +131,8 @@ export const setNote = (userId: string, id: number, text: string) => {
     if (changed.length === 0) throw new UserError("This highlight no longer exists");
     await checkRoom(sql, userId);
   });
-};
+});
 
-export const removeHighlight = (userId: string, id: number) =>
-  sql`DELETE FROM highlights WHERE user_id = ${userId} AND id = ${id}`;
+export const removeHighlight = signedIn((userId: string, id: number) =>
+  sql`DELETE FROM highlights WHERE user_id = ${userId} AND id = ${id}`
+);
