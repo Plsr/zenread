@@ -2,7 +2,7 @@
 
 import { ChevronDownIcon } from "@heroicons/react/16/solid";
 import { useParams } from "next/navigation";
-import { useRef } from "react";
+import { type HTMLAttributes, useRef } from "react";
 import { removeFolder, renameFolder, setFolderCollapsed } from "@/actions";
 import { withoutHidden } from "@/lib/list";
 import type { SidebarFolder as Folder } from "@/lib/types";
@@ -53,16 +53,18 @@ const FolderMenu = ({ id, name }: Pick<Folder, "id" | "name">) => {
 
 export const SidebarFolder = ({
   folder,
+  dropTarget: { className = "", ...dropTarget },
   children,
 }: {
   folder: Omit<Folder, "feeds">;
+  dropTarget: HTMLAttributes<HTMLLIElement>; // see SidebarFeeds
   children: React.ReactNode; // the feeds
 }) => {
   const { id, name, unread, warning } = folder;
   const collapsed = useRef(folder.collapsed);
 
   return (
-    <li className="relative">
+    <li {...dropTarget} className={`relative ${className}`}>
       {/* Beside the summary, not in it: links and buttons do not belong there. */}
       <div className="absolute top-0 right-9 left-0 flex items-center">
         <SidebarLink
