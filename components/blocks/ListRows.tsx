@@ -1,6 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef } from "react";
+import { ScrollArea } from "../ui/scroll-area";
 import type { ListStatus } from "./ListPane";
 
 // How far a list was scrolled before the page around it was there, which
@@ -16,7 +17,7 @@ export const ListRows = ({
   status: ListStatus;
   children: React.ReactNode;
 }) => {
-  const ref = useRef<HTMLUListElement>(null);
+  const ref = useRef<HTMLDivElement>(null);
   const isLoading = status === "loading";
 
   useLayoutEffect(() => {
@@ -27,14 +28,13 @@ export const ListRows = ({
   }, [isLoading, listId]);
 
   return (
-    <ul
+    <ScrollArea
       ref={ref}
       onScroll={(event) => {
         if (isLoading) scrolled = { listId, top: event.currentTarget.scrollTop };
       }}
-      className="min-h-0 flex-1 divide-y overflow-y-auto overscroll-contain"
     >
-      {children}
-    </ul>
+      <ul className="divide-y">{children}</ul>
+    </ScrollArea>
   );
 };
