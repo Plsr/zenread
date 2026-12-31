@@ -244,7 +244,7 @@ const oneServicePerCallSite = {
         if (!action || actionAround(use) !== action) {
           context.report({
             loc: use.loc,
-            message: `Only the action ${action ?? "of the same name"} may use ${target}. Move shared logic to data/context.`,
+            message: `Only the action ${action ?? "of the same name"} may use ${target}. Move shared logic to a repository, or to data/context if it needs several.`,
           });
         }
       }
