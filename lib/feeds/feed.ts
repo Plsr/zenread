@@ -15,6 +15,7 @@ export type Item = {
 
 export type Feed = {
   url: string;
+  siteUrl: string; // the website it belongs to
   title: string;
   etag: string | null;
   lastModified: string | null;
@@ -193,6 +194,7 @@ export const parseFeed = (response: Response): Feed => {
 
   return {
     url: response.url,
+    siteUrl: link(channel, response.url) || new URL("/", response.url).href,
     title: title(channel),
     etag: response.headers.etag ?? null,
     lastModified: response.headers["last-modified"] ?? null,
