@@ -28,6 +28,9 @@ export const getReaderLayout = async (): Promise<
       .map((channel) => ({
         id: channel.id,
         name: feedName(channel),
+        icon: channel.icon_version
+          ? `/feed-icon/${channel.id}?v=${channel.icon_version}`
+          : "",
         unread: channel.unread ?? 0,
         warning: channel.broken
           ? "not updating"

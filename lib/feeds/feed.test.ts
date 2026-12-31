@@ -173,3 +173,25 @@ test("hostile documents neither expand nor block", () => {
   assert.equal(items[0].title, "&x;");
   assert.ok(Date.now() - start < 5_000);
 });
+
+test("siteUrl is the website, or the feed's server if the feed does not say", () => {
+  const siteUrl = (xml: string) =>
+    parseFeed({
+      url: "https://feeds.test/a/feed.xml",
+      movedTo: null,
+      status: 200,
+      headers: {},
+      body: Buffer.from(xml),
+    }).siteUrl;
+
+  assert.equal(
+    siteUrl(`<rss><channel><atom:link href="https://feeds.test/a/feed.xml" rel="self"/>
+      <link>https://blog.test/me</link></channel></rss>`),
+    "https://blog.test/me"
+  );
+  assert.equal(
+    siteUrl('<feed><link rel="self" href="/f"/><link href="https://blog.test/"/></feed>'),
+    "https://blog.test/"
+  );
+  assert.equal(siteUrl("<rss><channel><title>A</title></channel></rss>"), "https://feeds.test/");
+});

@@ -18,6 +18,7 @@ export const ChannelsList = ({ sidebar }: { sidebar: Sidebar }) => {
         <SidebarLink
           list={String(feed.id)}
           name={feed.name}
+          icon={feed.icon}
           unread={feed.unread}
           warning={feed.warning}
         />
