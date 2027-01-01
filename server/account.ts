@@ -29,13 +29,13 @@ export const setSetting = signedIn(async (userId: string, name: keyof Settings, 
 
 // For the account page
 export const getAccount = async () => {
-  const { id, email } = await requireUser();
+  const { id, email, role } = await requireUser();
   const [settings, passwords] = await Promise.all([
     getSettings(id),
     sql<{ id: number; name: string }>`
       SELECT id, name FROM app_passwords WHERE user_id = ${id} ORDER BY id`,
   ]);
-  return { email, settings, passwords };
+  return { email, isAdmin: role === "admin", settings, passwords };
 };
 
 // Returns the password, which is never readable again.

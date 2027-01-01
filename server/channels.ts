@@ -131,7 +131,7 @@ export const getSidebar = async (): Promise<Sidebar> => {
     }),
     feeds: feedsIn(null),
     listsVersion: createHash("sha256").update(JSON.stringify(inLists)).digest("base64"),
-    account: { email: user.email, showCounts, shortcuts },
+    account: { email: user.email, isAdmin: user.role === "admin", showCounts, shortcuts },
   };
 };
 

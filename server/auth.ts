@@ -4,30 +4,28 @@ import { nextCookies } from "better-auth/next-js";
 import { isAPIError } from "better-auth/api";
 import { emailOTP } from "better-auth/plugins";
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
-import { createTransport } from "nodemailer";
+import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { parseEmail } from "@/lib/email";
+import { signInEmail } from "@/lib/emails";
 import { UserError } from "@/lib/errors";
-import { signInEmail } from "@/lib/signInEmail";
 import { pool, sql } from "./db";
+import { sendEmail } from "./email";
 
 // The address a code was sent to, until it is used
 export const EMAIL_COOKIE = "zenread.otp.email";
 
-const sendCodeEmail = async (email: string, otp: string) => {
-  await createTransport(process.env.SMTP_URL).sendMail({
-    from: process.env.EMAIL_FROM,
-    to: email,
-    ...signInEmail(otp),
-  });
-};
-
 const { api: auth } = betterAuth({
   database: pool,
   session: { expiresIn: 60 * 60 * 24 * 30 },
+  // input: false, so that nobody can choose their own role
+  user: {
+    additionalFields: {
+      role: { type: ["user", "admin"], defaultValue: "user", input: false },
+    },
+  },
   plugins: [
-    emailOTP({ sendVerificationOTP: ({ email, otp }) => sendCodeEmail(email, otp) }),
+    emailOTP({ sendVerificationOTP: ({ email, otp }) => sendEmail(email, signInEmail(otp)) }),
     // Must stay last: lets Server Actions set the session cookie.
     nextCookies(),
   ],
@@ -48,21 +46,34 @@ export const signedIn =
   async (...args: Args) =>
     run((await requireUser()).id, ...args);
 
+// The same for the back office. To everyone else it does not exist.
+export const adminOnly =
+  <Args extends unknown[], T>(run: (...args: Args) => T | Promise<T>) =>
+  async (...args: Args) => {
+    if ((await requireUser()).role !== "admin") notFound();
+    return run(...args);
+  };
+
 // For pages that show something without asking for data
 export const isSignedIn = async () => Boolean(await getUser());
 export const requireSignIn = signedIn(() => undefined);
+
+// ALLOWED_EMAILS, and those an admin let in. Unset means anyone may sign up.
+const checkAllowed = async (address: string) => {
+  const allowed = process.env.ALLOWED_EMAILS;
+  if (!allowed || allowed.trim().toLowerCase().split(/\s*,\s*/).includes(address)) return;
+  const found = await sql`SELECT 1 FROM allowed_emails WHERE email = ${address}`;
+  if (found.length === 0) {
+    throw new UserError("This email address can’t sign in yet. You can join the waitlist below");
+  }
+};
 
 // Returns the address the code went to. better-auth's rate limiter does not see
 // these calls, hence the cooldown here.
 export const sendCode = async (email: string) => {
   const address = parseEmail(email);
 
-  // Unset means anyone may sign up. Checking here is enough: this is the only
-  // place a sign-in code is created.
-  const allowed = process.env.ALLOWED_EMAILS;
-  if (allowed && !allowed.trim().toLowerCase().split(/\s*,\s*/).includes(address)) {
-    throw new UserError("This email address can’t sign in yet. You can join the waitlist below");
-  }
+  await checkAllowed(address);
 
   const claimed = await sql`
     INSERT INTO otp_cooldown (email) VALUES (${address})
@@ -76,7 +87,7 @@ export const sendCode = async (email: string) => {
   // Created and sent separately: sendVerificationOTP swallows SMTP errors.
   const otp = await auth.createVerificationOTP({ body: { email: address, type: "sign-in" } });
   try {
-    await sendCodeEmail(address, otp);
+    await sendEmail(address, signInEmail(otp));
   } catch (error) {
     await sql`DELETE FROM otp_cooldown WHERE email = ${address}`;
     throw error;
@@ -84,8 +95,9 @@ export const sendCode = async (email: string) => {
   return address;
 };
 
-// Creates the user if new.
+// Creates the user if new. Access may have been taken back since the code was sent.
 export const signIn = async (email: string, otp: string) => {
+  await checkAllowed(parseEmail(email));
   try {
     await auth.signInEmailOTP({ body: { email, otp } });
   } catch (error) {

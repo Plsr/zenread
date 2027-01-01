@@ -38,7 +38,7 @@ export default defineConfig([
     files: ["app/**", "actions.ts"],
     rules: {
       "no-restricted-imports": ["error", {
-        paths: [{ name: "@/server/auth", importNames: ["requireUser", "signedIn"] }],
+        paths: [{ name: "@/server/auth", importNames: ["requireUser", "signedIn", "adminOnly"] }],
         patterns: ["@/server/db", "@/server/access", "**/../server/*", "./server/*", "pg"],
       }],
     },

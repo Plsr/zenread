@@ -171,6 +171,10 @@ export const joinWaitlist = quietAction((formData: FormData) =>
   waitlist.joinWaitlist(field(formData, "email"))
 );
 
+export const letIn = action(waitlist.letIn);
+
+export const removeFromWaitlist = action(waitlist.removeFromWaitlist);
+
 export const sendOtp = async (formData: FormData) =>
   toResult(async () => {
     const address = await sendCode(field(formData, "email"));
