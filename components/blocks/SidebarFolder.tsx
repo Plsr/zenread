@@ -63,7 +63,7 @@ export const SidebarFolder = ({
           const wasOpen = currentTarget.closest("details")?.open ?? false;
           void attempt(() => setFolderCollapsed(id, wasOpen));
         }}
-        className="ml-auto flex size-9 cursor-pointer list-none items-center justify-center rounded-md text-muted-foreground -outline-offset-2 hover:bg-background/50 [&::-webkit-details-marker]:hidden"
+        className="ml-auto flex size-9 cursor-pointer list-none items-center justify-center rounded-md text-muted-foreground -outline-offset-2 hover:bg-background/40 [&::-webkit-details-marker]:hidden"
       >
         <ChevronDownIcon className="size-4 -rotate-90 group-open/folder:rotate-0" />
       </summary>
