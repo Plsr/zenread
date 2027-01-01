@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { LoginForm } from "@/components/blocks/LoginForm";
 import { isSignedIn } from "@/server/auth";
@@ -17,6 +18,12 @@ const LoginPage = async () => {
         </p>
       </div>
       <LoginForm />
+      <p className="text-center text-sm text-muted-foreground">
+        No account yet?{" "}
+        <Link href="/waitlist" className="underline underline-offset-4 hover:text-foreground">
+          Join the waitlist
+        </Link>
+      </p>
     </>
   );
 };

@@ -50,11 +50,19 @@ Until both secrets exist, the deploy job only prints a warning. A green deploy j
 
 Only the addresses in `ALLOWED_EMAILS` can sign in. If you remove that limit, anyone who can reach the site and receive email can sign up and make the server load feeds. Feeds are only loaded from public internet addresses, so feeds on your own network do not work.
 
+Everyone else can leave their address at `/waitlist`. To see who did, open the database's terminal in Coolify, start `psql -U zenread zenread` and run:
+
+```sql
+select id, email, created_at from waitlist order by id;
+```
+
+To let someone in, add the address to `ALLOWED_EMAILS`, redeploy, and tell them: the app sends them nothing by itself. Then remove them from the list by their id, with `delete from waitlist where id = …;`. Never paste an address into a statement: strangers choose them, and one with quotes in it can change what the statement does.
+
 ### Limits
 
 - Per account: 200 feeds, 60 new feeds an hour, 10 imports a day, 100 MB of saved articles, and 2 MB of highlights and notes.
 - Per feed: 5 MB of articles, without saved ones that left the feed.
-- Per visitor: 20 failed sign-ins of phone apps an hour. Visitors are told apart by the last `X-Forwarded-For` entry, which Coolify's proxy sets. Behind a CDN they all share one limit.
+- Per visitor: 20 failed sign-ins of phone apps and 10 requests to join the waitlist an hour. Visitors are told apart by the last `X-Forwarded-For` entry, which Coolify's proxy sets. Behind a CDN they all share one limit.
 - Above 5 GB of database, no new articles are stored, for anyone, until it is smaller. Reading still works, and the log says why. Set `MAX_DATABASE_MB` to at most a third of the free disk: backups and cleaning up need space too.
 
 Deleting articles makes room for new ones but does not make the database smaller. `vacuum full items;` does. It blocks the site for minutes and needs free space for a copy of the table.

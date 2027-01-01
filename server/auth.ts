@@ -7,6 +7,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createTransport } from "nodemailer";
 import { cache } from "react";
+import { parseEmail } from "@/lib/email";
 import { UserError } from "@/lib/errors";
 import { signInEmail } from "@/lib/signInEmail";
 import { pool, sql } from "./db";
@@ -54,19 +55,13 @@ export const requireSignIn = signedIn(() => undefined);
 // Returns the address the code went to. better-auth's rate limiter does not see
 // these calls, hence the cooldown here.
 export const sendCode = async (email: string) => {
-  const address = email.toLowerCase();
-
-  // One plain address only: nodemailer would mail every entry of a list, and
-  // reads "a(1)@x.com" as a@x.com, which would get around the cooldown.
-  if (!/^[^\s@,;:<>()[\]\\"]+@[^\s@,;:<>()[\]\\"]+\.[^\s@,;:<>()[\]\\"]+$/.test(address)) {
-    throw new UserError("Invalid email address");
-  }
+  const address = parseEmail(email);
 
   // Unset means anyone may sign up. Checking here is enough: this is the only
   // place a sign-in code is created.
   const allowed = process.env.ALLOWED_EMAILS;
   if (allowed && !allowed.trim().toLowerCase().split(/\s*,\s*/).includes(address)) {
-    throw new UserError("This email address is not allowed to sign in");
+    throw new UserError("This email address can’t sign in yet. You can join the waitlist below");
   }
 
   const claimed = await sql`

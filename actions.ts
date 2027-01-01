@@ -13,6 +13,7 @@ import { EMAIL_COOKIE, endSession, sendCode, signIn } from "@/server/auth";
 import * as channels from "@/server/channels";
 import * as highlights from "@/server/highlights";
 import * as mutes from "@/server/mutes";
+import * as waitlist from "@/server/waitlist";
 
 const FAILED = "That did not work. Try again";
 
@@ -165,6 +166,10 @@ export const signOut = async () => {
   await endSession();
   redirect("/login");
 };
+
+export const joinWaitlist = quietAction((formData: FormData) =>
+  waitlist.joinWaitlist(field(formData, "email"))
+);
 
 export const sendOtp = async (formData: FormData) =>
   toResult(async () => {
