@@ -32,7 +32,8 @@ const isTooLong = (html: string) => {
   return false;
 };
 
-// For anything a feed or web page provides. Links and media become absolute.
+// For anything a feed or web page provides. Links and media become absolute,
+// and links open in a new tab.
 // Returns null if the article is too long to show.
 export const sanitizeArticle = (html: string, baseUrl: string) => {
   if (isTooLong(html)) return null;
@@ -44,6 +45,11 @@ export const sanitizeArticle = (html: string, baseUrl: string) => {
       const url = URL.parse(address, baseUrl);
       if (url) attribs[name] = url.href;
       else Reflect.deleteProperty(attribs, name);
+    }
+    // mailto: links would leave an empty tab behind.
+    if (tagName === "a" && /^https?:/.test(attribs.href ?? "")) {
+      attribs.target = "_blank";
+      attribs.rel = "noopener noreferrer";
     }
     // Without controls a video cannot be started.
     if (tagName === "video" || tagName === "audio") attribs.controls = "";
@@ -66,7 +72,7 @@ export const sanitizeArticle = (html: string, baseUrl: string) => {
     // No srcset either: src is always there and wide enough for our column.
     allowedAttributes: {
       "*": ["dir", "lang", "title"],
-      a: ["href"],
+      a: ["href", { name: "target", values: ["_blank"] }, "rel"],
       img: ["src", "alt", "width", "height"],
       video: ["src", "poster", "width", "height", "controls"],
       audio: ["src", "controls"],

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { htmlToText, sanitizeArticle } from "./sanitize.ts";
 
 const base = "https://site.test/posts/one";
+const NEW_TAB = 'target="_blank" rel="noopener noreferrer"';
 const clean = (html: string) => sanitizeArticle(html, base) ?? "";
 
 test("removes everything that can run, submit or restyle", () => {
@@ -65,11 +66,18 @@ test("keeps articles readable", () => {
 });
 
 test("makes links absolute", () => {
-  assert.equal(clean("<a href='../two?a=1&amp;b=2'>t</a>"), '<a href="https://site.test/two?a=1&amp;b=2">t</a>');
-  assert.equal(clean("<a href='#note'>t</a>"), `<a href="${base}#note">t</a>`);
+  assert.equal(clean("<a href='../two?a=1&amp;b=2'>t</a>"), `<a href="https://site.test/two?a=1&amp;b=2" ${NEW_TAB}>t</a>`);
+  assert.equal(clean("<a href='#note'>t</a>"), `<a href="${base}#note" ${NEW_TAB}>t</a>`);
   assert.equal(clean("<img src=/i.png alt=i>"), '<img src="https://site.test/i.png" alt="i" />');
   assert.equal(clean("<img src=//cdn.test/i.png>"), '<img src="https://cdn.test/i.png" />');
   assert.equal(clean("<a href=mailto:a@b.test>t</a>"), '<a href="mailto:a@b.test">t</a>');
+});
+
+test("opens web links in a new tab, whatever the feed says", () => {
+  assert.equal(
+    clean("<a href=/two target=_top rel=opener>t</a>"),
+    `<a href="https://site.test/two" ${NEW_TAB}>t</a>`
+  );
 });
 
 test("refuses articles that would block the server", () => {
