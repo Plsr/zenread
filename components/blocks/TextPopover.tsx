@@ -12,16 +12,16 @@ type Props = {
   children: React.ReactNode;
 };
 
+// Only an icon, so that little of the article is covered. Larger for fingers.
 export const PopoverButton = ({
-  className,
+  label,
   ...props
-}: React.ComponentProps<"button">) => (
+}: React.ComponentProps<"button"> & { label: string }) => (
   <button
     type="button"
-    className={cn(
-      "h-11 rounded-sm px-3.5 text-sm font-medium whitespace-nowrap -outline-offset-2 not-first:border-l hover:bg-accent",
-      className
-    )}
+    aria-label={label}
+    title={label}
+    className="inline-flex size-8 items-center justify-center rounded-md align-top -outline-offset-2 hover:bg-foreground/8 pointer-coarse:size-11 [&>svg]:size-4.5 pointer-coarse:[&>svg]:size-5"
     {...props}
   />
 );
@@ -143,8 +143,9 @@ export const TextPopover = ({ rootRef, span, onChange, label, children }: Props)
         data-text-popover
         // Or a press would end the selection.
         onMouseDown={(event) => event.preventDefault()}
+        // Without a line around it; the border only shows in forced-colors mode.
         className={cn(
-          "absolute z-20 w-max max-w-full rounded-md border border-input bg-popover p-1 text-popover-foreground shadow-sheet select-none",
+          "absolute z-20 w-max max-w-full rounded-lg border border-transparent bg-popover p-0.5 text-popover-foreground shadow-lg select-none dark:bg-accent",
           moving && "invisible"
         )}
       >
