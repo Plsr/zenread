@@ -53,10 +53,10 @@ Only the addresses in `ALLOWED_EMAILS` can sign in. If you remove that limit, an
 Everyone else can leave their address at `/waitlist`. To see who did, open the database's terminal in Coolify, start `psql -U zenread zenread` and run:
 
 ```sql
-select email, created_at from waitlist order by created_at;
+select id, email, created_at from waitlist order by id;
 ```
 
-To let someone in, add the address to `ALLOWED_EMAILS`, redeploy, and tell them: the app sends them nothing by itself. Then remove them from the list with `delete from waitlist where email = '…';`.
+To let someone in, add the address to `ALLOWED_EMAILS`, redeploy, and tell them: the app sends them nothing by itself. Then remove them from the list by their id, with `delete from waitlist where id = …;`. Never paste an address into a statement: strangers choose them, and one with quotes in it can change what the statement does.
 
 ### Limits
 

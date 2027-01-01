@@ -61,7 +61,7 @@ export const sendCode = async (email: string) => {
   // place a sign-in code is created.
   const allowed = process.env.ALLOWED_EMAILS;
   if (allowed && !allowed.trim().toLowerCase().split(/\s*,\s*/).includes(address)) {
-    throw new UserError("This email address has no account. You can join the waitlist below");
+    throw new UserError("This email address can’t sign in yet. You can join the waitlist below");
   }
 
   const claimed = await sql`
