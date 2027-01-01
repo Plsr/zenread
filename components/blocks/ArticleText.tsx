@@ -1,5 +1,6 @@
 "use client";
 
+import { PencilSquareIcon, Square2StackIcon, TrashIcon } from "@heroicons/react/24/outline";
 import { type MouseEvent, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { type ArticleText as Text, indexText, type Span } from "@/lib/articleText";
 import { quoteOf, rectsOf, toRange } from "@/lib/textRange";
@@ -278,28 +279,34 @@ export const ArticleText = ({
           label="Selected text"
         >
           <PopoverButton
+            label="Highlight"
             data-action="highlight"
             onClick={() => choose(() => highlight(chosen.span))}
           >
             <span
               aria-hidden
-              className="mr-2 inline-block size-3 rounded-[3px] border border-input bg-marker align-[-1px]"
-            />
-            Highlight
+              className="grid size-5 place-items-center rounded-[3px] bg-marker font-serif text-sm leading-none font-medium"
+            >
+              A
+            </span>
           </PopoverButton>
           <PopoverButton
+            label="Add note"
             onClick={() =>
               choose(() =>
-              setEditing({
-                quote: quoteChosen(),
-                note: "",
-                save: (note) => addNote(chosen.span, note),
-              }))
+                setEditing({
+                  quote: quoteChosen(),
+                  note: "",
+                  save: (note) => addNote(chosen.span, note),
+                })
+              )
             }
           >
-            Note
+            <PencilSquareIcon />
           </PopoverButton>
-          <PopoverButton onClick={() => choose(() => void copy(quoteChosen()))}>Copy</PopoverButton>
+          <PopoverButton label="Copy" onClick={() => choose(() => void copy(quoteChosen()))}>
+            <Square2StackIcon />
+          </PopoverButton>
         </TextPopover>
       )}
       {!chosen && open?.span && (
@@ -307,18 +314,29 @@ export const ArticleText = ({
           {open.highlight.note && (
             <p
               dir="auto"
-              className="max-h-32 max-w-80 overflow-y-auto px-3 pt-2 pb-1 font-serif whitespace-pre-line"
+              className="max-h-32 max-w-80 overflow-y-auto px-2 pt-2 pb-1 font-serif pointer-coarse:px-3 whitespace-pre-line"
             >
               {open.highlight.note}
             </p>
           )}
-          <PopoverButton onClick={() => choose(() => edit(open.highlight))}>
-            {open.highlight.note ? "Edit note" : "Add note"}
+          <PopoverButton
+            label={open.highlight.note ? "Edit note" : "Add note"}
+            onClick={() => choose(() => edit(open.highlight))}
+          >
+            <PencilSquareIcon />
           </PopoverButton>
-          <PopoverButton onClick={() => choose(() => void copy(open.highlight.quote))}>
-            Copy
+          <PopoverButton
+            label="Copy"
+            onClick={() => choose(() => void copy(open.highlight.quote))}
+          >
+            <Square2StackIcon />
           </PopoverButton>
-          <PopoverButton onClick={() => choose(() => remove(open.highlight))}>Remove</PopoverButton>
+          <PopoverButton
+            label="Remove highlight"
+            onClick={() => choose(() => remove(open.highlight))}
+          >
+            <TrashIcon />
+          </PopoverButton>
         </TextPopover>
       )}
 
