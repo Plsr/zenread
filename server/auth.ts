@@ -59,10 +59,13 @@ export const isSignedIn = async () => Boolean(await getUser());
 export const requireSignIn = signedIn(() => undefined);
 
 // ALLOWED_EMAILS, and those an admin let in. Unset means anyone may sign up.
-const isAllowed = async (address: string) => {
+const checkAllowed = async (address: string) => {
   const allowed = process.env.ALLOWED_EMAILS;
-  if (!allowed || allowed.trim().toLowerCase().split(/\s*,\s*/).includes(address)) return true;
-  return (await sql`SELECT 1 FROM allowed_emails WHERE email = ${address}`).length > 0;
+  if (!allowed || allowed.trim().toLowerCase().split(/\s*,\s*/).includes(address)) return;
+  const found = await sql`SELECT 1 FROM allowed_emails WHERE email = ${address}`;
+  if (found.length === 0) {
+    throw new UserError("This email address can’t sign in yet. You can join the waitlist below");
+  }
 };
 
 // Returns the address the code went to. better-auth's rate limiter does not see
@@ -70,10 +73,7 @@ const isAllowed = async (address: string) => {
 export const sendCode = async (email: string) => {
   const address = parseEmail(email);
 
-  // Checking here is enough: this is the only place a sign-in code is created.
-  if (!(await isAllowed(address))) {
-    throw new UserError("This email address can’t sign in yet. You can join the waitlist below");
-  }
+  await checkAllowed(address);
 
   const claimed = await sql`
     INSERT INTO otp_cooldown (email) VALUES (${address})
@@ -95,8 +95,9 @@ export const sendCode = async (email: string) => {
   return address;
 };
 
-// Creates the user if new.
+// Creates the user if new. Access may have been taken back since the code was sent.
 export const signIn = async (email: string, otp: string) => {
+  await checkAllowed(parseEmail(email));
   try {
     await auth.signInEmailOTP({ body: { email, otp } });
   } catch (error) {

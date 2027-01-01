@@ -17,7 +17,11 @@ export const joinWaitlist = async (email: string) => {
   if (!(await claim(`waitlist:${visitor}`, 10, HOUR))) {
     throw new UserError("Too many requests. Try again in an hour");
   }
-  await sql`INSERT INTO waitlist (email) VALUES (${address}) ON CONFLICT DO NOTHING`;
+  // Someone who was let in is not waiting any more.
+  await sql`
+    INSERT INTO waitlist (email) SELECT ${address}
+    WHERE NOT EXISTS (SELECT 1 FROM allowed_emails WHERE email = ${address})
+    ON CONFLICT DO NOTHING`;
   return address;
 };
 
