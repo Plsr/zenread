@@ -27,7 +27,7 @@ Agents have their own ordinary account on the production app, for checking a fea
 - The site's host must be allowed in the network settings of the agent's environment. If you do not know the address, ask the user.
 - Change only the agent's own data and keep its feeds few: feeds and articles are shared with real users.
 - Sign out when done. A session otherwise lasts 30 days.
-- The address must stay in `ALLOWED_EMAILS`. The inbox accepts mail only from the sender in `EMAIL_FROM`, so a new sender must also be added to its allow list.
+- The address must stay in `ALLOWED_EMAILS`, and the account must not become an admin. The inbox accepts mail only from the sender in `EMAIL_FROM`, so a new sender must also be added to its allow list.
 
 ## Stack
 
@@ -68,7 +68,8 @@ This code was once more than a third longer. Keep it small:
 ## How it works
 
 - **Auth:** `sendCode` (`server/auth.ts`) emails a code (at most one a minute per address) and stores the address in the `zenread.otp.email` cookie; `verifyOtp` exchanges the code for a session, creating the user if new. Sessions are rows in Postgres. There is no auth API route: everything on the web goes through Server Actions, which skip better-auth's rate limiter. Every page needs the check itself, since layouts do not run again when a link is followed: calling a function from `server/` does it, and pages without data call `requireSignIn()`.
-- **Waitlist:** `/waitlist` stores addresses in `waitlist` (`server/waitlist.ts`), without checking that they belong to the visitor, and sends nothing. It gives no access: that is still only `ALLOWED_EMAILS`. The form must answer the same for an address that is already listed.
+- **Waitlist:** `/waitlist` stores addresses in `waitlist` (`server/waitlist.ts`), without checking that they belong to the visitor, and sends nothing. It gives no access: an address can sign in if it is in `ALLOWED_EMAILS` or in the table `allowed_emails`, where `letIn` puts it. The form must answer the same for an address that is already listed.
+- **Back office:** `/admin` is for users whose `user.role` is `admin`. Everything it calls in `server/` must be wrapped in `adminOnly` (`server/auth.ts`), which reads the role from the database on each request and answers "not found" to others. No code sets a role: the first admin is made with SQL (README), and better-auth must keep `input: false` for it.
 - **Data:** `feeds` and `items` are stored once and shared by all users. `channels` is a user's subscription to a feed, unique per user and URL; a trigger sets its `feed_id` and creates the feed. `item_states` holds read and saved times per user; an article is unread without a `read_at`. Plus `otp_cooldown`, `rate_limits` and better-auth's tables.
 - **Refreshing:** a loop in the app process looks for due feeds (`next_fetch_at`) every minute and writes `heartbeat`. Feeds are due hourly, failing ones less often (up to a day). `claimFeed` reserves a feed, so several processes can run at once. Pages only read the database. A feed counts as broken (`server/channels.ts`) after three failures in a row and three hours without success.
 - **Icons:** `loadIcons` (`server/icons.ts`) looks for the icon of a feed's website (`feeds.site_url`) once the feed is added, again after 90 days, or after a week if there was none. The refresh loop and `addChannel` call it. Icons are stored in `feeds` and served by `/feed-icon/<channel id>`, so that sites do not see who reads them. They are files from strangers, SVGs included: keep the response headers of that route.
@@ -97,7 +98,7 @@ This code was once more than a third longer. Keep it small:
 - **Caching:** nothing is cached between requests. Actions that change what pages show call `revalidatePath("/", "layout")` to clear the browser's copy.
 - **Visited lists:** the browser keeps every list that was open (`lib/keptLists.ts`, in memory only) and shows it at once on the next visit, from `channel/(list)/loading.tsx`, while the server sends it again. So whatever the reader changes must reach the kept lists too: pass every change of an article to `report`. Everything else that decides what lists contain, such as settings and muted words, belongs in `listsVersion` (`getSidebar`); lists kept under another version, or for another user, are never shown.
 - **Database schema:** `server/schema.sql` runs on every server start and is retried until it succeeds, so requests wait while the database is down. Every statement must be safe to re-run (`IF NOT EXISTS`). Changing an existing table needs an `ALTER TABLE ... IF NOT EXISTS` style statement. Upgrading better-auth may require schema changes.
-- **Authorization:** there is no Row Level Security. The check is in `server/`: what pages, routes and actions call is wrapped in `signedIn` (`server/auth.ts`), which signs in and adds the user's id as the first argument. Functions that take a `userId` are for other files in `server/`, such as the phone apps' API, which signs in with app passwords. ESLint keeps `requireUser`, `signedIn` and the database out of `app/` and `actions.ts`, so no user id is at hand there; never make one from a request. A new function in `server/` that a page calls and that touches user data must use `signedIn` or `requireUser`. Every query on user data must filter by the signed-in user's id; queries on `feeds` and `items` must go through that user's `channels` or `item_states`.
+- **Authorization:** there is no Row Level Security. The check is in `server/`: what pages, routes and actions call is wrapped in `signedIn` (`server/auth.ts`), which signs in and adds the user's id as the first argument. Functions that take a `userId` are for other files in `server/`, such as the phone apps' API, which signs in with app passwords. ESLint keeps `requireUser`, `signedIn`, `adminOnly` and the database out of `app/` and `actions.ts`, so no user id is at hand there; never make one from a request. A new function in `server/` that a page calls and that touches user data must use `signedIn` or `requireUser`; what other people's data is shown or changed by must use `adminOnly`. Every query on user data must filter by the signed-in user's id; queries on `feeds` and `items` must go through that user's `channels` or `item_states`.
 
 ## Conventions
 
@@ -105,14 +106,14 @@ This code was once more than a third longer. Keep it small:
 - Dark mode follows the OS setting (`prefers-color-scheme`); there is no theme switch. Use the colour tokens in `app/globals.css`, which meet WCAG AA in both themes.
 - The app looks like ink on paper: a flat sheet (`sheet-flat` in `app/globals.css`) lies on a desk (`bg-desk`), without gradients or shadows. Only dialogs and menus have a shadow (`sheet`, `shadow-sheet`), since they lie above it; the small one on selected text has just a shadow, no line (`TextPopover`). What is read is set in Literata (`font-serif`), controls in Inter. `mark`, ballpoint blue, is only for what is unread, open, saved or switched on, for links and quotes in articles, and for the handles of selected text. `marker`, yellow, is only for highlights.
 - Columns and pages that scroll use `ScrollArea` (`components/ui/scroll-area.tsx`), which draws its scrollbar over the content, so keep the last 12px at the edge free of buttons.
-- Emails look like the app, but mail programs know neither its CSS nor its fonts. `lib/signInEmail.ts` therefore repeats the colours of `app/globals.css`; change both together. Mails load nothing from the web, and always have a plain text version too.
+- Emails look like the app, but mail programs know neither its CSS nor its fonts. `lib/emails.ts` therefore repeats the colours of `app/globals.css`; change both together. Mails load nothing from the web, and always have a plain text version too.
 - Dialogs render into the body (`components/ui/dialog.tsx`), because the feeds are a popover on small screens and hide everything inside them when they close.
 
 ## Known problems
 
 Security:
 
-- Sign-up is limited only by `ALLOWED_EMAILS`; without it, it is open.
+- Without `ALLOWED_EMAILS`, sign-up is open to everyone.
 - `fetchUrl` cannot tell the server's own public address from any other, so services exposed there can be requested.
 
 ## Dependency limits

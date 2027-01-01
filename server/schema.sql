@@ -31,6 +31,16 @@ create table if not exists waitlist (
   created_at timestamptz not null default now()
 );
 
+-- Addresses let in from the waitlist, besides those in ALLOWED_EMAILS
+create table if not exists allowed_emails (
+  email text primary key,
+  created_at timestamptz not null default now()
+);
+
+-- Admins can open the back office (adminOnly in server/auth.ts).
+alter table "user" add column if not exists role text not null default 'user'
+  check (role in ('user', 'admin'));
+
 -- Attempts used up per key, e.g. new feeds per user (claim in server/db.ts)
 create table if not exists rate_limits (
   key text primary key,

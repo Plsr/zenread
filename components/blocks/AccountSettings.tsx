@@ -19,7 +19,7 @@ const SettingsLink = ({ href, children }: { href: string; children: ReactNode })
 );
 
 // In the modal and on the page at /account
-export const AccountSettings = ({ showCounts, shortcuts }: Omit<Account, "email">) => (
+export const AccountSettings = ({ isAdmin, showCounts, shortcuts }: Omit<Account, "email">) => (
   <>
     <ActionForm
       action={() => setSetting("showCounts", !showCounts)}
@@ -42,6 +42,7 @@ export const AccountSettings = ({ showCounts, shortcuts }: Omit<Account, "email"
     </ActionForm>
     <SettingsLink href="/mute">Muted words</SettingsLink>
     <SettingsLink href="/opml">Import or export feeds</SettingsLink>
+    {isAdmin && <SettingsLink href="/admin">Back office</SettingsLink>}
     <form action={signOut}>
       <Button {...wide}>Sign out</Button>
     </form>

@@ -22,7 +22,12 @@ export type SidebarFolder = Pick<SidebarFeed, "id" | "name" | "unread" | "warnin
   feeds: SidebarFeed[];
 };
 
-export type Account = { email: string; showCounts: boolean; shortcuts: boolean };
+export type Account = {
+  email: string;
+  isAdmin: boolean;
+  showCounts: boolean;
+  shortcuts: boolean;
+};
 
 export type Sidebar = {
   hasFeeds: boolean;

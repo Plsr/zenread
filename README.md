@@ -48,15 +48,25 @@ Until both secrets exist, the deploy job only prints a warning. A green deploy j
 
 ### Who can sign in
 
-Only the addresses in `ALLOWED_EMAILS` can sign in. If you remove that limit, anyone who can reach the site and receive email can sign up and make the server load feeds. Feeds are only loaded from public internet addresses, so feeds on your own network do not work.
+The addresses in `ALLOWED_EMAILS` can sign in, and everyone an admin let in. If you remove `ALLOWED_EMAILS`, anyone who can reach the site and receive email can sign up and make the server load feeds. Feeds are only loaded from public internet addresses, so feeds on your own network do not work.
 
-Everyone else can leave their address at `/waitlist`. To see who did, open the database's terminal in Coolify, start `psql -U zenread zenread` and run:
+Everyone else can leave their address at `/waitlist`. Admins see who did in the back office at `/admin`, which their account settings link to. **Let in** gives the address access and sends it an email; **Remove** only takes it off the list.
+
+To make yourself an admin, sign in once. Then open the database's terminal in Coolify, start `psql -U zenread zenread` and run this with your own address:
 
 ```sql
-select id, email, created_at from waitlist order by id;
+update "user" set role = 'admin' where email = 'you@example.com';
 ```
 
-To let someone in, add the address to `ALLOWED_EMAILS`, redeploy, and tell them: the app sends them nothing by itself. Then remove them from the list by their id, with `delete from waitlist where id = …;`. Never paste an address into a statement: strangers choose them, and one with quotes in it can change what the statement does.
+It must answer `UPDATE 1`. Setting the role back to `user` takes effect at once.
+
+To take back access, find the id of the person with `select id, email from "user";` and run the following with it. It leaves their data. If the address is also in `ALLOWED_EMAILS`, remove it there and redeploy.
+
+```sql
+delete from allowed_emails where email = (select email from "user" where id = '…');
+delete from session where "userId" = '…';
+delete from app_passwords where user_id = '…';
+```
 
 ### Limits
 

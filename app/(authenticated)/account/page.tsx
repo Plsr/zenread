@@ -7,11 +7,15 @@ import { getAccount } from "@/server/account";
 export const metadata: Metadata = { title: "Account" };
 
 export default async function AccountPage() {
-  const { email, settings, passwords } = await getAccount();
+  const { email, isAdmin, settings, passwords } = await getAccount();
 
   return (
     <SubPage title="Account" intro={<SignedInAs email={email} />} className="max-w-sm">
-      <AccountSettings showCounts={settings.showCounts} shortcuts={settings.shortcuts} />
+      <AccountSettings
+        isAdmin={isAdmin}
+        showCounts={settings.showCounts}
+        shortcuts={settings.shortcuts}
+      />
       <section className="space-y-4 border-t pt-6 text-sm text-muted-foreground">
         <h2
           // The focus moves here once a password is revoked.
