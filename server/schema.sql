@@ -24,6 +24,12 @@ create table if not exists otp_cooldown (
   sent_at timestamptz not null default now()
 );
 
+-- Addresses of people who would like an account (server/waitlist.ts)
+create table if not exists waitlist (
+  email text primary key,
+  created_at timestamptz not null default now()
+);
+
 -- Attempts used up per key, e.g. new feeds per user (claim in server/db.ts)
 create table if not exists rate_limits (
   key text primary key,

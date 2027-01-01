@@ -39,12 +39,19 @@ export default async function LandingPage() {
               zenread is a quiet RSS reader. It gathers new articles from the
               sites you follow.
             </p>
-            <Link
-              href={signedIn ? "/channel" : "/login"}
-              className={buttonClass({ size: "lg", className: "mt-9 text-base" })}
-            >
-              {signedIn ? "Go to your feeds" : "Sign in"}
-            </Link>
+            <div className="mt-9 flex flex-wrap items-center gap-x-6 gap-y-4">
+              <Link
+                href={signedIn ? "/channel" : "/waitlist"}
+                className={buttonClass({ size: "lg", className: "text-base" })}
+              >
+                {signedIn ? "Go to your feeds" : "Join the waitlist"}
+              </Link>
+              {!signedIn && (
+                <Link href="/login" className="underline underline-offset-4">
+                  Sign in
+                </Link>
+              )}
+            </div>
           </div>
         </div>
         <div
