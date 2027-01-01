@@ -21,7 +21,7 @@ export const PopoverButton = ({
     type="button"
     aria-label={label}
     title={label}
-    className="inline-flex size-8 items-center justify-center rounded-sm align-top -outline-offset-2 hover:bg-accent pointer-coarse:size-11 [&>svg]:size-4.5 pointer-coarse:[&>svg]:size-5"
+    className="inline-flex size-8 items-center justify-center rounded-md align-top -outline-offset-2 hover:bg-foreground/8 pointer-coarse:size-11 [&>svg]:size-4.5 pointer-coarse:[&>svg]:size-5"
     {...props}
   />
 );
@@ -143,8 +143,9 @@ export const TextPopover = ({ rootRef, span, onChange, label, children }: Props)
         data-text-popover
         // Or a press would end the selection.
         onMouseDown={(event) => event.preventDefault()}
+        // Without a line around it; the border only shows in forced-colors mode.
         className={cn(
-          "absolute z-20 w-max max-w-full rounded-md border border-input bg-popover p-0.5 text-popover-foreground shadow-sheet select-none",
+          "absolute z-20 w-max max-w-full rounded-lg border border-transparent bg-popover p-0.5 text-popover-foreground shadow-lg select-none dark:bg-accent",
           moving && "invisible"
         )}
       >

@@ -314,7 +314,7 @@ export const ArticleText = ({
           {open.highlight.note && (
             <p
               dir="auto"
-              className="max-h-32 max-w-80 overflow-y-auto px-2 pt-2 pb-1 font-serif pointer-coarse:px-3 whitespace-pre-line"
+              className="max-h-32 max-w-80 overflow-y-auto px-2 pt-2 pb-1 font-serif whitespace-pre-line pointer-coarse:px-3"
             >
               {open.highlight.note}
             </p>
