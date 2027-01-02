@@ -32,13 +32,33 @@ const isTooLong = (html: string) => {
   return false;
 };
 
+// Equal for addresses that open the same page, whatever their fragment.
+const pageOf = (url: URL) =>
+  url.host.replace(/^www\./, "") +
+  url.pathname.replace(/\/$/, "") +
+  url.search.replace("?", "&").replace(/&utm_[^&]*/g, "");
+
+// Footnotes: marks places in the article with `data-anchor`, and links to the
+// article's own page with `data-jump`. Both hold the fragment as browsers encode
+// it. The link keeps its address, for apps and for places that are not in the feed.
+const markJumps = (tagName: string, attribs: sanitizeHtml.Attributes, base: URL) => {
+  const name = attribs.id || (tagName === "a" && attribs.name);
+  if (name) attribs["data-anchor"] = new URL(`#${name}`, base).hash;
+  const url = tagName === "a" && URL.parse(attribs.href ?? "", base);
+  if (url && url.hash && pageOf(url) === pageOf(base)) attribs["data-jump"] = url.hash;
+};
+
 // For anything a feed or web page provides. Links and media become absolute,
 // and links open in a new tab.
 // Returns null if the article is too long to show.
 export const sanitizeArticle = (html: string, baseUrl: string) => {
   if (isTooLong(html)) return null;
+  const base = URL.parse(baseUrl);
 
   const absolute = (tagName: string, attribs: sanitizeHtml.Attributes) => {
+    // Only we set these, or any link could be made to scroll.
+    for (const name of ["data-anchor", "data-jump"]) Reflect.deleteProperty(attribs, name);
+    if (base) markJumps(tagName, attribs, base);
     for (const name of ["href", "src", "poster"]) {
       const address = attribs[name];
       if (address === undefined) continue;
@@ -71,8 +91,8 @@ export const sanitizeArticle = (html: string, baseUrl: string) => {
     // No style, class or id: a feed must not restyle or imitate the app.
     // No srcset either: src is always there and wide enough for our column.
     allowedAttributes: {
-      "*": ["dir", "lang", "title"],
-      a: ["href", { name: "target", values: ["_blank"] }, "rel"],
+      "*": ["dir", "lang", "title", "data-anchor"],
+      a: ["data-jump", "href", { name: "target", values: ["_blank"] }, "rel"],
       img: ["src", "alt", "width", "height"],
       video: ["src", "poster", "width", "height", "controls"],
       audio: ["src", "controls"],

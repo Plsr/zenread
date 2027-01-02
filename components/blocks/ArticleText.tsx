@@ -63,6 +63,21 @@ const useLinkedPassage = (rootRef: RootRef, isReady: boolean, passages: Passage[
   }, [rootRef, isReady, passages]);
 };
 
+// Scrolls to the footnote, or back from it. The link opens the website as usual if
+// the feed left that place out, or if the reader asks for a new tab.
+const jump = (event: MouseEvent, root: HTMLElement) => {
+  const { target, ctrlKey, metaKey, shiftKey, altKey } = event;
+  if (!(target instanceof Element) || ctrlKey || metaKey || shiftKey || altKey) return;
+  const anchor = target.closest("[data-jump]")?.getAttribute("data-jump");
+  const place = anchor && root.querySelector(`[data-anchor="${CSS.escape(anchor)}"]`);
+  if (!(place instanceof HTMLElement)) return;
+  event.preventDefault();
+  place.scrollIntoView();
+  // Keyboards and screen readers go on from there. Links can have the focus already.
+  if (place.tabIndex < 0) place.tabIndex = -1;
+  place.focus({ preventScroll: true });
+};
+
 // Closes a pop-over with Escape or a click beside it.
 const useDismiss = (isOpen: boolean, wasJustTaken: () => boolean, close: () => void) => {
   const closeRef = useRef(close);
@@ -209,9 +224,11 @@ export const ArticleText = ({
     close();
   };
 
-  const openAt = ({ target, clientX: x, clientY: y }: MouseEvent) => {
+  const onClick = (event: MouseEvent) => {
+    const { target, clientX: x, clientY: y } = event;
     const root = rootRef.current;
-    if (!root || (target instanceof Element && target.closest("a, summary"))) return;
+    if (!root) return;
+    if (target instanceof Element && target.closest("a, summary")) return jump(event, root);
     // A click that closes a pop-over opens no other.
     if (isOpen || wasJustTaken() || !getSelection()?.isCollapsed) return;
     const isHit = (span: Span) =>
@@ -228,7 +245,7 @@ export const ArticleText = ({
   return (
     <div className="relative">
       {/* Keyboards reach the same on the page with all highlights. */}
-      <div ref={rootRef} onClick={openAt}>
+      <div ref={rootRef} onClick={onClick}>
         <Content body={article.body} />
       </div>
       {article.teaser && <Teaser {...article.teaser} link={article.link} />}

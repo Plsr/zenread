@@ -138,3 +138,8 @@
   direction: ltr;
   unicode-bidi: isolate;
 }
+
+/* Leaves the line before a footnote in sight. */
+.itemContent [data-anchor] {
+  scroll-margin-top: 4rem;
+}

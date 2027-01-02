@@ -67,10 +67,34 @@ test("keeps articles readable", () => {
 
 test("makes links absolute", () => {
   assert.equal(clean("<a href='../two?a=1&amp;b=2'>t</a>"), `<a href="https://site.test/two?a=1&amp;b=2" ${NEW_TAB}>t</a>`);
-  assert.equal(clean("<a href='#note'>t</a>"), `<a href="${base}#note" ${NEW_TAB}>t</a>`);
   assert.equal(clean("<img src=/i.png alt=i>"), '<img src="https://site.test/i.png" alt="i" />');
   assert.equal(clean("<img src=//cdn.test/i.png>"), '<img src="https://cdn.test/i.png" />');
   assert.equal(clean("<a href=mailto:a@b.test>t</a>"), '<a href="mailto:a@b.test">t</a>');
+});
+
+test("marks links within the article and the places they lead to", () => {
+  const jump = (href: string, link = base) =>
+    / data-jump="([^"]*)"/.exec(sanitizeArticle(`<a href="${href}">1</a>`, link) ?? "")?.[1];
+  assert.equal(
+    clean("<a href='#note'>t</a>"),
+    `<a href="${base}#note" data-jump="#note" ${NEW_TAB}>t</a>`
+  );
+  assert.equal(jump("http://www.site.test/posts/one/#fn:1"), "#fn:1");
+  assert.equal(jump(`${base}#a`, `${base}/?utm_source=rss&utm_medium=feed`), "#a");
+  assert.equal(jump("https://site.test/?p=1#a", "https://site.test/?utm_source=rss&p=1"), "#a");
+  assert.equal(jump("https://site.test/posts/two#note"), undefined);
+  assert.equal(jump("?p=2#note", "https://site.test/?p=1"), undefined);
+  assert.equal(jump("https://other.test/posts/one#note"), undefined);
+  assert.equal(jump(base), undefined);
+
+  assert.equal(clean("<li id=fn:1>n</li>"), '<li data-anchor="#fn:1">n</li>');
+  assert.equal(clean("<a name=n></a>"), '<a data-anchor="#n"></a>');
+  assert.equal(
+    clean("<a href=/two data-jump=#n data-anchor=#n>t</a>"),
+    `<a href="https://site.test/two" ${NEW_TAB}>t</a>`
+  );
+  const encoded = jump("#fußnote");
+  assert.equal(clean("<p id=fußnote>n</p>"), `<p data-anchor="${encoded}">n</p>`);
 });
 
 test("opens web links in a new tab, whatever the feed says", () => {
