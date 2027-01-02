@@ -36,7 +36,7 @@ const isTooLong = (html: string) => {
 const pageOf = (url: URL) =>
   url.host.replace(/^www\./, "") +
   url.pathname.replace(/\/$/, "") +
-  url.search.replace(/[?&]utm_[^&]*/g, "");
+  url.search.replace("?", "&").replace(/&utm_[^&]*/g, "");
 
 // Footnotes: marks places in the article with `data-anchor`, and links to the
 // article's own page with `data-jump`. Both hold the fragment as browsers encode
@@ -56,6 +56,8 @@ export const sanitizeArticle = (html: string, baseUrl: string) => {
   const base = URL.parse(baseUrl);
 
   const absolute = (tagName: string, attribs: sanitizeHtml.Attributes) => {
+    // Only we set these, or any link could be made to scroll.
+    for (const name of ["data-anchor", "data-jump"]) Reflect.deleteProperty(attribs, name);
     if (base) markJumps(tagName, attribs, base);
     for (const name of ["href", "src", "poster"]) {
       const address = attribs[name];
